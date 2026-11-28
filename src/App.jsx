@@ -1,6 +1,7 @@
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { HelmetProvider } from 'react-helmet-async';
 import { Toaster } from 'sonner';
+import ScrollToTop from './components/ScrollToTop';
 import Layout from './components/Layout';
 import Home from './pages/Home';
 import ResidentialRepairs from './pages/ResidentialRepairs';
@@ -10,6 +11,7 @@ import MaintenancePlans from './pages/MaintenancePlans';
 import LandlordSolutions from './pages/LandlordSolutions';
 import WhatWeDo from './pages/WhatWeDo';
 import Services from './pages/Services';
+import AboutUs from './pages/AboutUs';
 import Reviews from './pages/Reviews';
 import Contact from './pages/Contact';
 import Careers from './pages/Careers';
@@ -30,23 +32,25 @@ function App() {
   return (
     <HelmetProvider>
       <BrowserRouter>
+        <ScrollToTop />
         <Toaster position="top-center" richColors />
         <Routes>
           <Route path="/" element={<Layout />}>
             <Route index element={<Home />} />
-            
+
             <Route path="services" element={<Services />} />
 
             {/* SEO Service Pages */}
             <Route path="services/residential-repairs" element={<ResidentialRepairs />} />
             <Route path="services/appliance-repair" element={<ApplianceRepair />} />
             <Route path="services/emergency-maintenance" element={<EmergencyMaintenance />} />
-            
+
             {/* Core Pages */}
             <Route path="maintenance-plans" element={<MaintenancePlans />} />
             <Route path="landlord-solutions" element={<LandlordSolutions />} />
             <Route path="what-we-do" element={<WhatWeDo />} />
-            
+            <Route path="about" element={<AboutUs />} />
+
             {/* Other Existing Pages */}
             <Route path="reviews" element={<Reviews />} />
             <Route path="contact" element={<Contact />} />

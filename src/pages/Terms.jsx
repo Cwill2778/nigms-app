@@ -5,123 +5,200 @@ function Terms() {
   useScrollReveal();
   usePageMeta(
     'Terms of Use & Policy Updates | Nailed It Property Solutions',
-    'Review the terms of use, submission policies, and legal disclosures for Nailed It Property Solutions in Rome, GA.'
+    'Review the terms of use, service policies, warranty disclosures, and legal terms for Nailed It Property Solutions in Rome, GA.'
   );
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-16 page-fade-in">
       <section className="text-center mb-16 reveal">
         <h1 className="text-4xl md:text-6xl text-white font-heading font-bold uppercase tracking-wider mb-6">Terms &amp; Policies</h1>
-        <p className="text-lg text-[#a0a0a0] max-w-2xl mx-auto">
+        <p className="text-lg text-[#CBD5E1] max-w-2xl mx-auto">
           This page contains all legal terms, policies, and disclosures governing
-          your use of the Nailed It Property Solutions website and services.
+          your use of the Nailed It Property Solutions LLC website, customer portal, and property services.
         </p>
       </section>
 
-      <section className="bg-[#111111] p-8 md:p-12 rounded-xl border border-white/10/50 shadow-[8px_8px_16px_rgba(0,0,0,0.6),-4px_-4px_12px_rgba(255,255,255,0.02)] reveal" id="name-your-price-terms">
-        <h2 className="text-2xl md:text-3xl text-brand-gold font-heading font-bold uppercase tracking-wider mb-4 border-b border-white/10 pb-4">Terms of Submission for &ldquo;Name Your Price&rdquo; Requests</h2>
-        <p className="text-sm text-[#a0a0a0] font-heading tracking-widest uppercase mb-8">Last Updated: June 26, 2026</p>
-        
-        <div className="space-y-6 text-white leading-relaxed">
-          <p>
-            By clicking &ldquo;Submit,&rdquo; &ldquo;Send Bid,&rdquo; or otherwise submitting the
-            Name Your Price form, you (the &ldquo;Customer&rdquo;) expressly agree to the following
-            terms and conditions set forth by Nailed It Property Solutions (the &ldquo;Company&rdquo;).
-            Please read these terms carefully before submitting your request.
-          </p>
+      <div className="space-y-12">
+        {/* General Website Terms */}
+        <section className="bg-[#111111] p-8 md:p-12 rounded-xl border border-white/10 shadow-[8px_8px_16px_rgba(0,0,0,0.6)] reveal">
+          <h2 className="text-2xl md:text-3xl text-brand-gold font-heading font-bold uppercase tracking-wider mb-4 border-b border-white/10 pb-4">
+            General Website Terms of Use
+          </h2>
+          <p className="text-sm text-[#CBD5E1] font-number tracking-widest uppercase mb-6">Effective Date: October 2026</p>
 
-          <div>
-            <h3 className="text-xl font-heading font-bold uppercase tracking-wide text-brand-gold mt-8 mb-2">1. Nature of the Submission</h3>
-            <p className="mb-2">
-              <strong>1.1 Not a Binding Contract:</strong> The submission of this form, including any
-              proposed price, job description, or uploaded media, does not constitute a binding legal
-              agreement, a guaranteed contract, or a finalized bid for services.
+          <div className="space-y-5 text-[#e2e8f0] leading-relaxed text-sm md:text-base">
+            <p>
+              <strong className="text-white">1. Acceptance of Terms:</strong> By accessing or using naileditpropertysolutions.com (the &ldquo;Site&rdquo;), you agree to be bound by these Terms of Use and all applicable laws of the State of Georgia. If you do not agree, please discontinue use of the Site.
             </p>
             <p>
-              <strong>1.2 Initiation of Negotiation:</strong> This form serves strictly as an invitation
-              to negotiate. It is a preliminary request designed to begin a discussion regarding potential
-              home repair or maintenance services.
-            </p>
-          </div>
-
-          <div>
-            <h3 className="text-xl font-heading font-bold uppercase tracking-wide text-brand-gold mt-8 mb-2">2. Review and Response Process</h3>
-            <p className="mb-2">
-              <strong>2.1 Right to Reject:</strong> Nailed It Property Solutions reserves the absolute
-              right to reject any submitted price, project, or request at its sole discretion, without
-              providing a reason or justification.
-            </p>
-            <p className="mb-2">
-              <strong>2.2 Counter-Offers:</strong> The Company may, at its discretion, respond to your
-              submission with a counter-offer. A counter-offer is a new proposal and does not bind either
-              party until explicitly accepted in writing by both the Customer and the Company.
+              <strong className="text-white">2. Permitted Use &amp; Intellectual Property:</strong> All content, logos, photography, service logs, and software on this Site are the property of Nailed It Property Solutions LLC. You may not copy, scrape, redistribute, or use Site materials for commercial purposes without prior written consent.
             </p>
             <p>
-              <strong>2.3 No Guarantee of Service:</strong> Submitting a request does not guarantee that
-              the Company has the scheduling availability, resources, or intent to complete the requested work.
+              <strong className="text-white">3. Service Area:</strong> Unless otherwise arranged in writing, field services are provided within Rome and Floyd County, Georgia, and surrounding communities.
             </p>
           </div>
+        </section>
 
-          <div>
-            <h3 className="text-xl font-heading font-bold uppercase tracking-wide text-brand-gold mt-8 mb-2">3. Accuracy of Information and Scope of Work</h3>
-            <p className="mb-2">
-              <strong>3.1 Customer Responsibility:</strong> The Customer agrees to provide accurate,
-              truthful, and complete information regarding the scope of work, property conditions, and
-              any potential hazards.
-            </p>
-            <p className="mb-2">
-              <strong>3.2 On-Site Verification:</strong> Any accepted bid, counter-offer, or preliminary
-              agreement is entirely contingent upon an on-site physical inspection by a representative of
-              Nailed It Property Solutions.
+        {/* Account Terms */}
+        <section className="bg-[#111111] p-8 md:p-12 rounded-xl border border-white/10 shadow-[8px_8px_16px_rgba(0,0,0,0.6)] reveal">
+          <h2 className="text-2xl md:text-3xl text-brand-gold font-heading font-bold uppercase tracking-wider mb-4 border-b border-white/10 pb-4">
+            Customer Portal &amp; Account Terms
+          </h2>
+          <div className="space-y-5 text-[#e2e8f0] leading-relaxed text-sm md:text-base">
+            <p>
+              <strong className="text-white">1. Account Responsibility:</strong> You are responsible for maintaining the confidentiality of your portal login credentials and for all activity conducted under your account.
             </p>
             <p>
-              <strong>3.3 Price Adjustments:</strong> If the actual scope of work, material requirements,
-              or property conditions differ materially from the Customer&rsquo;s submitted description or
-              uploaded media, the Company reserves the right to immediately withdraw any accepted bid or
-              counter-offer and issue a revised estimate.
+              <strong className="text-white">2. Accurate Property Details:</strong> Property owners and landlords agree to provide accurate service addresses, access instructions, and safety disclosures (such as pets, gate codes, or known hazards) before technician dispatch.
             </p>
-          </div>
-
-          <div>
-            <h3 className="text-xl font-heading font-bold uppercase tracking-wide text-brand-gold mt-8 mb-2">4. Subscription Tier Pricing (If Applicable)</h3>
             <p>
-              If the Customer is an active subscriber to a Nailed It Property Solutions maintenance plan,
-              any priority routing or exclusive discounts applied to the &ldquo;Name Your Price&rdquo; tool
-              are contingent upon the Customer&rsquo;s account being in good standing at the time of both
-              the submission and the completion of the work.
+              <strong className="text-white">3. Verified Service Logs:</strong> Digital maintenance dossiers and audit barcodes reflect work performed and documented by Nailed It Property Solutions LLC at the time of service.
             </p>
           </div>
+        </section>
 
-          <div>
-            <h3 className="text-xl font-heading font-bold uppercase tracking-wide text-brand-gold mt-8 mb-2">5. Limitation of Liability</h3>
+        {/* Service & Cancellation Terms */}
+        <section className="bg-[#111111] p-8 md:p-12 rounded-xl border border-white/10 shadow-[8px_8px_16px_rgba(0,0,0,0.6)] reveal">
+          <h2 className="text-2xl md:text-3xl text-brand-gold font-heading font-bold uppercase tracking-wider mb-4 border-b border-white/10 pb-4">
+            Service, Estimate &amp; Cancellation Terms
+          </h2>
+          <div className="space-y-5 text-[#e2e8f0] leading-relaxed text-sm md:text-base">
             <p>
-              To the maximum extent permitted by law, Nailed It Property Solutions shall not be held liable
-              for any direct, indirect, incidental, or consequential damages arising from the use of this
-              submission form, the rejection of a proposed bid, delays in communication, or the inability
-              to reach a final agreement for services.
+              <strong className="text-white">1. Estimates &amp; Evaluation Fee:</strong> Over-the-phone estimates that do not require an onsite visit are free. Onsite evaluations carry a <span className="font-number">$100</span> evaluation fee, which is credited in full toward your final bill if you proceed with the work.
+            </p>
+            <p>
+              <strong className="text-white">2. Scheduling &amp; Rescheduling:</strong> We kindly request at least <span className="font-number">24</span> hours&rsquo; notice to reschedule or cancel a standard appointment. Repeated last-minute cancellations or missed-access visits may incur a trip charge.
+            </p>
+            <p>
+              <strong className="text-white">3. Maintenance Subscriptions &amp; Labor Blocks:</strong> Subscriptions operate month-to-month with no long-term lock-in and may be canceled with <span className="font-number">30</span> days&rsquo; notice. Unused monthly subscription labor hours do not roll over, whereas pre-purchased Discounted Labor Blocks remain valid for <span className="font-number">12</span> months from purchase.
             </p>
           </div>
+        </section>
 
-          <div>
-            <h3 className="text-xl font-heading font-bold uppercase tracking-wide text-brand-gold mt-8 mb-2">6. Governing Law</h3>
+        {/* Warranty & Liability */}
+        <section className="bg-[#111111] p-8 md:p-12 rounded-xl border border-white/10 shadow-[8px_8px_16px_rgba(0,0,0,0.6)] reveal">
+          <h2 className="text-2xl md:text-3xl text-brand-gold font-heading font-bold uppercase tracking-wider mb-4 border-b border-white/10 pb-4">
+            Workmanship Warranty &amp; Liability Disclosures
+          </h2>
+          <div className="space-y-5 text-[#e2e8f0] leading-relaxed text-sm md:text-base">
             <p>
-              These terms shall be governed by and construed in accordance with the laws of the State of
-              Georgia. Any disputes arising from this preliminary submission process shall be subject to
-              the exclusive jurisdiction of the courts located in Georgia.
+              <strong className="text-white">1. 90-Day Workmanship Warranty:</strong> Nailed It Property Solutions LLC warrants its repair labor against defects in workmanship for <span className="font-number">90</span> days from the date of completion under normal residential use. Parts and appliances are covered by their respective manufacturer warranties.
+            </p>
+            <p>
+              <strong className="text-white">2. Exclusions:</strong> This warranty does not cover damage caused by pre-existing structural failures, customer misuse, severe weather, acts of nature, or unauthorized third-party modifications.
+            </p>
+            <p>
+              <strong className="text-white">3. Limitation of Liability:</strong> To the fullest extent permitted by Georgia law, our total liability for any claim arising out of services rendered shall not exceed the amount paid by the Customer for the specific work order giving rise to the claim.
             </p>
           </div>
+        </section>
 
-          <div>
-            <h3 className="text-xl font-heading font-bold uppercase tracking-wide text-brand-gold mt-8 mb-2">7. Acknowledgment</h3>
+        {/* Name Your Price Terms */}
+        <section className="bg-[#111111] p-8 md:p-12 rounded-xl border border-white/10 shadow-[8px_8px_16px_rgba(0,0,0,0.6)] reveal" id="name-your-price-terms">
+          <h2 className="text-2xl md:text-3xl text-brand-gold font-heading font-bold uppercase tracking-wider mb-4 border-b border-white/10 pb-4">Terms of Submission for &ldquo;Name Your Price&rdquo; Requests</h2>
+          <p className="text-sm text-[#CBD5E1] font-number tracking-widest uppercase mb-8">Last Updated: June 26, 2026</p>
+
+          <div className="space-y-6 text-[#e2e8f0] leading-relaxed">
             <p>
-              By submitting this form, you acknowledge that you have read, understood, and agree to be
-              bound by these Terms of Submission. You further acknowledge that no work will commence, and
-              no final agreement is formed, until a formal, separate written contract or final quote is
-              approved by both parties.
+              By clicking &ldquo;Submit,&rdquo; &ldquo;Send Bid,&rdquo; or otherwise submitting the
+              Name Your Price form, you (the &ldquo;Customer&rdquo;) expressly agree to the following
+              terms and conditions set forth by Nailed It Property Solutions (the &ldquo;Company&rdquo;).
+              Please read these terms carefully before submitting your request.
             </p>
+
+            <div>
+              <h3 className="text-xl font-heading font-bold uppercase tracking-wide text-brand-gold mt-8 mb-2">1. Nature of the Submission</h3>
+              <p className="mb-2">
+                <strong className="text-white">1.1 Not a Binding Contract:</strong> The submission of this form, including any
+                proposed price, job description, or uploaded media, does not constitute a binding legal
+                agreement, a guaranteed contract, or a finalized bid for services.
+              </p>
+              <p>
+                <strong className="text-white">1.2 Initiation of Negotiation:</strong> This form serves strictly as an invitation
+                to negotiate. It is a preliminary request designed to begin a discussion regarding potential
+                home repair or maintenance services.
+              </p>
+            </div>
+
+            <div>
+              <h3 className="text-xl font-heading font-bold uppercase tracking-wide text-brand-gold mt-8 mb-2">2. Review and Response Process</h3>
+              <p className="mb-2">
+                <strong className="text-white">2.1 Right to Reject:</strong> Nailed It Property Solutions reserves the absolute
+                right to reject any submitted price, project, or request at its sole discretion, without
+                providing a reason or justification.
+              </p>
+              <p className="mb-2">
+                <strong className="text-white">2.2 Counter-Offers:</strong> The Company may, at its discretion, respond to your
+                submission with a counter-offer. A counter-offer is a new proposal and does not bind either
+                party until explicitly accepted in writing by both the Customer and the Company.
+              </p>
+              <p>
+                <strong className="text-white">2.3 No Guarantee of Service:</strong> Submitting a request does not guarantee that
+                the Company has the scheduling availability, resources, or intent to complete the requested work.
+              </p>
+            </div>
+
+            <div>
+              <h3 className="text-xl font-heading font-bold uppercase tracking-wide text-brand-gold mt-8 mb-2">3. Accuracy of Information and Scope of Work</h3>
+              <p className="mb-2">
+                <strong className="text-white">3.1 Customer Responsibility:</strong> The Customer agrees to provide accurate,
+                truthful, and complete information regarding the scope of work, property conditions, and
+                any potential hazards.
+              </p>
+              <p className="mb-2">
+                <strong className="text-white">3.2 On-Site Verification:</strong> Any accepted bid, counter-offer, or preliminary
+                agreement is entirely contingent upon an on-site physical inspection by a representative of
+                Nailed It Property Solutions.
+              </p>
+              <p>
+                <strong className="text-white">3.3 Price Adjustments:</strong> If the actual scope of work, material requirements,
+                or property conditions differ materially from the Customer&rsquo;s submitted description or
+                uploaded media, the Company reserves the right to immediately withdraw any accepted bid or
+                counter-offer and issue a revised estimate.
+              </p>
+            </div>
+
+            <div>
+              <h3 className="text-xl font-heading font-bold uppercase tracking-wide text-brand-gold mt-8 mb-2">4. Subscription Tier Pricing (If Applicable)</h3>
+              <p>
+                If the Customer is an active subscriber to a Nailed It Property Solutions maintenance plan,
+                any priority routing or exclusive discounts applied to the &ldquo;Name Your Price&rdquo; tool
+                are contingent upon the Customer&rsquo;s account being in good standing at the time of both
+                the submission and the completion of the work.
+              </p>
+            </div>
+
+            <div>
+              <h3 className="text-xl font-heading font-bold uppercase tracking-wide text-brand-gold mt-8 mb-2">5. Limitation of Liability</h3>
+              <p>
+                To the maximum extent permitted by law, Nailed It Property Solutions shall not be held liable
+                for any direct, indirect, incidental, or consequential damages arising from the use of this
+                submission form, the rejection of a proposed bid, delays in communication, or the inability
+                to reach a final agreement for services.
+              </p>
+            </div>
+
+            <div>
+              <h3 className="text-xl font-heading font-bold uppercase tracking-wide text-brand-gold mt-8 mb-2">6. Governing Law</h3>
+              <p>
+                These terms shall be governed by and construed in accordance with the laws of the State of
+                Georgia. Any disputes arising from this preliminary submission process shall be subject to
+                the exclusive jurisdiction of the courts located in Georgia.
+              </p>
+            </div>
+
+            <div>
+              <h3 className="text-xl font-heading font-bold uppercase tracking-wide text-brand-gold mt-8 mb-2">7. Acknowledgment</h3>
+              <p>
+                By submitting this form, you acknowledge that you have read, understood, and agree to be
+                bound by these Terms of Submission. You further acknowledge that no work will commence, and
+                no final agreement is formed, until a formal, separate written contract or final quote is
+                approved by both parties.
+              </p>
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      </div>
     </div>
   );
 }

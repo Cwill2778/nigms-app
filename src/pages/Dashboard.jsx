@@ -517,19 +517,19 @@ function WelcomeTab({ profile, properties, subscriptions, submissions, workOrder
               <div className="flex flex-wrap gap-4 mt-3 text-xs">
                 <span className="text-[#888]">Direct Dispatch: <strong className="text-white">(706) 237-8184</strong></span>
                 <span className="text-[#888]">&bull;</span>
-                <span className="text-[#888]">Email: <strong className="text-white">support.nailedit@gmail.com</strong></span>
+                <span className="text-[#888]">Email: <strong className="text-white">info@naileditpropertysolutions.com</strong></span>
                 <span className="text-[#888]">&bull;</span>
-                <span className="text-[#888]">Service: <strong className="text-brand-gold">Mon–Sat 7am–7pm (24/7 Emergency)</strong></span>
+                <span className="text-[#888]">Service: <strong className="text-brand-gold">Mon–Fri 7:00 a.m.–7:00 p.m., Sat–Sun 12:00 p.m.–5:00 p.m.</strong></span>
               </div>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto">
             <a
-              href="tel:7062378184"
+              href="tel:+17062378184"
               className="flex-1 lg:flex-none text-center bg-brand-gold hover:opacity-90 text-[#0A0A0A] font-heading font-bold uppercase tracking-wider text-xs px-5 py-3 rounded-lg transition-all shadow-md"
             >
-              📞 Call Charles
+              Call Charles
             </a>
             <button
               onClick={() => onSelectTab('support')}
@@ -584,11 +584,11 @@ function SupportTab({ profile, session, onSelectTab, onLogout }) {
             <p className="text-xs text-[#a0a0a0] mb-4">
               Speak directly with field dispatch or request an on-site consultation.
             </p>
-            <p className="text-xl font-heading font-bold text-brand-gold mb-1">(706) 237-8184</p>
-            <p className="text-xs text-[#666]">Mon–Sat: 7:00 AM – 7:00 PM EST</p>
+            <p className="text-xl font-number font-bold text-brand-gold mb-1">(706) 237-8184</p>
+            <p className="text-xs text-[#CBD5E1] font-number">Mon–Fri 7:00 a.m.–7:00 p.m. &bull; Sat–Sun 12:00 p.m.–5:00 p.m.</p>
           </div>
           <a
-            href="tel:7062378184"
+            href="tel:+17062378184"
             className="mt-6 w-full text-center bg-brand-gold text-[#0A0A0A] hover:opacity-90 font-heading font-bold uppercase tracking-wider text-xs py-3 rounded-lg transition-all block shadow-md"
           >
             Call Dispatch Now
@@ -604,11 +604,11 @@ function SupportTab({ profile, session, onSelectTab, onLogout }) {
             <p className="text-xs text-[#a0a0a0] mb-4">
               Send photos, project specs, blueprints, or billing inquiries.
             </p>
-            <p className="text-sm font-bold text-white mb-1 break-all">support.nailedit@gmail.com</p>
-            <p className="text-xs text-[#666]">Avg response: Under 2 hours</p>
+            <p className="text-sm font-bold text-white mb-1 break-all">info@naileditpropertysolutions.com</p>
+            <p className="text-xs text-[#CBD5E1]">Avg response: Under 2 hours</p>
           </div>
           <a
-            href="mailto:support.nailedit@gmail.com?subject=Nailed%20It%20Client%20Portal%20Inquiry"
+            href="mailto:info@naileditpropertysolutions.com?subject=Nailed%20It%20Client%20Portal%20Inquiry"
             className="mt-6 w-full text-center bg-[#161616] hover:bg-white/10 border border-white/10 text-white font-heading font-bold uppercase tracking-wider text-xs py-3 rounded-lg transition-all block"
           >
             Email Support

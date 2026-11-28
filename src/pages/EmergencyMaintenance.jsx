@@ -1,6 +1,8 @@
-import { Link } from 'react-router-dom';
+import { Siren, AlertTriangle, Phone, ShieldCheck, Clock, MessageSquare, Radio } from 'lucide-react';
 import useScrollToTop from '../hooks/useScrollToTop';
 import usePageMeta from '../hooks/usePageMeta';
+import exteriorAfterImg from '../assets/exteriorAfter.jpg';
+import kitchenWallAfterImg from '../assets/HarveyKitchenWallAfter.jpg';
 
 function EmergencyMaintenance() {
   useScrollToTop();
@@ -11,48 +13,50 @@ function EmergencyMaintenance() {
 
   return (
     <div className="w-full bg-[#0A0A0A] min-h-screen pb-24">
-      <section className="max-w-4xl mx-auto px-4 py-24 text-center">
+      <section className="max-w-4xl mx-auto px-4 py-16 text-center">
         <h1 className="text-4xl md:text-5xl lg:text-6xl text-white font-heading font-bold uppercase tracking-wider mb-6">
           Rapid Response When Things Go Wrong
         </h1>
-        <div className="h-1 w-24 bg-brand-gold text-[#0A0A0A] mx-auto mb-10"></div>
-        <div className="bg-[#111111] border-2 border-brand-gold p-8 md:p-12 rounded-xl shadow-[0_10px_30px_rgba(255,95,31,0.15)] text-left relative mb-16">
-          <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-brand-gold text-[#0A0A0A] text-wood-900 font-bold uppercase tracking-wider px-6 py-1.5 rounded-full text-sm shadow-md animate-pulse">Available 24/7</div>
-          <p className="text-xl text-[#a0a0a0] leading-relaxed mb-6 mt-4">
-            Property disasters don’t respect business hours. When a pipe bursts in the middle of the night or a storm compromises your property's exterior, you need a local team that answers the call.
+        <div className="h-1 w-24 bg-brand-gold mx-auto mb-10"></div>
+        <div className="bg-[#111111] border-2 border-brand-gold p-8 md:p-12 rounded-xl shadow-[0_10px_30px_rgba(197,160,89,0.15)] text-left relative mb-16">
+          <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-brand-gold text-[#0A0A0A] font-bold uppercase tracking-wider px-6 py-1.5 rounded-full text-sm shadow-md">Available 24/7</div>
+          <p className="text-xl text-[#CBD5E1] leading-relaxed mb-6 mt-4">
+            Property disasters don&rsquo;t respect business hours. When a pipe bursts in the middle of the night or a storm compromises your property&apos;s exterior, you need a local team that answers the call.
           </p>
-          <p className="text-xl text-[#a0a0a0] leading-relaxed mb-10 border-l-4 border-brand-gold pl-6 font-bold">
+          <p className="text-xl text-[#e2e8f0] leading-relaxed mb-10 border-l-4 border-brand-gold pl-6 font-bold">
             We prioritize emergency dispatch to mitigate damage and secure your home as quickly as possible.
           </p>
-          
-          <h2 className="text-2xl text-white font-heading font-bold uppercase tracking-wider mb-6 border-b border-white/10 pb-4 flex items-center">
-            <span className="text-3xl mr-3">🚨</span> Call Us Immediately For:
+
+          <h2 className="text-2xl text-white font-heading font-bold uppercase tracking-wider mb-6 border-b border-white/10 pb-4 flex items-center gap-3">
+            <Siren className="w-7 h-7 text-brand-gold shrink-0" />
+            <span>Call Us Immediately For:</span>
           </h2>
-          
+
           <ul className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-12">
-            <li className="flex items-start bg-[#111111] p-4 rounded border border-white/10">
-              <span className="text-brand-gold text-2xl mr-4 mt-0.5">⚠️</span>
-              <div className="text-white text-lg pt-1">Active plumbing leaks or burst pipes.</div>
+            <li className="flex items-start bg-[#0A0A0A] p-4 rounded border border-white/10">
+              <AlertTriangle className="w-6 h-6 text-brand-gold mr-3 mt-0.5 shrink-0" />
+              <div className="text-white text-base">Active plumbing leaks or burst pipes.</div>
             </li>
-            <li className="flex items-start bg-[#111111] p-4 rounded border border-white/10">
-              <span className="text-brand-gold text-2xl mr-4 mt-0.5">⚠️</span>
-              <div className="text-white text-lg pt-1">Critical appliance failures (e.g., a broken refrigerator full of groceries).</div>
+            <li className="flex items-start bg-[#0A0A0A] p-4 rounded border border-white/10">
+              <AlertTriangle className="w-6 h-6 text-brand-gold mr-3 mt-0.5 shrink-0" />
+              <div className="text-white text-base">Critical appliance failures (e.g., a broken refrigerator full of groceries).</div>
             </li>
-            <li className="flex items-start bg-[#111111] p-4 rounded border border-white/10">
-              <span className="text-brand-gold text-2xl mr-4 mt-0.5">⚠️</span>
-              <div className="text-white text-lg pt-1">Compromised exterior doors, windows, or locks.</div>
+            <li className="flex items-start bg-[#0A0A0A] p-4 rounded border border-white/10">
+              <AlertTriangle className="w-6 h-6 text-brand-gold mr-3 mt-0.5 shrink-0" />
+              <div className="text-white text-base">Compromised exterior doors, windows, or locks.</div>
             </li>
-            <li className="flex items-start bg-[#111111] p-4 rounded border border-white/10">
-              <span className="text-brand-gold text-2xl mr-4 mt-0.5">⚠️</span>
-              <div className="text-white text-lg pt-1">Immediate safety or structural hazards.</div>
+            <li className="flex items-start bg-[#0A0A0A] p-4 rounded border border-white/10">
+              <AlertTriangle className="w-6 h-6 text-brand-gold mr-3 mt-0.5 shrink-0" />
+              <div className="text-white text-base">Immediate safety or structural hazards.</div>
             </li>
           </ul>
 
           <div className="text-center">
-            <a href="tel:7062378184" className="bg-brand-gold text-[#0A0A0A] hover:opacity-90 text-wood-900 font-heading font-bold uppercase tracking-wider px-10 py-6 rounded-md transition-all text-2xl shadow-[0_0_20px_rgba(255,95,31,0.5)] hover:shadow-[0_0_30px_rgba(255,95,31,0.7)] hover:-translate-y-1 inline-block">
-              📞 706.237.8184
+            <a href="tel:+17062378184" className="gold-gradient text-[#0A0A0A] hover:opacity-90 font-number font-bold uppercase tracking-wider px-10 py-5 rounded-md transition-all text-2xl shadow-lg hover:-translate-y-0.5 inline-flex items-center gap-3">
+              <Phone className="w-6 h-6 shrink-0" />
+              <span>(706) 237-8184</span>
             </a>
-            <p className="mt-4 text-[#a0a0a0] uppercase tracking-widest text-sm font-bold">Tap to call our emergency line instantly</p>
+            <p className="mt-4 text-[#CBD5E1] uppercase tracking-widest text-sm font-bold">Tap to call our emergency line instantly</p>
           </div>
         </div>
 
@@ -60,27 +64,59 @@ function EmergencyMaintenance() {
         <h2 className="text-3xl text-white font-heading font-bold uppercase tracking-wider mb-10 text-center">
           Why Rome Trusts Us In An Emergency
         </h2>
-        
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-6">
-          <div className="bg-[#111111]/80 border border-white/10 p-6 rounded-lg text-center flex flex-col items-center">
-            <span className="text-4xl mb-3">🛡️</span>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-6 mb-20">
+          <div className="bg-[#111111] border border-white/10 p-6 rounded-lg text-center flex flex-col items-center">
+            <div className="w-12 h-12 rounded-full bg-brand-gold/10 border border-brand-gold/30 flex items-center justify-center text-brand-gold mb-3">
+              <ShieldCheck className="w-6 h-6" />
+            </div>
             <strong className="text-white uppercase font-heading tracking-wide mb-1">Fully Insured</strong>
-            <p className="text-sm text-[#a0a0a0]">Protecting you and your property.</p>
+            <p className="text-sm text-[#CBD5E1]">Protecting you and your property.</p>
           </div>
-          <div className="bg-[#111111]/80 border border-white/10 p-6 rounded-lg text-center flex flex-col items-center">
-            <span className="text-4xl mb-3">⏱️</span>
-            <strong className="text-white uppercase font-heading tracking-wide mb-1">2-Hour Arrival</strong>
-            <p className="text-sm text-[#a0a0a0]">Guaranteed on emergency dispatch.</p>
+          <div className="bg-[#111111] border border-white/10 p-6 rounded-lg text-center flex flex-col items-center">
+            <div className="w-12 h-12 rounded-full bg-brand-gold/10 border border-brand-gold/30 flex items-center justify-center text-brand-gold mb-3">
+              <Clock className="w-6 h-6" />
+            </div>
+            <strong className="text-white uppercase font-heading tracking-wide mb-1 font-number">2-Hour Arrival</strong>
+            <p className="text-sm text-[#CBD5E1]">Guaranteed on emergency dispatch.</p>
           </div>
-          <div className="bg-[#111111]/80 border border-white/10 p-6 rounded-lg text-center flex flex-col items-center">
-            <span className="text-4xl mb-3">📱</span>
-            <strong className="text-white uppercase font-heading tracking-wide mb-1">30-Min Text</strong>
-            <p className="text-sm text-[#a0a0a0]">We text you before we pull up.</p>
+          <div className="bg-[#111111] border border-white/10 p-6 rounded-lg text-center flex flex-col items-center">
+            <div className="w-12 h-12 rounded-full bg-brand-gold/10 border border-brand-gold/30 flex items-center justify-center text-brand-gold mb-3">
+              <MessageSquare className="w-6 h-6" />
+            </div>
+            <strong className="text-white uppercase font-heading tracking-wide mb-1 font-number">30-Min Text</strong>
+            <p className="text-sm text-[#CBD5E1]">We text you before we pull up.</p>
           </div>
-          <div className="bg-[#111111]/80 border border-white/10 p-6 rounded-lg text-center flex flex-col items-center">
-            <span className="text-4xl mb-3">🟢</span>
-            <strong className="text-white uppercase font-heading tracking-wide mb-1">Open 24/7</strong>
-            <p className="text-sm text-[#a0a0a0]">We answer the phone when it matters.</p>
+          <div className="bg-[#111111] border border-white/10 p-6 rounded-lg text-center flex flex-col items-center">
+            <div className="w-12 h-12 rounded-full bg-brand-gold/10 border border-brand-gold/30 flex items-center justify-center text-brand-gold mb-3">
+              <Radio className="w-6 h-6" />
+            </div>
+            <strong className="text-white uppercase font-heading tracking-wide mb-1 font-number">Open 24/7</strong>
+            <p className="text-sm text-[#CBD5E1]">We answer the phone when it matters.</p>
+          </div>
+        </div>
+
+        {/* Emergency Restoration Photos */}
+        <h2 className="text-2xl md:text-3xl text-white font-heading font-bold uppercase tracking-wider mb-6 text-center">
+          Rapid Stabilization &amp; Restoration Work
+        </h2>
+        <div className="h-1 w-16 bg-brand-gold mx-auto mb-10"></div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 text-left">
+          <div className="relative rounded-xl overflow-hidden shadow-xl group h-72 border border-white/10">
+            <img src={exteriorAfterImg} alt="Exterior siding and storm damage repair in Rome, GA" className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/45 to-transparent"></div>
+            <div className="absolute bottom-0 left-0 p-6">
+              <span className="inline-block bg-brand-gold text-[#0A0A0A] px-2.5 py-0.5 rounded text-xs font-bold uppercase tracking-wider mb-2">Exterior Securing</span>
+              <h3 className="text-xl text-white font-heading font-bold uppercase">Siding, Trim &amp; Weatherproofing</h3>
+            </div>
+          </div>
+          <div className="relative rounded-xl overflow-hidden shadow-xl group h-72 border border-white/10">
+            <img src={kitchenWallAfterImg} alt="Interior water-damaged wall restoration in Rome, GA" className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/45 to-transparent"></div>
+            <div className="absolute bottom-0 left-0 p-6">
+              <span className="inline-block bg-brand-gold text-[#0A0A0A] px-2.5 py-0.5 rounded text-xs font-bold uppercase tracking-wider mb-2">Leak Recovery</span>
+              <h3 className="text-xl text-white font-heading font-bold uppercase">Drywall &amp; Structural Wall Repair</h3>
+            </div>
           </div>
         </div>
       </section>
@@ -89,4 +125,3 @@ function EmergencyMaintenance() {
 }
 
 export default EmergencyMaintenance;
-

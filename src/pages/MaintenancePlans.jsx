@@ -1,22 +1,24 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { CheckCircle2, Clock } from 'lucide-react';
 import useScrollToTop from '../hooks/useScrollToTop';
 import usePageMeta from '../hooks/usePageMeta';
 import TestimonialCarousel from '../components/TestimonialCarousel';
+import deckStain from '../assets/deckStainBeforeAndAfter.webp';
 
 function FAQAccordion({ question, answer }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="border border-white/10 rounded-lg bg-[#111111]/50 overflow-hidden mb-4 transition-all">
-      <button 
+    <div className="border border-white/10 rounded-lg bg-[#111111]/70 overflow-hidden mb-4 transition-all">
+      <button
         onClick={() => setOpen(!open)}
-        className="w-full px-6 py-4 flex justify-between items-center text-left hover:bg-[#111111] focus:outline-none focus:ring-2 focus:ring-brand-orange"
+        className="w-full px-6 py-4 flex justify-between items-center text-left hover:bg-[#111111] focus:outline-none focus:ring-2 focus:ring-brand-gold cursor-pointer"
       >
         <span className="text-white font-bold font-heading uppercase tracking-wide">{question}</span>
-        <span className="text-brand-gold text-2xl">{open ? '−' : '+'}</span>
+        <span className="text-brand-gold text-2xl font-number">{open ? '−' : '+'}</span>
       </button>
       {open && (
-        <div className="px-6 pb-4 pt-2 text-[#a0a0a0] leading-relaxed border-t border-white/10 bg-[#111111]/20">
+        <div className="px-6 pb-4 pt-2 text-[#CBD5E1] leading-relaxed border-t border-white/10 bg-[#0A0A0A]/40">
           {answer}
         </div>
       )}
@@ -24,78 +26,174 @@ function FAQAccordion({ question, answer }) {
   );
 }
 
-import deckStain from '../assets/deckStainBeforeAndAfter.webp';
+const LABOR_BLOCKS = [
+  {
+    name: '5-Hour Punch-List Block',
+    price: '$425',
+    rate: '$85/hr (Save $15/hr)',
+    desc: 'Best for seasonal tune-ups, fixture swaps, and knocking out a weekend honey-do list in one scheduled visit.',
+    perks: ['Valid for 12 months', 'Priority scheduling', 'Verified service log entry'],
+  },
+  {
+    name: '10-Hour Property Block',
+    price: '$800',
+    rate: '$80/hr (Save $20/hr)',
+    desc: 'Ideal for active homeowners and small landlords handling multiple rooms, doors, drywall, or exterior upkeep.',
+    perks: ['Valid for 12 months', 'Split across multiple visits', 'Full photo audit & dossier'],
+  },
+  {
+    name: '20-Hour Portfolio Block',
+    price: '$1,500',
+    rate: '$75/hr (Save $25/hr)',
+    desc: 'Built for multi-property investors and rental owners needing reliable flat-rate turnover and repair labor.',
+    perks: ['Valid for 12 months', 'Usable across all your properties', '24/7 priority dispatch access'],
+  },
+];
 
 function MaintenancePlans() {
   useScrollToTop();
   usePageMeta(
-    'Proactive Home Maintenance Subscriptions in Rome, GA',
-    'Stop waiting for things to break. Explore our flat-rate home maintenance subscriptions designed to protect your property year-round.'
+    'Maintenance Plans & Labor Blocks | Rome, GA | Nailed It Property Solutions',
+    'Explore flat-rate home maintenance subscriptions starting at $49/mo and discounted pre-purchased labor blocks in Rome & Floyd County, GA.'
   );
 
   return (
     <div className="w-full bg-[#0A0A0A] min-h-screen pb-24">
-      <section 
-        className="relative px-4 py-32 md:py-48 text-center bg-cover bg-center bg-no-repeat mb-16 border-b-2 border-brand-gold shadow-[0_4px_20px_rgba(255,95,31,0.2)]"
+      <section
+        className="relative w-full px-4 py-24 md:py-32 text-center bg-cover bg-center bg-no-repeat mb-16 border-b-2 border-brand-gold shadow-[0_4px_20px_rgba(197,160,89,0.2)]"
         style={{ backgroundImage: `url(${deckStain})` }}
       >
-        <div className="absolute inset-0 bg-[#0A0A0A]/80"></div>
+        <div className="absolute inset-0 bg-[#0A0A0A]/75"></div>
         <div className="relative z-10 max-w-4xl mx-auto">
           <h1 className="text-4xl md:text-6xl text-white font-heading font-bold uppercase tracking-wider mb-6 drop-shadow-lg">
             Stop Chasing Repairs. Start Protecting Your Property.
           </h1>
-          <div className="h-1 w-24 bg-brand-gold text-[#0A0A0A] mx-auto mb-8"></div>
-          <p className="text-xl text-[#a0a0a0] leading-relaxed max-w-4xl mx-auto drop-shadow-md">
-            Routine maintenance is the secret to avoiding massive repair bills, but it’s the first thing that falls off a busy homeowner's to-do list. Our localized subscription tiers put your property care on autopilot.
+          <div className="h-1 w-24 bg-brand-gold mx-auto mb-8"></div>
+          <p className="text-xl text-[#e2e8f0] leading-relaxed max-w-4xl mx-auto drop-shadow-md">
+            Routine maintenance is the secret to avoiding massive repair bills, but it&rsquo;s the first thing that falls off a busy homeowner&apos;s to-do list. Our localized subscription tiers put your property care on autopilot.
           </p>
         </div>
       </section>
 
-      <section className="max-w-7xl mx-auto px-4">
+      <section id="plans" className="max-w-7xl mx-auto px-4 scroll-mt-24">
 
-        <h2 className="text-3xl text-white font-heading font-bold uppercase tracking-wider mb-8 text-center">Choose Your Level of Care</h2>
+        <h2 className="text-3xl text-white font-heading font-bold uppercase tracking-wider mb-3 text-center">Choose Your Level of Care</h2>
+        <p className="text-center text-[#CBD5E1] text-sm mb-12">All subscriptions are month-to-month with transparent pricing and verified service logs.</p>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mb-24">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mb-24 items-stretch">
           {/* Core */}
-          <div className="bg-[#111111] border border-white/10 p-8 rounded-lg shadow-lg flex flex-col h-full hover:border-brand-gold/50 transition-colors">
+          <div className="bg-[#111111] border border-white/15 p-8 rounded-lg shadow-lg flex flex-col h-full hover:border-brand-gold/60 transition-colors">
             <div className="flex-1">
               <div className="flex justify-between items-start mb-4">
                 <h3 className="text-2xl text-white font-heading font-bold uppercase tracking-wider">Core Tier</h3>
-                <span className="text-2xl font-bold text-brand-gold">$49<span className="text-sm text-[#a0a0a0] font-normal">/mo</span></span>
+                <span className="text-2xl font-bold text-brand-gold font-number">$49<span className="text-sm text-[#CBD5E1] font-normal">/mo</span></span>
               </div>
-              <p className="text-sm text-white font-bold uppercase tracking-wider mb-4 border-b border-white/10 pb-4">The Annual Safety Audit</p>
-              <p className="text-[#a0a0a0] mb-6 leading-relaxed">Two visits a year focusing on baseline risk mitigation. We inspect plumbing, test safety devices, check your HVAC baseline, and perform an exterior integrity check.</p>
-            </div>
-          </div>
-          
-          {/* Advanced */}
-          <div className="bg-[#111111] border-2 border-brand-gold p-8 rounded-lg shadow-[0_10px_30px_rgba(255,95,31,0.15)] flex flex-col h-full relative transform md:-translate-y-4">
-            <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-brand-gold text-[#0A0A0A] text-wood-900 font-bold uppercase tracking-wider px-6 py-1.5 rounded-full text-sm shadow-md">Most Popular</div>
-            <div className="flex-1 mt-2">
-              <div className="flex justify-between items-start mb-4">
-                <h3 className="text-2xl text-white font-heading font-bold uppercase tracking-wider">Advanced Tier</h3>
-                <span className="text-2xl font-bold text-brand-gold">$129<span className="text-sm text-wood-400 font-normal">/mo</span></span>
-              </div>
-              <p className="text-sm text-white font-bold uppercase tracking-wider mb-4 border-b border-white/10 pb-4">Four Seasons Turnover</p>
-              <p className="text-[#a0a0a0] mb-6 leading-relaxed">Four visits a year with 5 included labor hours. Includes everything in the Core Tier, plus seasonal gutter clearing, fall weatherization, spring water heater flushing, and early-detection wood rot inspections.</p>
+              <p className="text-sm text-white font-bold uppercase tracking-wider mb-4 border-b border-white/10 pb-4">Bi-Annual Safety &amp; Baseline Audit (2 Visits/Yr)</p>
+              <p className="text-[#CBD5E1] mb-6 leading-relaxed text-sm">Two scheduled visits per year focusing on baseline risk mitigation and catching minor issues before they become expensive repairs.</p>
+              <ul className="space-y-2.5 text-sm text-[#e2e8f0] mb-6">
+                <li className="flex items-start gap-2"><CheckCircle2 className="w-4 h-4 text-brand-gold shrink-0 mt-0.5" /><span>Plumbing &amp; under-sink leak check</span></li>
+                <li className="flex items-start gap-2"><CheckCircle2 className="w-4 h-4 text-brand-gold shrink-0 mt-0.5" /><span>Smoke &amp; CO detector testing</span></li>
+                <li className="flex items-start gap-2"><CheckCircle2 className="w-4 h-4 text-brand-gold shrink-0 mt-0.5" /><span>HVAC filter &amp; exterior envelope check</span></li>
+                <li className="flex items-start gap-2"><CheckCircle2 className="w-4 h-4 text-brand-gold shrink-0 mt-0.5" /><span>Verified digital property log</span></li>
+              </ul>
             </div>
             <div className="mt-auto pt-6 text-center">
-              <Link to="/contact" className="w-full bg-brand-gold text-[#0A0A0A] hover:opacity-90 text-wood-900 font-heading font-bold uppercase tracking-wider px-6 py-3 rounded transition-colors inline-block text-sm">
-                Select Advanced
+              <Link to="/contact?plan=Core+Tier+($49/mo)" className="w-full border border-brand-gold text-brand-gold hover:bg-brand-gold hover:text-[#0A0A0A] font-heading font-bold uppercase tracking-wider px-6 py-3 rounded transition-colors inline-block text-sm">
+                Select Core Tier
               </Link>
             </div>
           </div>
-          
+
+          {/* Advanced */}
+          <div className="bg-[#111111] border-2 border-brand-gold p-8 rounded-lg shadow-[0_10px_30px_rgba(197,160,89,0.18)] flex flex-col h-full relative">
+            <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-brand-gold text-[#0A0A0A] font-bold uppercase tracking-wider px-6 py-1.5 rounded-full text-xs shadow-md">Most Popular</div>
+            <div className="flex-1 mt-2">
+              <div className="flex justify-between items-start mb-4">
+                <h3 className="text-2xl text-white font-heading font-bold uppercase tracking-wider">Advanced Tier</h3>
+                <span className="text-2xl font-bold text-brand-gold font-number">$129<span className="text-sm text-[#CBD5E1] font-normal">/mo</span></span>
+              </div>
+              <p className="text-sm text-white font-bold uppercase tracking-wider mb-4 border-b border-white/10 pb-4">Quarterly Seasonal Care (4 Visits/Yr)</p>
+              <p className="text-[#CBD5E1] mb-6 leading-relaxed text-sm">Four seasonal visits per year with <span className="font-number font-bold text-white">5</span> included annual labor hours for proactive upkeep and minor repairs.</p>
+              <ul className="space-y-2.5 text-sm text-[#e2e8f0] mb-6">
+                <li className="flex items-start gap-2"><CheckCircle2 className="w-4 h-4 text-brand-gold shrink-0 mt-0.5" /><span>Everything in Core Tier</span></li>
+                <li className="flex items-start gap-2"><CheckCircle2 className="w-4 h-4 text-brand-gold shrink-0 mt-0.5" /><span>Seasonal gutter clearing &amp; weatherization</span></li>
+                <li className="flex items-start gap-2"><CheckCircle2 className="w-4 h-4 text-brand-gold shrink-0 mt-0.5" /><span>Spring water heater flush &amp; wood-rot check</span></li>
+                <li className="flex items-start gap-2"><CheckCircle2 className="w-4 h-4 text-brand-gold shrink-0 mt-0.5" /><span>Priority emergency dispatch access</span></li>
+              </ul>
+            </div>
+            <div className="mt-auto pt-6 text-center">
+              <Link to="/contact?plan=Advanced+Tier+($129/mo)" className="w-full gold-gradient text-[#0A0A0A] hover:opacity-90 font-heading font-bold uppercase tracking-wider px-6 py-3 rounded transition-opacity inline-block text-sm shadow-lg">
+                Select Advanced Tier
+              </Link>
+            </div>
+          </div>
+
           {/* Premier */}
-          <div className="bg-[#111111] border border-white/10 p-8 rounded-lg shadow-lg flex flex-col h-full hover:border-brand-gold/50 transition-colors">
+          <div className="bg-[#111111] border border-white/15 p-8 rounded-lg shadow-lg flex flex-col h-full hover:border-brand-gold/60 transition-colors">
             <div className="flex-1">
               <div className="flex justify-between items-start mb-4">
                 <h3 className="text-2xl text-white font-heading font-bold uppercase tracking-wider">Premier Tier</h3>
-                <span className="text-2xl font-bold text-brand-gold">$199<span className="text-sm text-[#a0a0a0] font-normal">/mo</span></span>
+                <span className="text-2xl font-bold text-brand-gold font-number">$199<span className="text-sm text-[#CBD5E1] font-normal">/mo</span></span>
               </div>
-              <p className="text-sm text-white font-bold uppercase tracking-wider mb-4 border-b border-white/10 pb-4">Monthly White-Glove Preventative</p>
-              <p className="text-[#a0a0a0] mb-6 leading-relaxed">The ultimate hands-off experience. A dedicated, familiar professional like Charles will be on-site every month to handle micro-maintenance. Includes 8 labor hours, hardware tune-ups, caulk/grout integrity checks, appliance efficiency cleanings, dryer vent clearing, plumbing deep-dives, and 25% off additional quoted repairs.</p>
+              <p className="text-sm text-white font-bold uppercase tracking-wider mb-4 border-b border-white/10 pb-4">Monthly White-Glove Care (12 Visits/Yr)</p>
+              <p className="text-[#CBD5E1] mb-6 leading-relaxed text-sm">The ultimate hands-off experience. A dedicated pro on-site every month with <span className="font-number font-bold text-white">8</span> included labor hours per year plus <span className="font-number font-bold text-brand-gold">25% off</span> extra repairs.</p>
+              <ul className="space-y-2.5 text-sm text-[#e2e8f0] mb-6">
+                <li className="flex items-start gap-2"><CheckCircle2 className="w-4 h-4 text-brand-gold shrink-0 mt-0.5" /><span>Everything in Advanced Tier</span></li>
+                <li className="flex items-start gap-2"><CheckCircle2 className="w-4 h-4 text-brand-gold shrink-0 mt-0.5" /><span>Monthly hardware, caulk &amp; grout tune-ups</span></li>
+                <li className="flex items-start gap-2"><CheckCircle2 className="w-4 h-4 text-brand-gold shrink-0 mt-0.5" /><span>Appliance efficiency &amp; dryer vent clearing</span></li>
+                <li className="flex items-start gap-2"><CheckCircle2 className="w-4 h-4 text-brand-gold shrink-0 mt-0.5" /><span>25% discount on additional quoted repairs</span></li>
+              </ul>
             </div>
+            <div className="mt-auto pt-6 text-center">
+              <Link to="/contact?plan=Premier+Tier+($199/mo)" className="w-full border border-brand-gold text-brand-gold hover:bg-brand-gold hover:text-[#0A0A0A] font-heading font-bold uppercase tracking-wider px-6 py-3 rounded transition-colors inline-block text-sm">
+                Select Premier Tier
+              </Link>
+            </div>
+          </div>
+        </div>
+
+        {/* Discounted Labor Blocks Section */}
+        <div id="labor-blocks" className="mb-24 scroll-mt-24">
+          <div className="text-center mb-12">
+            <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-brand-gold bg-brand-gold/10 px-4 py-1.5 rounded-full border border-brand-gold/30 mb-4">
+              <Clock className="w-3.5 h-3.5" />
+              <span>Pre-Purchased Repair Bundles</span>
+            </span>
+            <h2 className="text-3xl md:text-4xl text-white font-heading font-bold uppercase tracking-wider mb-3">
+              Discounted Labor Blocks
+            </h2>
+            <p className="text-[#CBD5E1] max-w-2xl mx-auto text-sm">
+              Prefer pay-as-you-go flexibility over a monthly plan? Lock in discounted hourly rates by pre-purchasing labor hours for punch lists, turnovers, and seasonal repairs.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+            {LABOR_BLOCKS.map((block) => (
+              <div key={block.name} className="bg-[#111111] border border-white/15 hover:border-brand-gold/60 transition-colors rounded-lg p-8 flex flex-col">
+                <div className="flex justify-between items-baseline mb-2">
+                  <h3 className="text-xl text-white font-heading font-bold uppercase tracking-wider">{block.name}</h3>
+                </div>
+                <div className="flex items-baseline gap-3 mb-4 pb-4 border-b border-white/10">
+                  <span className="text-3xl font-bold text-brand-gold font-number">{block.price}</span>
+                  <span className="text-xs font-bold uppercase tracking-wider text-emerald-400 font-number">{block.rate}</span>
+                </div>
+                <p className="text-sm text-[#CBD5E1] mb-6 leading-relaxed">{block.desc}</p>
+                <ul className="space-y-2 text-sm text-[#e2e8f0] mb-8 flex-1">
+                  {block.perks.map((perk) => (
+                    <li key={perk} className="flex items-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-brand-gold shrink-0" />
+                      <span>{perk}</span>
+                    </li>
+                  ))}
+                </ul>
+                <Link
+                  to={`/contact?plan=${encodeURIComponent(`${block.name} (${block.price})`)}`}
+                  className="w-full text-center border border-brand-gold text-brand-gold hover:bg-brand-gold hover:text-[#0A0A0A] font-heading font-bold uppercase tracking-wider px-5 py-3 rounded transition-colors text-xs"
+                >
+                  Reserve {block.name.split(' ')[0]} Block
+                </Link>
+              </div>
+            ))}
           </div>
         </div>
 
@@ -103,9 +201,9 @@ function MaintenancePlans() {
         <div className="bg-[#111111] border-y border-white/10 py-16 -mx-4 px-4 mb-24">
           <div className="max-w-4xl mx-auto">
             <h2 className="text-2xl md:text-4xl text-white font-heading font-bold uppercase tracking-wider mb-6 text-center">
-              Don't Just Take Our Word For It
+              Don&apos;t Just Take Our Word For It
             </h2>
-            <div className="h-1 w-16 bg-brand-gold text-[#0A0A0A] mx-auto mb-10"></div>
+            <div className="h-1 w-16 bg-brand-gold mx-auto mb-10"></div>
             <TestimonialCarousel />
           </div>
         </div>
@@ -115,26 +213,26 @@ function MaintenancePlans() {
           <h2 className="text-3xl text-white font-heading font-bold uppercase tracking-wider mb-8 text-center">
             Frequently Asked Questions
           </h2>
-          <FAQAccordion 
+          <FAQAccordion
             question="What happens if I need an emergency repair?"
-            answer="If you are an Advanced or Premier subscriber, you receive priority emergency dispatch. The repair labor will be deducted from your included monthly labor hours. If the repair exceeds your included hours, you'll be billed at our flat-rate with a 25% discount (Premier tier only)."
+            answer="If you are an Advanced or Premier subscriber, you receive priority emergency dispatch. The repair labor will be deducted from your included labor hours. If the repair exceeds your included hours, you'll be billed at our flat-rate with a 25% discount (Premier tier only)."
           />
-          <FAQAccordion 
-            question="Do unused labor hours roll over to the next month?"
-            answer="Labor hours are designed for preventative maintenance and do not roll over. However, if your home is running perfectly, we use that time to handle micro-improvements or deep cleaning of your HVAC/appliance systems to ensure nothing breaks in the future."
+          <FAQAccordion
+            question="Do unused labor hours roll over?"
+            answer="Monthly subscription labor hours are designed for scheduled preventative care and reset each cycle, whereas pre-purchased Discounted Labor Blocks remain valid for a full 12 months."
           />
-          <FAQAccordion 
+          <FAQAccordion
             question="Are materials included in the monthly fee?"
             answer="No, the subscription fee covers our time, expertise, and all preventative labor. Any required parts, materials, or replacement fixtures will be quoted at-cost before installation."
           />
-          <FAQAccordion 
+          <FAQAccordion
             question="Can I cancel my subscription at any time?"
             answer="Yes, our subscriptions are month-to-month. We don't believe in locking our neighbors into long-term contracts. If you aren't seeing the value, you can cancel anytime with a 30-day notice."
           />
         </div>
 
         <div className="text-center">
-          <Link to="/contact" className="bg-brand-gold text-[#0A0A0A] hover:opacity-90 text-wood-900 font-heading font-bold uppercase tracking-wider px-12 py-6 rounded-md transition-all text-xl shadow-[0_0_15px_rgba(255,95,31,0.3)] hover:shadow-[0_0_25px_rgba(255,95,31,0.5)] hover:-translate-y-1 inline-block">
+          <Link to="/contact?plan=Maintenance+Plan+Consultation" className="gold-gradient text-[#0A0A0A] hover:opacity-90 font-heading font-bold uppercase tracking-wider px-12 py-5 rounded-md transition-all text-xl shadow-lg hover:-translate-y-0.5 inline-block">
             Sign Up for a Maintenance Plan
           </Link>
         </div>

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { Eye, EyeOff } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import usePageMeta from '../hooks/usePageMeta';
 
@@ -8,6 +9,9 @@ function Signup() {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [error, setError] = useState('');
@@ -17,6 +21,17 @@ function Signup() {
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
+
+    if (password.length < 8) {
+      setError('Password must be at least 8 characters long.');
+      return;
+    }
+
+    if (password !== confirmPassword) {
+      setError('Passwords do not match. Please re-enter your password.');
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -35,10 +50,8 @@ function Signup() {
       if (signUpError) throw signUpError;
 
       if (data.session) {
-        // If email confirmation is disabled or auto-confirmed, go directly to dashboard
         navigate('/dashboard');
       } else if (data.user) {
-        // If confirmation email was dispatched, guide user to check email
         navigate('/check-email', { state: { email } });
       }
     } catch (error) {
@@ -54,77 +67,121 @@ function Signup() {
   }
 
   return (
-    <div className="w-full bg-[#0A0A0A] min-h-screen py-24 flex items-center justify-center text-white">
+    <div className="w-full bg-[#0A0A0A] min-h-[75vh] py-12 flex items-center justify-center text-white">
       <div className="max-w-md w-full px-4">
-        <div className="bg-[#111111] p-8 md:p-12 rounded-lg shadow-2xl border border-white/5">
+        <div className="bg-[#111111] p-8 md:p-10 rounded-lg shadow-2xl border border-white/10">
           <h1 className="text-3xl text-brand-gold font-heading font-bold uppercase tracking-widest mb-2 text-center">Create Account</h1>
-          <p className="text-[#a0a0a0] text-center mb-8 font-body">Join Nailed It to manage your property services.</p>
+          <p className="text-[#CBD5E1] text-center mb-8 font-body text-sm">Join Nailed It to manage your property services.</p>
 
-          <form onSubmit={handleSubmit} className="space-y-6">
-            <div className="grid grid-cols-2 gap-4">
+          <form onSubmit={handleSubmit} className="space-y-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label htmlFor="first-name" className="block text-xs font-bold text-[#a0a0a0] uppercase tracking-widest mb-2 font-body">First Name</label>
-                <input 
-                  id="first-name" 
-                  type="text" 
-                  value={firstName} 
-                  onChange={(e) => setFirstName(e.target.value)} 
-                  required 
-                  className="w-full bg-transparent border border-white/20 rounded-md px-4 py-3 text-white focus:outline-none focus:border-brand-gold font-body"
+                <label htmlFor="first-name" className="block text-xs font-bold text-[#CBD5E1] uppercase tracking-widest mb-2 font-body">First Name</label>
+                <input
+                  id="first-name"
+                  type="text"
+                  value={firstName}
+                  onChange={(e) => setFirstName(e.target.value)}
+                  placeholder="First name"
+                  required
+                  className="w-full bg-[#0A0A0A] border border-white/20 rounded-md px-4 py-3 text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold font-body"
                 />
               </div>
               <div>
-                <label htmlFor="last-name" className="block text-xs font-bold text-[#a0a0a0] uppercase tracking-widest mb-2 font-body">Last Name</label>
-                <input 
-                  id="last-name" 
-                  type="text" 
-                  value={lastName} 
-                  onChange={(e) => setLastName(e.target.value)} 
-                  required 
-                  className="w-full bg-transparent border border-white/20 rounded-md px-4 py-3 text-white focus:outline-none focus:border-brand-gold font-body"
+                <label htmlFor="last-name" className="block text-xs font-bold text-[#CBD5E1] uppercase tracking-widest mb-2 font-body">Last Name</label>
+                <input
+                  id="last-name"
+                  type="text"
+                  value={lastName}
+                  onChange={(e) => setLastName(e.target.value)}
+                  placeholder="Last name"
+                  required
+                  className="w-full bg-[#0A0A0A] border border-white/20 rounded-md px-4 py-3 text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold font-body"
                 />
               </div>
             </div>
 
             <div>
-              <label htmlFor="signup-email" className="block text-xs font-bold text-[#a0a0a0] uppercase tracking-widest mb-2 font-body">Email</label>
-              <input 
-                id="signup-email" 
-                type="email" 
-                value={email} 
-                onChange={(e) => setEmail(e.target.value)} 
-                placeholder="you@example.com" 
-                required 
-                className="w-full bg-transparent border border-white/20 rounded-md px-4 py-3 text-white focus:outline-none focus:border-brand-gold font-body"
+              <label htmlFor="signup-email" className="block text-xs font-bold text-[#CBD5E1] uppercase tracking-widest mb-2 font-body">Email</label>
+              <input
+                id="signup-email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@example.com"
+                required
+                className="w-full bg-[#0A0A0A] border border-white/20 rounded-md px-4 py-3 text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold font-body"
               />
             </div>
-            
+
             <div>
-              <label htmlFor="signup-password" className="block text-xs font-bold text-[#a0a0a0] uppercase tracking-widest mb-2 font-body">Password</label>
-              <input 
-                id="signup-password" 
-                type="password" 
-                value={password} 
-                onChange={(e) => setPassword(e.target.value)} 
-                placeholder="Create a password" 
-                required 
-                className="w-full bg-transparent border border-white/20 rounded-md px-4 py-3 text-white focus:outline-none focus:border-brand-gold font-body"
-              />
+              <label htmlFor="signup-password" className="block text-xs font-bold text-[#CBD5E1] uppercase tracking-widest mb-2 font-body">Password</label>
+              <div className="relative">
+                <input
+                  id="signup-password"
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Create a password"
+                  required
+                  minLength={8}
+                  className="w-full bg-[#0A0A0A] border border-white/20 rounded-md pl-4 pr-12 py-3 text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold font-body"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#CBD5E1] hover:text-brand-gold transition-colors p-1 cursor-pointer"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+              <p className="text-[11px] text-[#94A3B8] mt-1.5">Must be at least 8 characters.</p>
             </div>
 
-            {error && <p className="text-red-500 text-sm font-bold bg-red-900/20 p-3 rounded border border-red-900/50">{error}</p>}
+            <div>
+              <label htmlFor="signup-confirm-password" className="block text-xs font-bold text-[#CBD5E1] uppercase tracking-widest mb-2 font-body">Confirm Password</label>
+              <div className="relative">
+                <input
+                  id="signup-confirm-password"
+                  type={showConfirmPassword ? 'text' : 'password'}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Re-enter your password"
+                  required
+                  minLength={8}
+                  className="w-full bg-[#0A0A0A] border border-white/20 rounded-md pl-4 pr-12 py-3 text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold font-body"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                  aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#CBD5E1] hover:text-brand-gold transition-colors p-1 cursor-pointer"
+                >
+                  {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
 
-            <button 
-              type="submit" 
+            {error && <p className="text-red-400 text-sm font-bold bg-red-950/40 p-3 rounded border border-red-800/60">{error}</p>}
+
+            <button
+              type="submit"
               disabled={loading}
-              className="w-full gold-gradient text-[#0A0A0A] font-body font-bold uppercase tracking-widest px-8 py-4 rounded-md transition-transform hover:scale-[1.02] disabled:opacity-70 disabled:cursor-not-allowed shadow-lg"
+              className="w-full gold-gradient text-[#0A0A0A] font-body font-bold uppercase tracking-widest px-8 py-4 rounded-md transition-transform hover:scale-[1.02] disabled:opacity-70 disabled:cursor-not-allowed shadow-lg cursor-pointer"
             >
               {loading ? 'Creating...' : 'Create Account'}
             </button>
+
+            <p className="text-[11px] text-[#94A3B8] text-center leading-relaxed">
+              By creating an account, you agree to our{' '}
+              <Link to="/terms" className="text-brand-gold hover:underline">Terms of Use</Link> and{' '}
+              <Link to="/privacy" className="text-brand-gold hover:underline">Privacy Policy</Link>.
+            </p>
           </form>
 
-          <div className="mt-8 pt-6 border-t border-white/10 text-center">
-            <p className="text-[#a0a0a0] font-body text-sm">
+          <div className="mt-6 pt-6 border-t border-white/10 text-center">
+            <p className="text-[#CBD5E1] font-body text-sm">
               Already have an account? <Link to="/login" className="text-brand-gold hover:text-white transition-colors ml-2 font-bold tracking-wider uppercase">Sign In</Link>
             </p>
           </div>

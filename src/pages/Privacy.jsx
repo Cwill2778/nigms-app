@@ -1,4 +1,4 @@
-﻿import useScrollReveal from '../hooks/useScrollReveal';
+import useScrollReveal from '../hooks/useScrollReveal';
 import usePageMeta from '../hooks/usePageMeta';
 
 function Privacy() {
@@ -15,14 +15,14 @@ function Privacy() {
           Privacy Policy
         </h1>
         <div className="h-1 w-20 bg-brand-gold mx-auto mb-6"></div>
-        <p className="text-lg text-[#a0a0a0] max-w-2xl mx-auto">
+        <p className="text-lg text-[#CBD5E1] max-w-2xl mx-auto">
           How Nailed It Property Solutions protects your personal, property, and billing information.
         </p>
       </section>
 
-      <section className="bg-[#111111] p-8 md:p-12 rounded-xl border border-white/10 shadow-[8px_8px_16px_rgba(0,0,0,0.6)] reveal space-y-8 leading-relaxed text-sm text-[#ccc]">
+      <section className="bg-[#111111] p-8 md:p-12 rounded-xl border border-white/10 shadow-[8px_8px_16px_rgba(0,0,0,0.6)] reveal space-y-8 leading-relaxed text-sm text-[#e2e8f0]">
         <div className="border-b border-white/10 pb-4">
-          <p className="text-xs text-brand-gold font-mono uppercase tracking-widest">
+          <p className="text-xs text-brand-gold font-number uppercase tracking-widest">
             Last Updated: October 2026 &bull; Nailed It Property Solutions LLC
           </p>
         </div>
@@ -32,7 +32,7 @@ function Privacy() {
           <p className="mb-2">
             When you register for an account, request service via &ldquo;Name Your Price,&rdquo; or enroll in a maintenance subscription, we collect:
           </p>
-          <ul className="list-disc pl-5 space-y-1 text-[#a0a0a0]">
+          <ul className="list-disc pl-5 space-y-1 text-[#CBD5E1]">
             <li><strong>Contact Details:</strong> Your name, email address, and telephone number.</li>
             <li><strong>Property Information:</strong> Residential or commercial service addresses, gate codes, and access notes.</li>
             <li><strong>Maintenance Records &amp; Assets:</strong> Equipment model/serial numbers, service history, and uploaded diagnostic photos.</li>
@@ -43,9 +43,9 @@ function Privacy() {
         <div>
           <h2 className="text-xl font-heading font-bold uppercase text-brand-gold mb-3">2. How We Use Your Information</h2>
           <p className="mb-2">Your information is used strictly to deliver and verify property services, including:</p>
-          <ul className="list-disc pl-5 space-y-1 text-[#a0a0a0]">
+          <ul className="list-disc pl-5 space-y-1 text-[#CBD5E1]">
             <li>Dispatching certified technicians to your address for scheduled appointments.</li>
-            <li>Tracking and maintaining your property's permanent maintenance log (The Vault).</li>
+            <li>Tracking and maintaining your property&apos;s permanent maintenance log (The Vault).</li>
             <li>Communicating quote estimates, work order status changes, and invoices.</li>
             <li>Fulfilling subscription preventative care schedules.</li>
           </ul>
@@ -68,16 +68,16 @@ function Privacy() {
         <div>
           <h2 className="text-xl font-heading font-bold uppercase text-brand-gold mb-3">5. Your Rights &amp; Account Control</h2>
           <p>
-            You retain the right to review, update, or remove your registered properties and equipment assets at any time through your Customer Command Portal. To request complete deletion of your account and service records, contact our privacy officer at <a href="mailto:charles@naileditpropertysolutions.com" className="text-brand-gold hover:underline">charles@naileditpropertysolutions.com</a>.
+            You retain the right to review, update, or remove your registered properties and equipment assets at any time through your Customer Command Portal. To request complete deletion of your account and service records, contact our privacy officer at <a href="mailto:info@naileditpropertysolutions.com" className="text-brand-gold hover:underline">info@naileditpropertysolutions.com</a>.
           </p>
         </div>
 
         <div>
           <h2 className="text-xl font-heading font-bold uppercase text-brand-gold mb-3">6. Contact Our Team</h2>
-          <p className="text-xs text-[#a0a0a0]">
+          <p className="text-xs text-[#CBD5E1] font-number">
             Nailed It Property Solutions LLC<br />
             Floyd County &bull; Rome, GA<br />
-            Phone: (706) 237-8184<br />
+            Phone: <a href="tel:+17062378184" className="text-brand-gold hover:underline">(706) 237-8184</a><br />
             Email: <a href="mailto:info@naileditpropertysolutions.com" className="text-brand-gold hover:underline">info@naileditpropertysolutions.com</a>
           </p>
         </div>

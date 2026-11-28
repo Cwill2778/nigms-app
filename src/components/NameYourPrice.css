@@ -1,23 +1,28 @@
 /* Name Your Price — Simple Form */
 .nyp-section {
-  padding: 32px 16px;
+  padding: 24px 16px;
 }
 
 .nyp-container {
-  max-width: 500px;
+  max-width: 540px;
   margin: 0 auto;
+  background: #111111;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 14px;
+  padding: 28px 24px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
 }
 
 .nyp-title {
-  font-size: 1.4rem;
+  font-size: 1.5rem;
   text-align: center;
-  margin-bottom: 4px;
+  margin-bottom: 6px;
   color: #FFFFFF;
 }
 
 .nyp-subtitle {
-  font-size: 0.88rem;
-  color: rgba(255, 255, 255, 0.7);
+  font-size: 0.9rem;
+  color: #CBD5E1;
   text-align: center;
   margin-bottom: 24px;
 }
@@ -35,30 +40,30 @@
 .nyp-form input[type="email"] {
   width: 100%;
   padding: 12px 14px;
-  border: 1px solid rgba(255, 255, 255, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.18);
   border-radius: 8px;
-  background: rgba(0, 0, 0, 0.3);
+  background: #0A0A0A;
   color: #FFFFFF;
   font-size: 0.9rem;
-  font-family: var(--sans);
+  font-family: 'Montserrat', sans-serif;
   transition: border-color 0.2s, box-shadow 0.2s;
 }
 
 .nyp-form textarea:focus,
 .nyp-form input:focus {
   outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-glow);
+  border-color: #C5A059;
+  box-shadow: 0 0 0 3px rgba(197, 160, 89, 0.25);
 }
 
 .nyp-form textarea::placeholder,
 .nyp-form input::placeholder {
-  color: rgba(255, 255, 255, 0.5);
+  color: #94A3B8;
 }
 
 .nyp-form textarea {
   resize: vertical;
-  min-height: 80px;
+  min-height: 88px;
 }
 
 /* Contact row */
@@ -74,16 +79,18 @@
 
 /* Price */
 .nyp-price-section {
-  padding: 16px;
-  background: rgba(0, 0, 0, 0.3);
+  padding: 18px 16px;
+  background: #0A0A0A;
   border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.14);
 }
 
 .nyp-price-section label {
   font-size: 0.8rem;
-  font-weight: 600;
-  color: rgba(255, 255, 255, 0.7);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #CBD5E1;
   display: block;
   margin-bottom: 8px;
 }
@@ -92,24 +99,27 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  margin-bottom: 12px;
+  gap: 4px;
+  margin-bottom: 14px;
 }
 
 .nyp-dollar {
-  font-size: 1.3rem;
+  font-size: 1.4rem;
   font-weight: 700;
-  color: var(--accent);
+  color: #C5A059;
+  font-family: 'Montserrat', sans-serif;
 }
 
 .nyp-price-input {
-  width: 90px !important;
-  font-size: 1.6rem !important;
+  width: 105px !important;
+  font-size: 1.65rem !important;
   font-weight: 700;
+  font-family: 'Montserrat', sans-serif !important;
+  font-variant-numeric: tabular-nums lining-nums;
   text-align: center;
   padding: 4px !important;
   border: none !important;
-  border-bottom: 2px solid var(--accent) !important;
+  border-bottom: 2px solid #C5A059 !important;
   border-radius: 0 !important;
   background: transparent !important;
   color: #FFFFFF !important;
@@ -117,39 +127,64 @@
 
 .nyp-slider {
   width: 100%;
-  height: 6px;
+  height: 8px;
+  -webkit-appearance: none;
   appearance: none;
-  background: var(--border);
-  border-radius: 3px;
+  background: #475569;
+  border-radius: 999px;
   outline: none;
   cursor: pointer;
 }
 
+.nyp-slider::-webkit-slider-runnable-track {
+  height: 8px;
+  background: #475569;
+  border-radius: 999px;
+}
+
 .nyp-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
   appearance: none;
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
+  margin-top: -7px;
   border-radius: 50%;
-  background: var(--accent);
+  background: #C5A059;
+  border: 2px solid #FDFBF7;
   cursor: pointer;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+  box-shadow: 0 0 10px rgba(197, 160, 89, 0.55);
+  transition: transform 0.15s ease;
+}
+
+.nyp-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.1);
+}
+
+.nyp-slider::-moz-range-track {
+  height: 8px;
+  background: #475569;
+  border-radius: 999px;
 }
 
 .nyp-slider::-moz-range-thumb {
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
-  background: var(--accent);
+  background: #C5A059;
+  border: 2px solid #FDFBF7;
   cursor: pointer;
-  border: none;
+  box-shadow: 0 0 10px rgba(197, 160, 89, 0.55);
 }
 
 .nyp-price-range {
   display: flex;
   justify-content: space-between;
-  margin-top: 6px;
-  font-size: 0.7rem;
-  color: var(--text-sub);
+  margin-top: 8px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-family: 'Montserrat', sans-serif;
+  font-variant-numeric: tabular-nums lining-nums;
+  color: #CBD5E1;
 }
 
 /* Upload */
@@ -160,21 +195,28 @@
 }
 
 .nyp-upload-btn {
-  background: none;
-  border: 1px dashed rgba(255, 255, 255, 0.3);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: #0A0A0A;
+  border: 1px dashed rgba(197, 160, 89, 0.45);
   border-radius: 8px;
-  padding: 8px 14px;
+  padding: 9px 14px;
   font-size: 0.82rem;
-  color: rgba(255, 255, 255, 0.7);
+  font-weight: 600;
+  color: #CBD5E1;
   cursor: pointer;
-  transition: border-color 0.2s;
+  transition: border-color 0.2s, color 0.2s;
 }
 
-.nyp-upload-btn:hover { border-color: var(--accent); color: #FFFFFF; }
+.nyp-upload-btn:hover {
+  border-color: #C5A059;
+  color: #FFFFFF;
+}
 
 .nyp-file-count {
   font-size: 0.78rem;
-  color: var(--text-sub);
+  color: #CBD5E1;
 }
 
 .nyp-file-list {
@@ -186,26 +228,27 @@
 .nyp-file-tag {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   padding: 4px 10px;
-  background: var(--bg-card);
+  background: #1a1a1a;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 20px;
   font-size: 0.72rem;
-  color: var(--text-sub);
+  color: #CBD5E1;
 }
 
 .nyp-file-tag button {
   background: none;
   border: none;
-  font-size: 0.9rem;
-  color: var(--text-sub);
+  font-size: 0.95rem;
+  color: #CBD5E1;
   cursor: pointer;
   padding: 0;
 }
 
 /* Error */
 .nyp-error {
-  color: #e53935;
+  color: #f87171;
   font-size: 0.82rem;
   text-align: center;
   margin: 0;
@@ -214,41 +257,74 @@
 /* Submit */
 .nyp-submit {
   width: 100%;
-  padding: 14px;
-  font-size: 0.95rem;
-  border-radius: 10px;
+  padding: 15px 24px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  border: none;
+  border-radius: 6px;
+  background: linear-gradient(135deg, #BF953F, #FCF6BA, #B38728, #FBF5B7, #AA771C);
+  color: #0A0A0A;
+  cursor: pointer;
+  box-shadow: 0 10px 25px rgba(197, 160, 89, 0.25);
+  transition: opacity 0.2s, transform 0.15s;
 }
 
-.nyp-submit:disabled { opacity: 0.6; cursor: not-allowed; }
+.nyp-submit:hover:not(:disabled) {
+  opacity: 0.92;
+  transform: translateY(-1px);
+}
+
+.nyp-submit:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
 
 /* Terms notice */
 .nyp-terms-notice {
-  font-size: 0.72rem;
-  color: var(--text-sub);
+  font-size: 0.75rem;
+  color: #CBD5E1;
   text-align: center;
   margin: 0;
 }
 
-.nyp-terms-notice a { color: var(--accent); text-decoration: underline; }
+.nyp-terms-notice a {
+  color: #C5A059;
+  text-decoration: underline;
+}
 
 /* Success */
 .nyp-success {
   text-align: center;
   padding: 40px 16px;
+  max-width: 500px;
+  margin: 0 auto;
+  background: #111111;
+  border: 1px solid rgba(197, 160, 89, 0.35);
+  border-radius: 14px;
 }
 
 .nyp-success-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 48px;
-  height: 48px;
+  width: 52px;
+  height: 52px;
   border-radius: 50%;
-  background: #4caf50;
+  background: #16a34a;
   color: #fff;
-  font-size: 1.4rem;
+  font-size: 1.5rem;
   margin-bottom: 16px;
 }
 
-.nyp-success h2 { margin-bottom: 8px; }
-.nyp-success p { font-size: 0.9rem; color: var(--text-sub); margin-bottom: 20px; }
+.nyp-success h2 {
+  margin-bottom: 8px;
+  color: #FFFFFF;
+}
+
+.nyp-success p {
+  font-size: 0.92rem;
+  color: #CBD5E1;
+  margin-bottom: 20px;
+}

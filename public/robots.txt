@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /dashboard
+Disallow: /checkout
+Disallow: /check-email
+
+Sitemap: https://www.naileditpropertysolutions.com/sitemap.xml

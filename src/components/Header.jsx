@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { Phone, MapPin, LogOut, Menu, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import logo from '../assets/logo.png';
 
@@ -32,7 +33,8 @@ function Header() {
   const baseNavLinks = [
     { name: 'Home', path: '/' },
     { name: 'Services', path: '/services' },
-    { name: 'Name Your Price', path: '/name-your-price' },
+    { name: 'Plans', path: '/maintenance-plans' },
+    { name: 'About', path: '/about' },
     { name: 'What We Do', path: '/what-we-do' },
     { name: 'Contact', path: '/contact' },
   ];
@@ -45,12 +47,17 @@ function Header() {
     <header className="sticky top-0 z-50 shadow-2xl flex flex-col">
       {/* Top Gold Bar */}
       <div className="gold-gradient w-full py-1.5 px-4 text-center text-[#0A0A0A] font-body text-xs font-bold tracking-widest uppercase shadow-md z-20">
-        <span className="inline-flex items-center gap-2">
-          📞 Phone: (706) 237-8184
-        </span>
+        <a
+          href="tel:+17062378184"
+          className="inline-flex items-center gap-1.5 hover:underline font-number"
+        >
+          <Phone className="w-3.5 h-3.5 shrink-0" strokeWidth={2.5} />
+          <span>Phone: (706) 237-8184</span>
+        </a>
         <span className="hidden md:inline mx-4">|</span>
-        <span className="hidden md:inline-flex items-center gap-2">
-          📍 Serving Rome & Floyd County, GA
+        <span className="hidden md:inline-flex items-center gap-1.5">
+          <MapPin className="w-3.5 h-3.5 shrink-0" strokeWidth={2.5} />
+          <span>Serving Rome &amp; Floyd County, GA</span>
         </span>
       </div>
 
@@ -64,18 +71,18 @@ function Header() {
                 <img src={logo} alt="Nailed It Property Solutions" className="h-14 w-auto group-hover:scale-105 transition-transform" />
                 <div className="hidden sm:flex flex-col">
                   <span className="text-white font-heading text-xl tracking-widest leading-none mb-1">NAILED IT</span>
-                  <span className="text-[#a0a0a0] font-body text-[10px] tracking-[0.2em] uppercase leading-none">Property Solutions</span>
+                  <span className="text-[#CBD5E1] font-body text-[10px] tracking-[0.2em] uppercase leading-none">Property Solutions</span>
                 </div>
               </Link>
             </div>
-            
+
             {/* Desktop Nav */}
-            <nav className="hidden lg:flex space-x-8 xl:space-x-12">
+            <nav className="hidden lg:flex space-x-6 xl:space-x-9">
               {navLinks.map((link) => (
                 <Link
                   key={link.name}
                   to={link.path}
-                  className="text-white hover:text-brand-gold font-body font-bold tracking-widest transition-colors uppercase text-xs"
+                  className="text-white hover:text-brand-gold font-body font-bold tracking-widest transition-colors uppercase text-xs whitespace-nowrap"
                 >
                   {link.name}
                 </Link>
@@ -84,16 +91,19 @@ function Header() {
 
             {/* Desktop CTA */}
             <div className="hidden lg:flex items-center gap-3">
-              <Link to="/contact" className="gold-gradient text-[#0A0A0A] px-6 py-2.5 font-body font-bold tracking-widest text-xs rounded-sm hover:opacity-90 transition-opacity shadow-lg">
+              <Link
+                to="/name-your-price"
+                className="gold-gradient text-[#0A0A0A] px-5 py-2.5 font-body font-bold tracking-widest text-xs rounded-sm hover:opacity-90 transition-opacity shadow-lg whitespace-nowrap"
+              >
                 REQUEST QUOTE
               </Link>
               {session && (
                 <button
                   onClick={handleLogout}
-                  className="bg-[#1a1a1a] hover:bg-[#252525] border border-white/10 text-[#a0a0a0] hover:text-red-400 font-heading font-bold uppercase tracking-wider px-3.5 py-2.5 rounded-sm transition-colors text-xs cursor-pointer flex items-center gap-1"
+                  className="bg-[#1a1a1a] hover:bg-[#252525] border border-white/10 text-[#CBD5E1] hover:text-red-400 font-heading font-bold uppercase tracking-wider px-3.5 py-2.5 rounded-sm transition-colors text-xs cursor-pointer flex items-center gap-1.5"
                   title="Sign Out"
                 >
-                  <span>🚪</span>
+                  <LogOut className="w-3.5 h-3.5" />
                   <span>Sign Out</span>
                 </button>
               )}
@@ -104,15 +114,11 @@ function Header() {
               <button
                 onClick={toggleMenu}
                 type="button"
+                aria-expanded={menuOpen}
+                aria-label={menuOpen ? 'Close main menu' : 'Open main menu'}
                 className="inline-flex items-center justify-center p-2 rounded-md text-brand-gold hover:text-white hover:bg-white/10 focus:outline-none"
               >
-                <span className="sr-only">Open main menu</span>
-                <svg className={`${menuOpen ? 'hidden' : 'block'} h-6 w-6`} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 12h16M4 18h16" />
-                </svg>
-                <svg className={`${menuOpen ? 'block' : 'hidden'} h-6 w-6`} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
-                </svg>
+                {menuOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
               </button>
             </div>
           </div>
@@ -132,17 +138,22 @@ function Header() {
               </Link>
             ))}
             <div className="pt-4 px-4 space-y-2">
-               <Link to="/contact" onClick={closeMenu} className="block gold-gradient text-[#0A0A0A] w-full px-6 py-3 font-body font-bold tracking-widest text-sm rounded-sm shadow-lg">
-                 REQUEST QUOTE
-               </Link>
-               {session && (
-                 <button
-                   onClick={handleLogout}
-                   className="block w-full bg-[#1a1a1a] hover:bg-[#252525] border border-white/10 text-[#a0a0a0] hover:text-red-400 font-heading font-bold uppercase tracking-wider px-6 py-2.5 rounded-sm transition-colors text-xs cursor-pointer text-center"
-                 >
-                   🚪 Sign Out
-                 </button>
-               )}
+              <Link
+                to="/name-your-price"
+                onClick={closeMenu}
+                className="block gold-gradient text-[#0A0A0A] w-full px-6 py-3 font-body font-bold tracking-widest text-sm rounded-sm shadow-lg"
+              >
+                REQUEST QUOTE
+              </Link>
+              {session && (
+                <button
+                  onClick={handleLogout}
+                  className="w-full bg-[#1a1a1a] hover:bg-[#252525] border border-white/10 text-[#CBD5E1] hover:text-red-400 font-heading font-bold uppercase tracking-wider px-6 py-2.5 rounded-sm transition-colors text-xs cursor-pointer flex items-center justify-center gap-2"
+                >
+                  <LogOut className="w-4 h-4" />
+                  <span>Sign Out</span>
+                </button>
+              )}
             </div>
           </div>
         </div>

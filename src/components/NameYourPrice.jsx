@@ -4,6 +4,7 @@ import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { toast } from 'sonner';
+import { Paperclip, Check } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import './NameYourPrice.css';
 
@@ -22,7 +23,7 @@ const nypSchema = z.object({
   path: ['phone'],
 });
 
-function NameYourPrice() {
+function NameYourPrice({ hideTitle = false }) {
   const [files, setFiles] = useState([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -77,7 +78,7 @@ function NameYourPrice() {
 
       if (insertError) throw insertError;
       if (window.rkp) window.rkp('event', 'CONTACT');
-      
+
       toast.success('Request Submitted Successfully!');
       setSubmitted(true);
     } catch (err) {
@@ -91,10 +92,10 @@ function NameYourPrice() {
     return (
       <section className="nyp-section" id="name-your-price">
         <div className="nyp-success">
-          <span className="nyp-success-icon">✓</span>
+          <span className="nyp-success-icon"><Check className="w-6 h-6" /></span>
           <h2>We Got It!</h2>
           <p>We&rsquo;ll review your request and reach out shortly. If your price works, we&rsquo;ll get you scheduled.</p>
-          <button className="cta-button" onClick={() => { setSubmitted(false); reset(); setFiles([]); }}>
+          <button className="nyp-submit" onClick={() => { setSubmitted(false); reset(); setFiles([]); }}>
             Submit Another Request
           </button>
         </div>
@@ -105,7 +106,7 @@ function NameYourPrice() {
   return (
     <section className="nyp-section" id="name-your-price">
       <div className="nyp-container">
-        <h2 className="nyp-title">Name Your Price</h2>
+        {!hideTitle && <h2 className="nyp-title">Name Your Price</h2>}
         <p className="nyp-subtitle">Tell us what you need and what you&rsquo;d like to pay. No commitment.</p>
 
         <form className="nyp-form" onSubmit={handleSubmit(onSubmit)}>
@@ -115,10 +116,10 @@ function NameYourPrice() {
             rows={3}
             className={errors.description ? 'input-error' : ''}
           />
-          {errors.description && <span className="error-text" style={{color: '#e63946', fontSize: '0.8rem', display: 'block', marginTop: '-12px', marginBottom: '16px'}}>{errors.description.message}</span>}
+          {errors.description && <span className="error-text" style={{ color: '#f87171', fontSize: '0.8rem', display: 'block', marginTop: '-8px' }}>{errors.description.message}</span>}
 
           <div className="nyp-price-section">
-            <label>Your budget</label>
+            <label htmlFor="nyp-budget-input">Your budget</label>
             <div className="nyp-price-row">
               <span className="nyp-dollar">$</span>
               <Controller
@@ -126,6 +127,7 @@ function NameYourPrice() {
                 control={control}
                 render={({ field }) => (
                   <input
+                    id="nyp-budget-input"
                     type="number"
                     className="nyp-price-input"
                     value={field.value}
@@ -138,14 +140,15 @@ function NameYourPrice() {
                 )}
               />
             </div>
-            <input 
-              type="range" 
-              className="nyp-slider" 
-              min={MIN_PRICE} 
-              max={MAX_PRICE} 
-              step={5} 
-              value={watchPrice} 
-              onChange={(e) => setValue('price', parseInt(e.target.value))} 
+            <input
+              type="range"
+              aria-label="Budget slider"
+              className="nyp-slider"
+              min={MIN_PRICE}
+              max={MAX_PRICE}
+              step={5}
+              value={watchPrice}
+              onChange={(e) => setValue('price', parseInt(e.target.value))}
             />
             <div className="nyp-price-range"><span>${MIN_PRICE}</span><span>${MAX_PRICE}</span></div>
           </div>
@@ -153,21 +156,22 @@ function NameYourPrice() {
           <div className="nyp-contact-row">
             <div>
               <input type="text" {...register('name')} placeholder="Your name *" className={errors.name ? 'input-error' : ''} />
-              {errors.name && <span className="error-text" style={{color: '#e63946', fontSize: '0.8rem'}}>{errors.name.message}</span>}
+              {errors.name && <span className="error-text" style={{ color: '#f87171', fontSize: '0.8rem' }}>{errors.name.message}</span>}
             </div>
             <div>
               <input type="tel" {...register('phone')} placeholder="Phone" className={errors.phone ? 'input-error' : ''} />
-              {errors.phone && <span className="error-text" style={{color: '#e63946', fontSize: '0.8rem'}}>{errors.phone.message}</span>}
+              {errors.phone && <span className="error-text" style={{ color: '#f87171', fontSize: '0.8rem' }}>{errors.phone.message}</span>}
             </div>
             <div>
               <input type="email" {...register('email')} placeholder="Email" className={errors.email ? 'input-error' : ''} />
-              {errors.email && <span className="error-text" style={{color: '#e63946', fontSize: '0.8rem'}}>{errors.email.message}</span>}
+              {errors.email && <span className="error-text" style={{ color: '#f87171', fontSize: '0.8rem' }}>{errors.email.message}</span>}
             </div>
           </div>
 
           <div className="nyp-upload-row">
             <button type="button" className="nyp-upload-btn" onClick={() => fileInputRef.current?.click()}>
-              📎 Add Photo/Video
+              <Paperclip className="w-4 h-4 text-brand-gold" />
+              <span>Add Photo/Video</span>
             </button>
             <input ref={fileInputRef} type="file" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime" onChange={handleFileChange} style={{ display: 'none' }} />
             {files.length > 0 && <span className="nyp-file-count">{files.length} file{files.length > 1 ? 's' : ''} attached</span>}
@@ -181,7 +185,7 @@ function NameYourPrice() {
             </div>
           )}
 
-          <button type="submit" className="cta-button nyp-submit" disabled={isSubmitting}>
+          <button type="submit" className="nyp-submit" disabled={isSubmitting}>
             {isSubmitting ? 'Sending...' : 'Submit Request'}
           </button>
 

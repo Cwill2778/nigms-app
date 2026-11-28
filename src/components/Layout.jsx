@@ -10,6 +10,7 @@ import useExitTracker from '../hooks/useExitTracker';
 import useFormAbandonTracker from '../hooks/useFormAbandonTracker';
 import useDwellTimeTracker from '../hooks/useDwellTimeTracker';
 import useLeadAttribution from '../hooks/useLeadAttribution';
+
 function Layout() {
   useScrollToTop();
   usePageTracker();
@@ -23,7 +24,7 @@ function Layout() {
   return (
     <div className="min-h-screen flex flex-col w-full relative">
       <Header />
-      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 page-fade-in">
+      <main className="flex-1 w-full page-fade-in">
         <Outlet />
       </main>
       <Footer />
