@@ -1,13 +1,15 @@
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
+import { Clock, CalendarDays, Check, CheckCircle2, Wrench } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 
 const TIERS_DATA = [
   {
-    id: 'essential',
-    name: 'Essential Care',
-    price: 99,
-    description: 'Bi-annual preventative maintenance, baseline risk mitigation, and standard work order access.',
+    id: 'core',
+    name: 'Core Tier',
+    price: 49,
+    description: 'Bi-annual preventative safety audit and verified property log for baseline peace of mind.',
     hours: 0,
     response: '48 Hours',
     inspections: '2x / year (Bi-Annual)',
@@ -15,17 +17,17 @@ const TIERS_DATA = [
     dispatchFee: 'Standard',
     features: [
       '2 Comprehensive Safety & Plumbing Audits per year',
-      'Exterior moisture & baseline risk inspection',
-      'Access to vetted craftsman network',
-      '5% off all quoted out-of-scope work'
+      'Smoke & CO detector + exterior moisture inspection',
+      'Verified digital property log in The Vault',
+      '5% off quoted out-of-scope repairs'
     ]
   },
   {
-    id: 'proactive',
-    name: 'Proactive Care',
-    price: 199,
+    id: 'advanced',
+    name: 'Advanced Tier',
+    price: 129,
     popular: true,
-    description: 'Quarterly maintenance, 2.0 included monthly labor hours, and priority dispatch.',
+    description: 'Quarterly seasonal care with 2.0 included monthly maintenance labor hours and priority dispatch.',
     hours: 2.0,
     response: '24 Hours Priority',
     inspections: '4x / year (Quarterly)',
@@ -36,28 +38,33 @@ const TIERS_DATA = [
       '2.0 hours of included routine labor every month',
       'Seasonal gutter clearing & water heater flush',
       'Priority 24-hour service response',
-      '12% off all quoted repairs & improvements'
+      '12% off quoted repairs & improvements'
     ]
   },
   {
-    id: 'comprehensive',
-    name: 'Comprehensive White-Glove',
-    price: 399,
-    description: 'Monthly hands-off upkeep, 5.0 included monthly labor hours, dedicated lead technician, and emergency dispatch.',
+    id: 'premier',
+    name: 'Premier Tier',
+    price: 199,
+    description: 'Monthly white-glove preventative care, 5.0 included monthly labor hours, and 25% off extra repairs.',
     hours: 5.0,
     response: '4 Hours Emergency',
     inspections: '12x / year (Monthly)',
-    repairDiscount: '20%',
+    repairDiscount: '25%',
     dispatchFee: '100% Waived',
     features: [
       'Monthly on-site preventative tune-ups',
       '5.0 hours of included labor every month',
-      'Guaranteed 4-hour emergency response window',
+      'Appliance efficiency & dryer vent clearing',
       '100% waived emergency dispatch fees',
-      'Dedicated lead technician (e.g., Charles)',
-      '20% off all quoted construction & repairs'
+      '25% off additional quoted repairs'
     ]
   }
+];
+
+const LABOR_BLOCKS = [
+  { id: 'labor_5', name: '5-Hour Punch-List Block', hours: 5, price: 425, rate: '$85/hr (Save $15/hr)', desc: 'Ideal for seasonal tune-ups and small repair punch lists.' },
+  { id: 'labor_10', name: '10-Hour Property Block', hours: 10, price: 800, rate: '$80/hr (Save $20/hr)', desc: 'Best for multi-room repairs or rental turnovers.' },
+  { id: 'labor_20', name: '20-Hour Portfolio Block', hours: 20, price: 1500, rate: '$75/hr (Save $25/hr)', desc: 'Built for landlords and investors across multiple properties.' },
 ];
 
 const SEASONAL_CHECKLIST = {
@@ -68,7 +75,7 @@ const SEASONAL_CHECKLIST = {
       { id: 'sp1', label: 'AC Condenser Inspection & Coil Wash', details: 'Check refrigerant lines, clean outdoor fins, verify thermostat cycling.' },
       { id: 'sp2', label: 'Gutter & Downspout Debris Clearing', details: 'Flush downspouts, verify minimum 6ft diversion away from foundation.' },
       { id: 'sp3', label: 'Exterior Hose Bibs & Spigots Pressure Test', details: 'Check for interior pipe freeze fissures from winter frost.' },
-      { id: 'sp4', label: 'Roof Shingle & Flashing Inspection', details: 'Visual binocular audit for wind lift, moss, or cracked valley flashing.' },
+      { id: 'sp4', label: 'Roof Shingle & Flashing Inspection', details: 'Visual audit for wind lift, moss, or cracked valley flashing.' },
       { id: 'sp5', label: 'Window & Door Weatherstrip Seal Audit', details: 'Inspect perimeter caulking to maintain cooling efficiency.' }
     ]
   },
@@ -107,93 +114,113 @@ const SEASONAL_CHECKLIST = {
   }
 };
 
-export function SubscriptionManager({ subscriptions = [], properties = [], userId, onRefresh }) {
+export function SubscriptionManager({
+  subscriptions = [],
+  properties = [],
+  workOrders = [],
+  laborBlocks = [],
+  userId,
+}) {
   const [activeSeason, setActiveSeason] = useState('spring');
-  const [completedItems, setCompletedItems] = useState(() => {
-    try {
-      const saved = localStorage.getItem(`nips_checklist_${userId}`);
-      return saved ? JSON.parse(saved) : {};
-    } catch {
-      return {};
-    }
-  });
-  const [upgradingTier, setUpgradingTier] = useState(null);
   const [selectedPropertyId, setSelectedPropertyId] = useState(properties[0]?.id || '');
+  const [completedItems, setCompletedItems] = useState({});
+  const [checkingOutId, setCheckingOutId] = useState(null);
 
-  // Synchronize checklist state with localStorage
-  const handleToggleCheck = (itemId) => {
-    const nextState = { ...completedItems, [itemId]: !completedItems[itemId] };
-    setCompletedItems(nextState);
-    if (userId) {
-      try {
-        localStorage.setItem(`nips_checklist_${userId}`, JSON.stringify(nextState));
-      } catch (e) {
-        console.warn('LocalStorage error:', e);
-      }
+  useEffect(() => {
+    if (properties.length > 0 && !selectedPropertyId) {
+      setSelectedPropertyId(properties[0].id);
     }
-  };
+  }, [properties, selectedPropertyId]);
 
-  // Find active subscription
-  const primarySub = subscriptions.find((s) => s.status === 'active') || subscriptions[0];
-  const currentTierId = primarySub?.tier_id || primarySub?.subscription_tiers?.id || 'essential';
-  const currentTierObj = TIERS_DATA.find((t) => t.id === currentTierId) || TIERS_DATA[0];
+  useEffect(() => {
+    if (!selectedPropertyId) return;
+    supabase
+      .from('property_seasonal_checklists')
+      .select('item_id, completed')
+      .eq('property_id', selectedPropertyId)
+      .eq('season', activeSeason)
+      .then(({ data }) => {
+        const map = {};
+        (data || []).forEach((row) => {
+          map[row.item_id] = row.completed;
+        });
+        setCompletedItems(map);
+      });
+  }, [selectedPropertyId, activeSeason]);
 
-  // Simulated Labor Hours Tracker
-  // (In real production, this is aggregated from work_orders duration this month)
-  const totalIncludedHours = currentTierObj.hours || 0;
-  const usedHoursRaw = totalIncludedHours > 0 ? parseFloat((totalIncludedHours * 0.4).toFixed(1)) : 0;
+  async function handleToggleCheck(itemId) {
+    if (!selectedPropertyId) {
+      toast.info('Add a property under Properties & Assets to track checklists per home.');
+      return;
+    }
+    const nextVal = !completedItems[itemId];
+    setCompletedItems((prev) => ({ ...prev, [itemId]: nextVal }));
+
+    const { error } = await supabase
+      .from('property_seasonal_checklists')
+      .upsert(
+        {
+          customer_id: userId,
+          property_id: selectedPropertyId,
+          season: activeSeason,
+          item_id: itemId,
+          completed: nextVal,
+          completed_at: nextVal ? new Date().toISOString() : null,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'property_id,season,item_id' }
+      );
+
+    if (error) {
+      toast.error('Could not save checklist item.');
+      setCompletedItems((prev) => ({ ...prev, [itemId]: !nextVal }));
+    }
+  }
+
+  const activeSub = subscriptions.find((s) => s.status === 'active');
+  const currentTierId = activeSub?.tier_id || null;
+  const currentTierObj = TIERS_DATA.find((t) => t.id === currentTierId);
+
+  // Real hours used from completed work orders in current billing cycle
+  const periodStart = activeSub?.current_period_start ? new Date(activeSub.current_period_start) : null;
+  const usedHoursRaw = workOrders
+    .filter((wo) => wo.status === 'completed' && (!periodStart || new Date(wo.completed_at || wo.created_at) >= periodStart))
+    .reduce((sum, wo) => sum + (Number(wo.labor_hours) || 0), 0);
+
+  const totalIncludedHours = currentTierObj?.hours || 0;
   const usedHours = usedHoursRaw.toFixed(1);
   const remainingHours = Math.max(0, totalIncludedHours - usedHoursRaw).toFixed(1);
   const usagePercentage = totalIncludedHours > 0 ? Math.round((usedHoursRaw / totalIncludedHours) * 100) : 0;
 
-  async function handlePlanAction(targetTier) {
-    if (targetTier.id === currentTierId) {
-      toast.info(`You are currently subscribed to the ${targetTier.name}.`);
-      return;
-    }
+  const daysRemaining = activeSub?.current_period_end
+    ? Math.max(0, Math.ceil((new Date(activeSub.current_period_end) - Date.now()) / (1000 * 60 * 60 * 24)))
+    : null;
 
-    setUpgradingTier(targetTier.id);
+  const totalBlockHours = laborBlocks.reduce((sum, b) => sum + Math.max(0, Number(b.total_hours) - Number(b.used_hours || 0)), 0);
+
+  async function handleCheckout(planId) {
+    setCheckingOutId(planId);
     try {
-      if (primarySub?.id) {
-        // Update subscription tier in database
-        const { error } = await supabase
-          .from('customer_subscriptions')
-          .update({
-            tier_id: targetTier.id,
-            updated_at: new Date().toISOString()
-          })
-          .eq('id', primarySub.id);
-
-        if (error) throw error;
-        toast.success(`Successfully switched to ${targetTier.name}!`);
-        onRefresh();
-      } else {
-        // If customer doesn't have an active subscription record yet, create one for their primary property
-        const propertyId = selectedPropertyId || properties[0]?.id;
-        if (!propertyId) {
-          toast.error('Please add a property before activating a subscription.');
-          return;
-        }
-
-        const { error } = await supabase
-          .from('customer_subscriptions')
-          .insert({
-            customer_id: userId,
-            property_id: propertyId,
-            tier_id: targetTier.id,
-            status: 'active',
-            current_period_start: new Date().toISOString()
-          });
-
-        if (error) throw error;
-        toast.success(`Successfully enrolled in ${targetTier.name}!`);
-        onRefresh();
+      const { data, error } = await supabase.functions.invoke('create-checkout-session', {
+        body: {
+          planId,
+          propertyId: selectedPropertyId || properties[0]?.id || '',
+          successUrl: `${window.location.origin}/dashboard?tab=subscription&checkout=success`,
+          cancelUrl: `${window.location.origin}/dashboard?tab=subscription`,
+        },
+      });
+      if (error) throw error;
+      if (data?.error) {
+        toast.info(data.error);
+        return;
+      }
+      if (data?.url) {
+        window.location.href = data.url;
       }
     } catch (err) {
-      console.error('Plan upgrade error:', err);
-      toast.error(err.message || 'Failed to update subscription.');
+      toast.info(err?.message || 'Stripe Checkout is not configured in this environment yet. Contact (706) 237-8184 to enroll.');
     } finally {
-      setUpgradingTier(null);
+      setCheckingOutId(null);
     }
   }
 
@@ -205,28 +232,36 @@ export function SubscriptionManager({ subscriptions = [], properties = [], userI
           <div>
             <div className="flex items-center gap-3 mb-2">
               <span className="px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-brand-gold text-[#0A0A0A] font-heading">
-                Current Plan
+                {activeSub ? 'Current Plan' : 'No Active Subscription'}
               </span>
-              <span className="text-xs text-green-400 font-mono flex items-center gap-1 font-bold">
-                <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span>
-                Active Membership
-              </span>
+              {activeSub && (
+                <span className="text-xs text-green-400 font-mono flex items-center gap-1.5 font-bold">
+                  <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span>
+                  Active Membership
+                </span>
+              )}
             </div>
             <h2 className="text-3xl text-white font-heading font-bold uppercase tracking-wider">
-              {currentTierObj.name}
+              {currentTierObj ? currentTierObj.name : 'Pay-As-You-Go Account'}
             </h2>
-            <p className="text-[#a0a0a0] text-sm mt-1 max-w-xl">
-              {currentTierObj.description}
+            <p className="text-[#CBD5E1] text-sm mt-1 max-w-xl">
+              {currentTierObj
+                ? currentTierObj.description
+                : 'Select a monthly maintenance tier or pre-purchase a discounted labor block below.'}
             </p>
           </div>
 
           <div className="text-left md:text-right">
-            <p className="text-xs text-[#a0a0a0] uppercase tracking-wider font-bold">Monthly Rate</p>
-            <p className="text-4xl font-heading font-bold text-brand-gold">
-              ${currentTierObj.price}
-              <span className="text-sm font-normal text-[#a0a0a0]"> /mo</span>
+            <p className="text-xs text-[#CBD5E1] uppercase tracking-wider font-bold">Monthly Rate</p>
+            <p className="text-4xl font-number font-bold text-brand-gold">
+              ${currentTierObj ? currentTierObj.price : 0}
+              <span className="text-sm font-normal text-[#CBD5E1]"> /mo</span>
             </p>
-            <p className="text-xs text-white/50 mt-1">Renews automatically each month</p>
+            <p className="text-xs text-[#9CA3AF] mt-1">
+              {totalBlockHours > 0
+                ? `${totalBlockHours.toFixed(1)} pre-purchased labor hrs available`
+                : 'Cancel anytime with 30-day notice'}
+            </p>
           </div>
         </div>
 
@@ -235,28 +270,27 @@ export function SubscriptionManager({ subscriptions = [], properties = [], userI
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 mb-3">
             <div>
               <h3 className="text-sm uppercase tracking-wider font-bold text-white flex items-center gap-2">
-                <span>⏱️</span>
+                <Clock className="w-4 h-4 text-brand-gold" />
                 <span>Included Routine Maintenance Labor</span>
               </h3>
-              <p className="text-xs text-[#a0a0a0]">
+              <p className="text-xs text-[#CBD5E1]">
                 {totalIncludedHours > 0
-                  ? 'Hours allocated towards filter swaps, squeaky doors, caulk touchups, and micro-repairs.'
-                  : 'Upgrade to Proactive or Comprehensive to unlock monthly included craftsman hours.'}
+                  ? 'Hours allocated toward preventative tasks, hardware tune-ups, and micro-repairs.'
+                  : 'Upgrade to Advanced or Premier to unlock monthly included craftsman hours.'}
               </p>
             </div>
-            <div className="text-right">
+            <div className="text-right font-number">
               <span className="text-sm font-bold text-white">
                 {totalIncludedHours > 0 ? `${usedHours} of ${totalIncludedHours} hrs used` : '0 hrs included'}
               </span>
               {totalIncludedHours > 0 && (
-                <span className="text-xs text-brand-gold block font-mono">
+                <span className="text-xs text-brand-gold block">
                   {remainingHours} hrs remaining this cycle
                 </span>
               )}
             </div>
           </div>
 
-          {/* PROGRESS METER */}
           <div className="w-full bg-[#0A0A0A] h-3.5 rounded-full overflow-hidden border border-white/10 p-0.5">
             <div
               className={`h-full rounded-full transition-all duration-500 ${
@@ -266,21 +300,21 @@ export function SubscriptionManager({ subscriptions = [], properties = [], userI
             ></div>
           </div>
 
-          <div className="flex justify-between items-center text-[11px] text-[#a0a0a0] mt-2 font-mono">
-            <span>Cycle resets in 14 days</span>
-            <span>Unused hours rollover up to 60 days</span>
+          <div className="flex justify-between items-center text-[11px] text-[#CBD5E1] mt-2 font-number">
+            <span>{daysRemaining !== null ? `Cycle resets in ${daysRemaining} days` : 'No active billing cycle'}</span>
+            <span>Monthly subscription hours reset each cycle</span>
           </div>
         </div>
       </div>
 
-      {/* SECTION 2: COMPARISON & UPGRADE MATRIX */}
+      {/* SECTION 2: SUBSCRIPTION TIERS */}
       <div className="space-y-6">
         <div>
           <h3 className="text-2xl text-white font-heading font-bold uppercase tracking-wider">
             Membership Tier Comparison
           </h3>
-          <p className="text-sm text-[#a0a0a0] mt-1">
-            Upgrade your level of property protection anytime. Changes take effect on your next billing date.
+          <p className="text-sm text-[#CBD5E1] mt-1">
+            Enroll or switch tiers securely via Stripe Checkout.
           </p>
         </div>
 
@@ -292,8 +326,8 @@ export function SubscriptionManager({ subscriptions = [], properties = [], userI
                 key={tier.id}
                 className={`bg-[#111111] rounded-xl p-6 flex flex-col justify-between transition-all relative ${
                   tier.popular
-                    ? 'border-2 border-brand-gold shadow-[0_10px_30px_rgba(255,95,31,0.15)] md:-translate-y-2'
-                    : 'border border-white/10 hover:border-white/20'
+                    ? 'border-2 border-brand-gold shadow-[0_10px_30px_rgba(197,160,89,0.15)]'
+                    : 'border border-white/10 hover:border-white/25'
                 }`}
               >
                 {tier.popular && (
@@ -307,15 +341,15 @@ export function SubscriptionManager({ subscriptions = [], properties = [], userI
                     <h4 className="text-xl font-heading font-bold uppercase tracking-wider text-white">
                       {tier.name}
                     </h4>
-                    <span className="text-2xl font-bold text-brand-gold">
+                    <span className="text-2xl font-bold text-brand-gold font-number">
                       ${tier.price}
-                      <span className="text-xs text-[#a0a0a0] font-normal">/mo</span>
+                      <span className="text-xs text-[#CBD5E1] font-normal">/mo</span>
                     </span>
                   </div>
 
-                  <p className="text-xs text-[#a0a0a0] mb-6 min-h-[36px]">{tier.description}</p>
+                  <p className="text-xs text-[#CBD5E1] mb-6 min-h-[36px]">{tier.description}</p>
 
-                  <div className="space-y-3 border-t border-b border-white/10 py-4 mb-6 text-xs text-[#a0a0a0]">
+                  <div className="space-y-3 border-t border-b border-white/10 py-4 mb-6 text-xs text-[#CBD5E1] font-number">
                     <div className="flex justify-between">
                       <span>Included Labor:</span>
                       <strong className="text-white">{tier.hours} hrs / month</strong>
@@ -325,11 +359,11 @@ export function SubscriptionManager({ subscriptions = [], properties = [], userI
                       <strong className="text-white">{tier.response}</strong>
                     </div>
                     <div className="flex justify-between">
-                      <span>Seasonal Turnovers:</span>
+                      <span>Seasonal Visits:</span>
                       <strong className="text-white">{tier.inspections}</strong>
                     </div>
                     <div className="flex justify-between">
-                      <span>Repair Quote Discount:</span>
+                      <span>Repair Discount:</span>
                       <strong className="text-brand-gold">{tier.repairDiscount} OFF</strong>
                     </div>
                     <div className="flex justify-between">
@@ -340,8 +374,8 @@ export function SubscriptionManager({ subscriptions = [], properties = [], userI
 
                   <ul className="space-y-2 mb-6">
                     {tier.features.map((feat, i) => (
-                      <li key={i} className="text-xs text-white/80 flex items-start gap-2">
-                        <span className="text-brand-gold font-bold">✓</span>
+                      <li key={i} className="text-xs text-[#e2e8f0] flex items-start gap-2">
+                        <CheckCircle2 className="w-4 h-4 text-brand-gold shrink-0 mt-0.5" />
                         <span>{feat}</span>
                       </li>
                     ))}
@@ -349,17 +383,18 @@ export function SubscriptionManager({ subscriptions = [], properties = [], userI
                 </div>
 
                 <button
-                  disabled={isCurrent || upgradingTier === tier.id}
-                  onClick={() => handlePlanAction(tier)}
+                  type="button"
+                  disabled={isCurrent || checkingOutId === tier.id}
+                  onClick={() => handleCheckout(tier.id)}
                   className={`w-full py-3 rounded-lg font-heading font-bold uppercase tracking-wider text-xs transition-all cursor-pointer ${
                     isCurrent
-                      ? 'bg-white/10 text-white/50 cursor-not-allowed border border-white/10'
+                      ? 'bg-white/10 text-white/60 cursor-not-allowed border border-white/10'
                       : tier.popular
-                      ? 'bg-brand-gold hover:opacity-90 text-[#0A0A0A] shadow-[0_0_15px_rgba(255,95,31,0.25)]'
-                      : 'bg-[#1a1a1a] hover:bg-white/10 text-white border border-white/10 hover:border-brand-gold'
+                      ? 'bg-brand-gold hover:opacity-90 text-[#0A0A0A] shadow-lg'
+                      : 'bg-[#1a1a1a] hover:bg-white/10 text-white border border-white/15 hover:border-brand-gold'
                   }`}
                 >
-                  {isCurrent ? 'Current Membership' : upgradingTier === tier.id ? 'Switching...' : `Select ${tier.name}`}
+                  {isCurrent ? 'Current Membership' : checkingOutId === tier.id ? 'Connecting to Stripe...' : `Select ${tier.name}`}
                 </button>
               </div>
             );
@@ -367,42 +402,94 @@ export function SubscriptionManager({ subscriptions = [], properties = [], userI
         </div>
       </div>
 
-      {/* SECTION 3: 4-SEASON PREVENTATIVE MAINTENANCE CHECKLIST */}
+      {/* SECTION 2B: DISCOUNTED LABOR BLOCKS */}
+      <div className="space-y-6">
+        <div>
+          <h3 className="text-2xl text-white font-heading font-bold uppercase tracking-wider flex items-center gap-2">
+            <Wrench className="w-5 h-5 text-brand-gold" />
+            <span>Discounted Labor Blocks</span>
+          </h3>
+          <p className="text-sm text-[#CBD5E1] mt-1">
+            Pre-purchase discounted labor hours valid for 12 months across any property in your account.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {LABOR_BLOCKS.map((block) => (
+            <div key={block.id} className="bg-[#0A0A0A] border border-white/10 rounded-xl p-6 flex flex-col justify-between">
+              <div>
+                <h4 className="text-lg font-heading font-bold uppercase tracking-wider text-white mb-1">{block.name}</h4>
+                <div className="flex items-baseline gap-2 mb-3 font-number">
+                  <span className="text-2xl font-bold text-brand-gold">${block.price.toLocaleString()}</span>
+                  <span className="text-xs text-emerald-400 font-bold">{block.rate}</span>
+                </div>
+                <p className="text-xs text-[#CBD5E1] mb-5">{block.desc}</p>
+              </div>
+              <button
+                type="button"
+                disabled={checkingOutId === block.id}
+                onClick={() => handleCheckout(block.id)}
+                className="w-full border border-brand-gold text-brand-gold hover:bg-brand-gold hover:text-[#0A0A0A] font-heading font-bold uppercase tracking-wider text-xs py-2.5 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {checkingOutId === block.id ? 'Connecting...' : `Purchase ${block.hours}-Hr Block`}
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* SECTION 3: 4-SEASON PREVENTATIVE MAINTENANCE CHECKLIST (SUPABASE-BACKED) */}
       <div className="bg-[#111111] border border-white/10 rounded-2xl p-6 md:p-8 space-y-6">
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-white/10 pb-4">
+        <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 border-b border-white/10 pb-4">
           <div>
             <h3 className="text-2xl text-white font-heading font-bold uppercase tracking-wider flex items-center gap-2">
-              <span>🗓️</span>
+              <CalendarDays className="w-6 h-6 text-brand-gold" />
               <span>4-Season Preventative Care Checklist</span>
             </h3>
-            <p className="text-xs text-[#a0a0a0] mt-1">
-              What Nailed It inspects and fortifies during each seasonal home turnover visit in Floyd County.
+            <p className="text-xs text-[#CBD5E1] mt-1">
+              Synced per property to your account across devices.
             </p>
           </div>
 
-          {/* SEASON TABS */}
-          <div className="flex bg-[#0A0A0A] p-1 rounded-lg border border-white/10">
-            {['spring', 'summer', 'fall', 'winter'].map((season) => (
-              <button
-                key={season}
-                onClick={() => setActiveSeason(season)}
-                className={`px-3 py-1.5 rounded-md text-xs font-heading font-bold uppercase tracking-wider transition-colors cursor-pointer ${
-                  activeSeason === season
-                    ? 'bg-brand-gold text-[#0A0A0A]'
-                    : 'text-[#a0a0a0] hover:text-white'
-                }`}
+          <div className="flex flex-wrap items-center gap-3">
+            {properties.length > 0 && (
+              <select
+                value={selectedPropertyId}
+                onChange={(e) => setSelectedPropertyId(e.target.value)}
+                aria-label="Checklist property"
+                className="bg-[#0A0A0A] border border-white/15 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-brand-gold"
               >
-                {season}
-              </button>
-            ))}
+                {properties.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label || p.address_line1}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            <div className="flex bg-[#0A0A0A] p-1 rounded-lg border border-white/10">
+              {['spring', 'summer', 'fall', 'winter'].map((season) => (
+                <button
+                  key={season}
+                  type="button"
+                  onClick={() => setActiveSeason(season)}
+                  className={`px-3 py-1.5 rounded-md text-xs font-heading font-bold uppercase tracking-wider transition-colors cursor-pointer ${
+                    activeSeason === season
+                      ? 'bg-brand-gold text-[#0A0A0A]'
+                      : 'text-[#CBD5E1] hover:text-white'
+                  }`}
+                >
+                  {season}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
-        {/* ACTIVE SEASON DETAILS */}
         <div>
           <div className="mb-4">
             <h4 className="text-lg font-bold text-white">{SEASONAL_CHECKLIST[activeSeason].title}</h4>
-            <p className="text-xs text-[#a0a0a0]">{SEASONAL_CHECKLIST[activeSeason].description}</p>
+            <p className="text-xs text-[#CBD5E1]">{SEASONAL_CHECKLIST[activeSeason].description}</p>
           </div>
 
           <div className="space-y-3">
@@ -415,18 +502,18 @@ export function SubscriptionManager({ subscriptions = [], properties = [], userI
                   className={`p-4 rounded-xl border transition-all cursor-pointer flex items-start gap-4 select-none ${
                     isChecked
                       ? 'bg-green-950/20 border-green-800/40'
-                      : 'bg-[#0A0A0A] border-white/5 hover:border-white/15'
+                      : 'bg-[#0A0A0A] border-white/10 hover:border-white/20'
                   }`}
                 >
                   <div className="mt-0.5">
                     <div
                       className={`w-5 h-5 rounded flex items-center justify-center border transition-all ${
                         isChecked
-                          ? 'bg-green-500 border-green-400 text-black font-black'
+                          ? 'bg-green-500 border-green-400 text-black'
                           : 'border-white/30 bg-[#161616]'
                       }`}
                     >
-                      {isChecked && '✓'}
+                      {isChecked && <Check className="w-3.5 h-3.5 stroke-[3]" />}
                     </div>
                   </div>
 
@@ -439,27 +526,27 @@ export function SubscriptionManager({ subscriptions = [], properties = [], userI
                       >
                         {item.label}
                       </h5>
-                      <span className="text-[11px] font-mono text-[#a0a0a0]">
+                      <span className="text-[11px] font-mono text-[#CBD5E1]">
                         {isChecked ? 'Completed & Verified' : 'Pending Turnover'}
                       </span>
                     </div>
-                    <p className="text-xs text-[#a0a0a0] mt-1">{item.details}</p>
+                    <p className="text-xs text-[#CBD5E1] mt-1">{item.details}</p>
                   </div>
                 </div>
               );
             })}
           </div>
 
-          <div className="mt-6 pt-4 border-t border-white/5 flex flex-col sm:flex-row justify-between items-center gap-4">
-            <span className="text-xs text-[#a0a0a0]">
+          <div className="mt-6 pt-4 border-t border-white/10 flex flex-col sm:flex-row justify-between items-center gap-4">
+            <span className="text-xs text-[#CBD5E1]">
               Need immediate assistance with one of these items?
             </span>
-            <a
-              href="/#name-your-price"
+            <Link
+              to="/name-your-price"
               className="bg-brand-gold/10 hover:bg-brand-gold hover:text-[#0A0A0A] text-brand-gold border border-brand-gold/30 text-xs font-heading font-bold uppercase tracking-wider px-4 py-2 rounded-lg transition-all"
             >
-              Request Custom Diagnostic
-            </a>
+              Try Budget Estimator
+            </Link>
           </div>
         </div>
       </div>

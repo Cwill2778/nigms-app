@@ -1,0 +1,214 @@
+import { useState, useRef } from 'react';
+import { Wrench, Upload, X, AlertTriangle } from 'lucide-react';
+import { supabase } from '../../lib/supabase';
+import { toast } from 'sonner';
+
+export function RequestRepairModal({ open, onClose, properties = [], userId, defaultPropertyId = '', onCreated }) {
+  const [propertyId, setPropertyId] = useState(
+    defaultPropertyId && defaultPropertyId !== 'all' ? defaultPropertyId : properties[0]?.id || ''
+  );
+  const [title, setTitle] = useState('');
+  const [priority, setPriority] = useState('routine');
+  const [description, setDescription] = useState('');
+  const [files, setFiles] = useState([]);
+  const [submitting, setSubmitting] = useState(false);
+  const fileRef = useRef(null);
+
+  if (!open) return null;
+
+  function handleFileChange(e) {
+    const selected = Array.from(e.target.files || []).filter((f) => f.size <= 25 * 1024 * 1024);
+    setFiles((prev) => [...prev, ...selected].slice(0, 5));
+  }
+
+  function removeFile(idx) {
+    setFiles((prev) => prev.filter((_, i) => i !== idx));
+  }
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    if (!title.trim() || !description.trim()) {
+      toast.error('Please enter a short title and description of the issue.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const uploadedPaths = [];
+      for (const file of files) {
+        const ext = file.name.split('.').pop() || 'jpg';
+        const storagePath = `work-orders/${userId}/${crypto.randomUUID()}.${ext}`;
+        const { error: uploadErr } = await supabase.storage
+          .from('property-records')
+          .upload(storagePath, file);
+        if (!uploadErr) {
+          uploadedPaths.push(storagePath);
+        }
+      }
+
+      const { error } = await supabase.from('work_orders').insert({
+        customer_id: userId,
+        property_id: propertyId || properties[0]?.id || null,
+        title: title.trim(),
+        description: description.trim(),
+        priority,
+        status: 'submitted',
+        attachments: uploadedPaths,
+      });
+
+      if (error) throw error;
+
+      toast.success('Repair request submitted! Our dispatch team will review shortly.');
+      setTitle('');
+      setDescription('');
+      setPriority('routine');
+      setFiles([]);
+      onCreated?.();
+      onClose();
+    } catch (err) {
+      toast.error(err.message || 'Failed to submit repair request.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+      <div className="bg-[#111111] border border-brand-gold/40 rounded-2xl max-w-lg w-full p-6 md:p-8 shadow-2xl space-y-5 my-8 text-white">
+        <div className="flex justify-between items-center border-b border-white/10 pb-4">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-lg bg-brand-gold/15 border border-brand-gold/40 flex items-center justify-center text-brand-gold">
+              <Wrench className="w-4 h-4" />
+            </div>
+            <div>
+              <h3 className="text-lg font-heading font-bold uppercase tracking-wider text-white">
+                Request a Repair
+              </h3>
+              <p className="text-xs text-[#CBD5E1]">Submit directly to your Command Center</p>
+            </div>
+          </div>
+          <button type="button" onClick={onClose} className="text-[#CBD5E1] hover:text-white p-1 cursor-pointer">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {properties.length > 0 && (
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-[#CBD5E1] mb-1">Property</label>
+              <select
+                value={propertyId}
+                onChange={(e) => setPropertyId(e.target.value)}
+                className="w-full bg-[#0A0A0A] border border-white/15 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:border-brand-gold"
+              >
+                {properties.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label || p.address_line1} ({p.city})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          <div>
+            <label className="block text-xs font-bold uppercase tracking-wider text-[#CBD5E1] mb-1">Urgency Level</label>
+            <div className="grid grid-cols-3 gap-2">
+              {[
+                { id: 'routine', label: 'Standard' },
+                { id: 'urgent', label: 'Urgent' },
+                { id: 'emergency', label: '24/7 Emergency' },
+              ].map((u) => (
+                <button
+                  key={u.id}
+                  type="button"
+                  onClick={() => setPriority(u.id)}
+                  className={`py-2 px-3 rounded-lg text-xs font-bold uppercase tracking-wider border transition-colors cursor-pointer ${
+                    priority === u.id
+                      ? u.id === 'emergency'
+                        ? 'bg-red-600 border-red-500 text-white'
+                        : 'bg-brand-gold border-brand-gold text-[#0A0A0A]'
+                      : 'bg-[#0A0A0A] border-white/15 text-[#CBD5E1] hover:text-white'
+                  }`}
+                >
+                  {u.label}
+                </button>
+              ))}
+            </div>
+            {priority === 'emergency' && (
+              <p className="text-[11px] text-red-300 mt-1.5 flex items-center gap-1.5">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                <span>For active leaks or hazards, also call <a href="tel:+17062378184" className="underline font-bold font-number">(706) 237-8184</a> immediately.</span>
+              </p>
+            )}
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold uppercase tracking-wider text-[#CBD5E1] mb-1">Issue Title</label>
+            <input
+              type="text"
+              required
+              placeholder="e.g. Kitchen sink P-trap leak"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              className="w-full bg-[#0A0A0A] border border-white/15 rounded-lg p-2.5 text-sm text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold uppercase tracking-wider text-[#CBD5E1] mb-1">Details</label>
+            <textarea
+              rows={3}
+              required
+              placeholder="Describe the location, symptoms, or access notes..."
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              className="w-full bg-[#0A0A0A] border border-white/15 rounded-lg p-2.5 text-sm text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold"
+            />
+          </div>
+
+          <div>
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              className="inline-flex items-center gap-2 bg-[#0A0A0A] border border-dashed border-brand-gold/50 hover:border-brand-gold rounded-lg px-4 py-2 text-xs font-semibold text-[#CBD5E1] hover:text-white cursor-pointer"
+            >
+              <Upload className="w-4 h-4 text-brand-gold" />
+              <span>Attach Diagnostic Photos (Max 5)</span>
+            </button>
+            <input
+              ref={fileRef}
+              type="file"
+              multiple
+              accept="image/*"
+              onChange={handleFileChange}
+              className="hidden"
+            />
+            {files.length > 0 && (
+              <div className="flex flex-wrap gap-2 mt-2">
+                {files.map((f, i) => (
+                  <span key={i} className="inline-flex items-center gap-1.5 bg-[#0A0A0A] border border-white/15 px-2.5 py-1 rounded-full text-[11px] text-[#CBD5E1]">
+                    <span>{f.name.slice(0, 18)}</span>
+                    <button type="button" onClick={() => removeFile(i)} className="text-red-400 hover:text-red-300 cursor-pointer">&times;</button>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="flex justify-end gap-3 pt-3 border-t border-white/10">
+            <button type="button" onClick={onClose} className="px-4 py-2.5 text-xs font-bold uppercase text-[#CBD5E1] hover:text-white cursor-pointer">
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="bg-brand-gold text-[#0A0A0A] font-heading font-bold uppercase tracking-wider text-xs px-6 py-2.5 rounded-lg hover:opacity-90 disabled:opacity-50 cursor-pointer"
+            >
+              {submitting ? 'Submitting...' : 'Submit Repair Request'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

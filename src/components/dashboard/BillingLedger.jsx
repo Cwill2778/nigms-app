@@ -1,68 +1,54 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { CreditCard, Receipt, CheckCircle2, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
+import { supabase } from '../../lib/supabase';
 import { CHARLES_SIGNATURE_SRC } from './CharlesSignature';
 
-export function BillingLedger({ subscriptions = [], profile, userEmail }) {
+export function BillingLedger({ subscriptions = [], profile, userEmail, userId }) {
   const [openingPortal, setOpeningPortal] = useState(false);
+  const [invoices, setInvoices] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [selectedReceipt, setSelectedReceipt] = useState(null);
 
-  const activeSub = subscriptions.find((s) => s.status === 'active') || subscriptions[0];
-  const tierName = activeSub?.subscription_tiers?.name || 'Proactive Care';
+  const activeSub = subscriptions.find((s) => s.status === 'active' || s.status === 'past_due');
+  const tierName = activeSub?.subscription_tiers?.name || 'Pay-As-You-Go';
   const tierPrice = activeSub?.subscription_tiers?.price_cents
     ? (activeSub.subscription_tiers.price_cents / 100).toFixed(2)
-    : '199.00';
+    : '0.00';
 
-  // Sample verified ledger transactions for customer portal
-  const transactions = [
-    {
-      id: 'INV-2026-0982',
-      date: '2026-10-01',
-      description: `${tierName} - Monthly Subscription`,
-      amount: tierPrice,
-      status: 'Paid',
-      method: 'Visa •••• 4242'
-    },
-    {
-      id: 'INV-2026-0814',
-      date: '2026-09-01',
-      description: `${tierName} - Monthly Subscription`,
-      amount: tierPrice,
-      status: 'Paid',
-      method: 'Visa •••• 4242'
-    },
-    {
-      id: 'INV-2026-0742',
-      date: '2026-08-15',
-      description: 'Work Order #1042 - Water Heater Thermal Expansion Relief & Valve Replacement',
-      amount: '185.00',
-      status: 'Paid',
-      method: 'Visa •••• 4242'
-    },
-    {
-      id: 'INV-2026-0691',
-      date: '2026-08-01',
-      description: `${tierName} - Monthly Subscription`,
-      amount: tierPrice,
-      status: 'Paid',
-      method: 'Visa •••• 4242'
+  useEffect(() => {
+    if (!userId) {
+      setLoading(false);
+      return;
     }
-  ];
+    supabase
+      .from('billing_invoices')
+      .select('*')
+      .eq('customer_id', userId)
+      .order('billed_at', { ascending: false })
+      .then(({ data }) => {
+        setInvoices(data || []);
+        setLoading(false);
+      });
+  }, [userId]);
+
+  const totalDiagnosticCredits = invoices.reduce((sum, inv) => sum + (inv.diagnostic_credit_cents || 0), 0);
 
   async function handleOpenStripePortal() {
     setOpeningPortal(true);
     try {
-      // In production, this calls a Supabase Edge function or Stripe customer portal endpoint:
-      // const res = await fetch('/api/create-portal-session', ...);
-      // window.location.href = data.url;
-      toast.info('Connecting to Stripe Customer Portal...', {
-        description: 'You will be able to update credit cards, billing addresses, and download tax invoices.'
-      });
-      setTimeout(() => {
-        setOpeningPortal(false);
-        toast.success('Stripe Customer Portal link generated. In test mode, contact billing to modify live payment cards.');
-      }, 1200);
-    } catch {
-      toast.error('Could not reach billing portal.');
+      const { data, error } = await supabase.functions.invoke('create-portal-session');
+      if (error) throw error;
+      if (data?.error) {
+        toast.info(data.error);
+        return;
+      }
+      if (data?.url) {
+        window.location.href = data.url;
+      }
+    } catch (err) {
+      toast.info(err?.message || 'Stripe Customer Portal is not configured in this environment yet. Contact (706) 237-8184 for billing help.');
+    } finally {
       setOpeningPortal(false);
     }
   }
@@ -73,151 +59,200 @@ export function BillingLedger({ subscriptions = [], profile, userEmail }) {
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-white/10 pb-6">
         <div>
           <h2 className="text-2xl text-white font-heading font-bold uppercase tracking-wider flex items-center gap-3">
-            <span>Billing & Payment Ledger</span>
+            <span>Billing &amp; Payment Ledger</span>
             <span className="text-xs px-2.5 py-1 bg-green-950/40 text-green-400 border border-green-800/40 rounded-full font-mono uppercase tracking-widest">
-              Stripe Verified
+              Stripe Secured
             </span>
           </h2>
-          <p className="text-sm text-[#a0a0a0] mt-1">
-            Access monthly subscription invoices, repair receipts, and manage credit card payment methods.
+          <p className="text-sm text-[#CBD5E1] mt-1">
+            Access subscription invoices, repair receipts, diagnostic credits, and manage payment methods.
           </p>
         </div>
 
         <button
+          type="button"
           onClick={handleOpenStripePortal}
           disabled={openingPortal}
-          className="bg-brand-gold hover:opacity-90 text-[#0A0A0A] font-heading font-bold uppercase text-xs tracking-wider px-5 py-2.5 rounded-lg transition-all shadow-[0_0_15px_rgba(255,95,31,0.25)] flex items-center gap-2 cursor-pointer disabled:opacity-50"
+          className="bg-brand-gold hover:opacity-90 text-[#0A0A0A] font-heading font-bold uppercase text-xs tracking-wider px-5 py-2.5 rounded-lg transition-all shadow-md flex items-center gap-2 cursor-pointer disabled:opacity-50"
         >
-          <span>💳</span>
+          <CreditCard className="w-4 h-4" />
           <span>{openingPortal ? 'Opening Portal...' : 'Manage Payment Methods'}</span>
         </button>
       </div>
 
-      {/* PAYMENT METHOD & NEXT RENEWAL CARDS */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {/* PAYMENT METHOD */}
-        <div className="bg-[#111111] border border-white/10 p-6 rounded-xl flex flex-col justify-between">
+      {/* PAYMENT METHOD, RENEWAL & DIAGNOSTIC CREDIT */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="bg-[#0A0A0A] border border-white/10 p-6 rounded-xl flex flex-col justify-between">
           <div>
             <div className="flex justify-between items-center mb-4">
-              <span className="text-xs uppercase tracking-wider text-[#a0a0a0] font-bold">
-                Default Payment Method
+              <span className="text-xs uppercase tracking-wider text-[#CBD5E1] font-bold">
+                Billing Profile
               </span>
-              <span className="px-2 py-0.5 bg-green-950/40 text-green-400 border border-green-800/40 rounded text-[11px] font-bold uppercase">
-                Active
+              <span className={`px-2 py-0.5 rounded text-[11px] font-bold uppercase ${activeSub?.stripe_customer_id ? 'bg-green-950/40 text-green-400 border border-green-800/40' : 'bg-white/10 text-[#CBD5E1]'}`}>
+                {activeSub?.stripe_customer_id ? 'Connected' : 'No Card on File'}
               </span>
             </div>
-
-            <div className="flex items-center gap-4 my-2">
-              <div className="w-12 h-8 rounded bg-[#1a1a1a] border border-white/10 flex items-center justify-center font-bold text-white text-xs tracking-wider">
-                VISA
-              </div>
-              <div>
-                <p className="text-base font-bold text-white font-mono">•••• •••• •••• 4242</p>
-                <p className="text-xs text-[#a0a0a0]">Expires 12/28</p>
-              </div>
-            </div>
+            <p className="text-sm text-white font-medium">
+              {activeSub?.stripe_customer_id ? 'Managed securely via Stripe Customer Portal' : 'Add a card during your first plan or labor block checkout.'}
+            </p>
           </div>
-
-          <div className="pt-4 mt-4 border-t border-white/5 flex justify-between items-center text-xs">
-            <span className="text-[#a0a0a0]">Billing Contact:</span>
-            <span className="text-white font-medium">{profile?.email || userEmail}</span>
+          <div className="pt-4 mt-4 border-t border-white/10 flex justify-between items-center text-xs">
+            <span className="text-[#CBD5E1]">Billing Contact:</span>
+            <span className="text-white font-medium truncate ml-2">{profile?.email || userEmail}</span>
           </div>
         </div>
 
-        {/* NEXT BILLING CYCLE */}
-        <div className="bg-[#111111] border border-white/10 p-6 rounded-xl flex flex-col justify-between">
+        <div className="bg-[#0A0A0A] border border-white/10 p-6 rounded-xl flex flex-col justify-between">
           <div>
             <div className="flex justify-between items-center mb-4">
-              <span className="text-xs uppercase tracking-wider text-[#a0a0a0] font-bold">
-                Upcoming Renewal
+              <span className="text-xs uppercase tracking-wider text-[#CBD5E1] font-bold">
+                Subscription Status
               </span>
-              <span className="text-xs font-mono text-brand-gold">
-                Auto-Renew Enabled
+              <span className="text-xs font-mono text-brand-gold uppercase">
+                {activeSub ? (activeSub.cancel_at_period_end ? 'Cancels at Period End' : activeSub.status) : 'Inactive'}
               </span>
             </div>
-
-            <div className="my-2">
-              <p className="text-3xl font-heading font-bold text-white">
-                ${tierPrice}
-                <span className="text-xs text-[#a0a0a0] font-normal"> /month</span>
-              </p>
-              <p className="text-xs text-brand-gold mt-1">
-                Next scheduled charge: November 1, 2026
-              </p>
-            </div>
+            <p className="text-3xl font-number font-bold text-white">
+              ${tierPrice}
+              <span className="text-xs text-[#CBD5E1] font-normal"> /month</span>
+            </p>
+            <p className="text-xs text-brand-gold mt-1 font-number">
+              {activeSub?.current_period_end
+                ? `Next renewal: ${new Date(activeSub.current_period_end).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}`
+                : tierName}
+            </p>
           </div>
+          <div className="pt-4 mt-4 border-t border-white/10 flex justify-between items-center text-xs">
+            <span className="text-[#CBD5E1]">Account ID:</span>
+            <span className="text-white font-mono">{profile?.account_number || 'Pending'}</span>
+          </div>
+        </div>
 
-          <div className="pt-4 mt-4 border-t border-white/5 flex justify-between items-center text-xs">
-            <span className="text-[#a0a0a0]">Account ID:</span>
-            <span className="text-white font-mono">{profile?.account_number || '100644-CLIENT'}</span>
+        <div className="bg-[#0A0A0A] border border-brand-gold/30 p-6 rounded-xl flex flex-col justify-between">
+          <div>
+            <span className="text-xs uppercase tracking-wider text-brand-gold font-bold block mb-3">
+              $100 Diagnostic Credits Applied
+            </span>
+            <p className="text-3xl font-number font-bold text-white">
+              ${(totalDiagnosticCredits / 100).toFixed(2)}
+            </p>
+            <p className="text-xs text-[#CBD5E1] mt-2 leading-relaxed">
+              Onsite <span className="font-number text-white">$100</span> diagnostic fees are credited <span className="font-number text-white">100%</span> toward your completed repair invoices.
+            </p>
           </div>
         </div>
       </div>
 
       {/* INVOICE & TRANSACTION HISTORY */}
-      <div className="bg-[#111111] border border-white/10 rounded-xl overflow-hidden shadow-lg">
+      <div className="bg-[#0A0A0A] border border-white/10 rounded-xl overflow-hidden shadow-lg">
         <div className="p-6 border-b border-white/10 flex justify-between items-center">
           <h3 className="text-lg font-heading font-bold uppercase tracking-wider text-white">
-            Invoice & Receipt History
+            Invoice &amp; Receipt History
           </h3>
-          <span className="text-xs text-[#a0a0a0] font-mono">
-            {transactions.length} Invoices Found
+          <span className="text-xs text-[#CBD5E1] font-number">
+            {invoices.length} Invoices
           </span>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-[#0A0A0A] text-xs uppercase tracking-wider text-[#a0a0a0] border-b border-white/10">
-              <tr>
-                <th className="py-3 px-6">Invoice #</th>
-                <th className="py-3 px-6">Date</th>
-                <th className="py-3 px-6">Description</th>
-                <th className="py-3 px-6">Payment Method</th>
-                <th className="py-3 px-6 text-right">Amount</th>
-                <th className="py-3 px-6 text-center">Status</th>
-                <th className="py-3 px-6 text-right">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/5">
-              {transactions.map((tx) => (
-                <tr key={tx.id} className="hover:bg-white/[0.02] transition-colors">
-                  <td className="py-4 px-6 font-mono text-xs font-bold text-brand-gold">
-                    {tx.id}
-                  </td>
-                  <td className="py-4 px-6 text-white text-xs font-mono">
-                    {new Date(tx.date).toLocaleDateString('en-US', {
-                      year: 'numeric',
-                      month: 'short',
-                      day: 'numeric'
-                    })}
-                  </td>
-                  <td className="py-4 px-6 text-white text-xs font-medium max-w-xs truncate">
-                    {tx.description}
-                  </td>
-                  <td className="py-4 px-6 text-[#a0a0a0] text-xs font-mono">
-                    {tx.method}
-                  </td>
-                  <td className="py-4 px-6 text-right font-mono font-bold text-white text-xs">
-                    ${tx.amount}
-                  </td>
-                  <td className="py-4 px-6 text-center">
-                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-green-950/40 text-green-400 border border-green-800/40">
+        {loading ? (
+          <div className="p-10 text-center text-sm text-[#CBD5E1]">Loading billing history...</div>
+        ) : invoices.length === 0 ? (
+          <div className="p-12 text-center space-y-2">
+            <Receipt className="w-8 h-8 text-brand-gold mx-auto opacity-80" />
+            <p className="text-white font-semibold text-sm">No invoices recorded yet</p>
+            <p className="text-xs text-[#CBD5E1] max-w-md mx-auto">
+              Completed subscription charges, labor block purchases, and repair receipts will appear here automatically.
+            </p>
+          </div>
+        ) : (
+          <>
+            {/* Desktop Table */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-[#111111] text-xs uppercase tracking-wider text-[#CBD5E1] border-b border-white/10">
+                  <tr>
+                    <th className="py-3 px-6">Invoice #</th>
+                    <th className="py-3 px-6">Date</th>
+                    <th className="py-3 px-6">Description</th>
+                    <th className="py-3 px-6 text-right">Diagnostic Credit</th>
+                    <th className="py-3 px-6 text-right">Amount</th>
+                    <th className="py-3 px-6 text-center">Status</th>
+                    <th className="py-3 px-6 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/10">
+                  {invoices.map((tx) => (
+                    <tr key={tx.id} className="hover:bg-white/[0.02] transition-colors">
+                      <td className="py-4 px-6 font-mono text-xs font-bold text-brand-gold">
+                        {tx.invoice_number || tx.id.slice(0, 8).toUpperCase()}
+                      </td>
+                      <td className="py-4 px-6 text-white text-xs font-number">
+                        {new Date(tx.billed_at).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}
+                      </td>
+                      <td className="py-4 px-6 text-white text-xs font-medium max-w-xs truncate">
+                        {tx.description}
+                      </td>
+                      <td className="py-4 px-6 text-right font-number text-xs text-emerald-400">
+                        {tx.diagnostic_credit_cents > 0 ? `-$${(tx.diagnostic_credit_cents / 100).toFixed(2)}` : '—'}
+                      </td>
+                      <td className="py-4 px-6 text-right font-number font-bold text-white text-xs">
+                        ${(tx.amount_cents / 100).toFixed(2)}
+                      </td>
+                      <td className="py-4 px-6 text-center">
+                        <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider ${
+                          tx.status === 'paid'
+                            ? 'bg-green-950/40 text-green-400 border border-green-800/40'
+                            : 'bg-red-950/40 text-red-400 border border-red-800/40'
+                        }`}>
+                          {tx.status}
+                        </span>
+                      </td>
+                      <td className="py-4 px-6 text-right">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedReceipt(tx)}
+                          className="text-xs font-bold uppercase tracking-wider text-brand-gold hover:text-white transition-colors cursor-pointer"
+                        >
+                          Receipt
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Mobile Stacked Cards */}
+            <div className="md:hidden divide-y divide-white/10">
+              {invoices.map((tx) => (
+                <div key={tx.id} className="p-4 space-y-2">
+                  <div className="flex justify-between items-center">
+                    <span className="font-mono text-xs font-bold text-brand-gold">
+                      {tx.invoice_number || tx.id.slice(0, 8).toUpperCase()}
+                    </span>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                      tx.status === 'paid' ? 'bg-green-950/40 text-green-400' : 'bg-red-950/40 text-red-400'
+                    }`}>
                       {tx.status}
                     </span>
-                  </td>
-                  <td className="py-4 px-6 text-right">
-                    <button
-                      onClick={() => setSelectedReceipt(tx)}
-                      className="text-xs font-bold uppercase tracking-wider text-brand-gold hover:text-white transition-colors cursor-pointer"
-                    >
-                      Receipt
-                    </button>
-                  </td>
-                </tr>
+                  </div>
+                  <p className="text-sm text-white font-medium">{tx.description}</p>
+                  <div className="flex justify-between items-center text-xs text-[#CBD5E1] font-number">
+                    <span>{new Date(tx.billed_at).toLocaleDateString()}</span>
+                    <span className="text-white font-bold">${(tx.amount_cents / 100).toFixed(2)}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedReceipt(tx)}
+                    className="text-xs font-bold uppercase tracking-wider text-brand-gold pt-1 cursor-pointer"
+                  >
+                    View Receipt &rarr;
+                  </button>
+                </div>
               ))}
-            </tbody>
-          </table>
-        </div>
+            </div>
+          </>
+        )}
       </div>
 
       {/* RECEIPT VIEW MODAL */}
@@ -229,45 +264,50 @@ export function BillingLedger({ subscriptions = [], profile, userEmail }) {
                 <h3 className="text-lg font-heading font-bold uppercase tracking-wider text-white">
                   Payment Receipt
                 </h3>
-                <p className="text-xs font-mono text-brand-gold">{selectedReceipt.id}</p>
+                <p className="text-xs font-mono text-brand-gold">{selectedReceipt.invoice_number || selectedReceipt.id.slice(0, 8).toUpperCase()}</p>
               </div>
               <button
+                type="button"
                 onClick={() => setSelectedReceipt(null)}
-                className="text-white/50 hover:text-white text-lg cursor-pointer"
+                className="text-[#CBD5E1] hover:text-white text-lg cursor-pointer"
               >
-                ✕
+                &times;
               </button>
             </div>
 
             <div className="space-y-4 text-xs">
-              <div className="flex justify-between py-1 border-b border-white/5">
-                <span className="text-[#a0a0a0]">Payment Date:</span>
-                <span className="text-white font-mono">{selectedReceipt.date}</span>
+              <div className="flex justify-between py-1 border-b border-white/10">
+                <span className="text-[#CBD5E1]">Payment Date:</span>
+                <span className="text-white font-number">{new Date(selectedReceipt.billed_at).toLocaleDateString()}</span>
               </div>
-              <div className="flex justify-between py-1 border-b border-white/5">
-                <span className="text-[#a0a0a0]">Account Holder:</span>
+              <div className="flex justify-between py-1 border-b border-white/10">
+                <span className="text-[#CBD5E1]">Account Holder:</span>
                 <span className="text-white font-medium">{profile?.first_name} {profile?.last_name || 'Valued Client'}</span>
               </div>
-              <div className="flex justify-between py-1 border-b border-white/5">
-                <span className="text-[#a0a0a0]">Payment Method:</span>
-                <span className="text-white font-mono">{selectedReceipt.method}</span>
-              </div>
               <div className="py-2">
-                <span className="text-[#a0a0a0] block mb-1">Item Description:</span>
+                <span className="text-[#CBD5E1] block mb-1">Item Description:</span>
                 <p className="text-white font-medium bg-[#0A0A0A] p-3 rounded border border-white/10">
                   {selectedReceipt.description}
                 </p>
               </div>
+              {selectedReceipt.diagnostic_credit_cents > 0 && (
+                <div className="flex justify-between py-1 text-emerald-400 font-number">
+                  <span>$100 Diagnostic Credit Applied:</span>
+                  <span>-${(selectedReceipt.diagnostic_credit_cents / 100).toFixed(2)}</span>
+                </div>
+              )}
               <div className="flex justify-between py-3 border-t-2 border-white/10 text-sm font-bold">
                 <span className="text-white">Amount Paid (USD):</span>
-                <span className="text-brand-gold font-mono">${selectedReceipt.amount}</span>
+                <span className="text-brand-gold font-number">${(selectedReceipt.amount_cents / 100).toFixed(2)}</span>
               </div>
 
-              {/* AUTHORIZED ISSUER SIGNATURE SECTION */}
               <div className="pt-3 border-t border-white/10 flex justify-between items-end">
                 <div>
-                  <span className="text-[10px] font-mono text-[#888] uppercase block">ISSUANCE STATUS</span>
-                  <span className="text-xs font-bold text-green-400 font-mono">✓ PAID &amp; RECORDED</span>
+                  <span className="text-[10px] font-mono text-[#9CA3AF] uppercase block">ISSUANCE STATUS</span>
+                  <span className="text-xs font-bold text-green-400 font-mono inline-flex items-center gap-1">
+                    {selectedReceipt.status === 'paid' ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertCircle className="w-3.5 h-3.5" />}
+                    <span>{selectedReceipt.status?.toUpperCase()}</span>
+                  </span>
                 </div>
                 <div className="text-right flex flex-col items-end">
                   <div className="w-36 text-center">
@@ -279,13 +319,14 @@ export function BillingLedger({ subscriptions = [], profile, userEmail }) {
                     <div className="border-b border-white/30 w-full mb-0.5"></div>
                   </div>
                   <span className="text-[11px] font-bold text-white">Charles Willis</span>
-                  <span className="text-[9.5px] text-[#888]">Owner, Nailed It Property Solutions</span>
+                  <span className="text-[9.5px] text-[#CBD5E1]">Owner &amp; Field Operations</span>
                 </div>
               </div>
             </div>
 
             <div className="flex justify-end gap-3 pt-2">
               <button
+                type="button"
                 onClick={() => window.print()}
                 className="bg-brand-gold text-[#0A0A0A] font-heading font-bold uppercase text-xs tracking-wider px-5 py-2.5 rounded-lg hover:opacity-90 transition-all cursor-pointer"
               >

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { Home, Wrench, Plus, Pencil, Trash2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 import { AuditBarcode } from './AuditBarcode';
@@ -16,27 +17,32 @@ const EQUIPMENT_CATEGORIES = [
   'Other Equipment'
 ];
 
-export function PropertyAssetRegistry({ properties = [], userId }) {
+const EMPTY_FORM = {
+  equipment_type: 'HVAC & Air Handler',
+  brand: '',
+  model_number: '',
+  serial_number: '',
+  install_date: '',
+  warranty_expiration: '',
+  notes: ''
+};
+
+export function PropertyAssetRegistry({ properties = [], globalPropertyId }) {
   const [selectedPropertyId, setSelectedPropertyId] = useState('');
   const [equipmentList, setEquipmentList] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [showAddModal, setShowAddModal] = useState(false);
+  const [showModal, setShowModal] = useState(false);
+  const [editingItem, setEditingItem] = useState(null);
   const [submitting, setSubmitting] = useState(false);
-  const [form, setForm] = useState({
-    equipment_type: 'HVAC & Air Handler',
-    brand: '',
-    model_number: '',
-    serial_number: '',
-    install_date: '',
-    warranty_expiration: '',
-    notes: ''
-  });
+  const [form, setForm] = useState(EMPTY_FORM);
 
   useEffect(() => {
-    if (properties.length > 0 && !selectedPropertyId) {
+    if (globalPropertyId && globalPropertyId !== 'all') {
+      setSelectedPropertyId(globalPropertyId);
+    } else if (properties.length > 0 && !selectedPropertyId) {
       setSelectedPropertyId(properties[0].id);
     }
-  }, [properties, selectedPropertyId]);
+  }, [properties, globalPropertyId, selectedPropertyId]);
 
   useEffect(() => {
     if (selectedPropertyId) {
@@ -65,7 +71,27 @@ export function PropertyAssetRegistry({ properties = [], userId }) {
     }
   }
 
-  async function handleAddEquipment(e) {
+  function openAddModal() {
+    setEditingItem(null);
+    setForm(EMPTY_FORM);
+    setShowModal(true);
+  }
+
+  function openEditModal(item) {
+    setEditingItem(item);
+    setForm({
+      equipment_type: item.equipment_type || 'HVAC & Air Handler',
+      brand: item.brand || '',
+      model_number: item.model_number || '',
+      serial_number: item.serial_number || '',
+      install_date: item.install_date ? item.install_date.slice(0, 10) : '',
+      warranty_expiration: item.warranty_expiration ? item.warranty_expiration.slice(0, 10) : '',
+      notes: item.notes || ''
+    });
+    setShowModal(true);
+  }
+
+  async function handleSaveEquipment(e) {
     e.preventDefault();
     if (!selectedPropertyId) {
       toast.error('Please select a property first.');
@@ -74,37 +100,42 @@ export function PropertyAssetRegistry({ properties = [], userId }) {
 
     setSubmitting(true);
     try {
-      const { data, error } = await supabase
-        .from('property_equipment')
-        .insert({
-          property_id: selectedPropertyId,
-          equipment_type: form.equipment_type,
-          brand: form.brand.trim() || null,
-          model_number: form.model_number.trim() || null,
-          serial_number: form.serial_number.trim() || null,
-          install_date: form.install_date || null,
-          warranty_expiration: form.warranty_expiration || null,
-          notes: form.notes.trim() || null
-        })
-        .select()
-        .single();
+      const payload = {
+        equipment_type: form.equipment_type,
+        brand: form.brand.trim() || null,
+        model_number: form.model_number.trim() || null,
+        serial_number: form.serial_number.trim() || null,
+        install_date: form.install_date || null,
+        warranty_expiration: form.warranty_expiration || null,
+        notes: form.notes.trim() || null
+      };
 
-      if (error) throw error;
+      if (editingItem) {
+        const { data, error } = await supabase
+          .from('property_equipment')
+          .update(payload)
+          .eq('id', editingItem.id)
+          .select()
+          .single();
+        if (error) throw error;
+        toast.success(`${form.equipment_type} updated!`);
+        setEquipmentList(equipmentList.map((it) => (it.id === editingItem.id ? data : it)));
+      } else {
+        const { data, error } = await supabase
+          .from('property_equipment')
+          .insert({ ...payload, property_id: selectedPropertyId })
+          .select()
+          .single();
+        if (error) throw error;
+        toast.success(`${form.equipment_type} registered successfully!`);
+        setEquipmentList([data, ...equipmentList]);
+      }
 
-      toast.success(`${form.equipment_type} registered successfully!`);
-      setEquipmentList([data, ...equipmentList]);
-      setShowAddModal(false);
-      setForm({
-        equipment_type: 'HVAC & Air Handler',
-        brand: '',
-        model_number: '',
-        serial_number: '',
-        install_date: '',
-        warranty_expiration: '',
-        notes: ''
-      });
+      setShowModal(false);
+      setEditingItem(null);
+      setForm(EMPTY_FORM);
     } catch (err) {
-      console.error('Error adding equipment:', err);
+      console.error('Error saving equipment:', err);
       toast.error(err.message || 'Failed to save equipment.');
     } finally {
       setSubmitting(false);
@@ -133,13 +164,13 @@ export function PropertyAssetRegistry({ properties = [], userId }) {
 
   if (properties.length === 0) {
     return (
-      <div className="bg-[#111111] border border-white/10 rounded-2xl p-12 text-center">
-        <span className="text-4xl block mb-3">🏠</span>
+      <div className="bg-[#0A0A0A] border border-white/10 rounded-2xl p-12 text-center">
+        <Home className="w-10 h-10 text-brand-gold mx-auto mb-3 opacity-80" />
         <h3 className="text-xl font-heading font-bold text-white uppercase tracking-wider mb-2">
           No Properties Registered
         </h3>
-        <p className="text-[#a0a0a0] text-sm max-w-md mx-auto mb-6">
-          Add your property under the Properties tab to begin registering critical mechanical equipment and warranty coverage.
+        <p className="text-[#CBD5E1] text-sm max-w-md mx-auto">
+          Add your property above to begin registering critical mechanical equipment and warranty coverage.
         </p>
       </div>
     );
@@ -158,17 +189,16 @@ export function PropertyAssetRegistry({ properties = [], userId }) {
               Mechanical Specs
             </span>
           </h2>
-          <p className="text-sm text-[#a0a0a0] mt-1">
-            Central repository of HVAC systems, water heaters, roof age, and warranty expirations for your home.
+          <p className="text-sm text-[#CBD5E1] mt-1">
+            Central repository of HVAC systems, water heaters, appliances, and warranty expirations.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
-          {/* PROPERTY SELECTOR */}
           <select
             value={selectedPropertyId}
             onChange={(e) => setSelectedPropertyId(e.target.value)}
-            className="bg-[#0A0A0A] border border-white/10 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:ring-1 focus:ring-brand-gold"
+            className="bg-[#0A0A0A] border border-white/15 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:border-brand-gold"
           >
             {properties.map((p) => (
               <option key={p.id} value={p.id}>
@@ -177,31 +207,31 @@ export function PropertyAssetRegistry({ properties = [], userId }) {
             ))}
           </select>
 
-          {/* ADD ASSET BUTTON */}
           <button
-            onClick={() => setShowAddModal(true)}
-            className="bg-brand-gold hover:opacity-90 text-[#0A0A0A] font-heading font-bold uppercase text-xs tracking-wider px-4 py-2.5 rounded-lg transition-all shadow-[0_0_15px_rgba(255,95,31,0.25)] flex items-center gap-2 cursor-pointer"
+            type="button"
+            onClick={openAddModal}
+            className="bg-brand-gold hover:opacity-90 text-[#0A0A0A] font-heading font-bold uppercase text-xs tracking-wider px-4 py-2.5 rounded-lg transition-all shadow-md flex items-center gap-1.5 cursor-pointer"
           >
-            <span>+</span>
+            <Plus className="w-4 h-4" />
             <span>Register Equipment</span>
           </button>
         </div>
       </div>
 
-      {/* QUICK STATS FOR SELECTED PROPERTY */}
+      {/* QUICK STATS */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-[#111111] border border-white/10 p-5 rounded-xl">
-          <p className="text-xs uppercase tracking-wider text-[#a0a0a0] font-bold mb-1">Cataloged Systems</p>
-          <p className="text-3xl font-heading font-bold text-white">{equipmentList.length}</p>
+        <div className="bg-[#0A0A0A] border border-white/10 p-5 rounded-xl">
+          <p className="text-xs uppercase tracking-wider text-[#CBD5E1] font-bold mb-1">Cataloged Systems</p>
+          <p className="text-3xl font-number font-bold text-white">{equipmentList.length}</p>
         </div>
-        <div className="bg-[#111111] border border-white/10 p-5 rounded-xl">
-          <p className="text-xs uppercase tracking-wider text-[#a0a0a0] font-bold mb-1">Active Manufacturer Warranties</p>
-          <p className="text-3xl font-heading font-bold text-green-400">
+        <div className="bg-[#0A0A0A] border border-white/10 p-5 rounded-xl">
+          <p className="text-xs uppercase tracking-wider text-[#CBD5E1] font-bold mb-1">Active Manufacturer Warranties</p>
+          <p className="text-3xl font-number font-bold text-green-400">
             {equipmentList.filter((e) => e.warranty_expiration && new Date(e.warranty_expiration) > new Date()).length}
           </p>
         </div>
-        <div className="bg-[#111111] border border-white/10 p-5 rounded-xl">
-          <p className="text-xs uppercase tracking-wider text-[#a0a0a0] font-bold mb-1">Inspecting Service Partner</p>
+        <div className="bg-[#0A0A0A] border border-white/10 p-5 rounded-xl">
+          <p className="text-xs uppercase tracking-wider text-[#CBD5E1] font-bold mb-1">Inspecting Service Partner</p>
           <p className="text-base font-bold text-brand-gold mt-1">Nailed It Property Solutions LLC</p>
         </div>
       </div>
@@ -210,22 +240,24 @@ export function PropertyAssetRegistry({ properties = [], userId }) {
       {loading ? (
         <div className="py-16 text-center">
           <div className="w-8 h-8 border-2 border-brand-gold border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-          <p className="text-white/60 font-mono text-sm">Querying property mechanical equipment...</p>
+          <p className="text-[#CBD5E1] font-mono text-sm">Querying property mechanical equipment...</p>
         </div>
       ) : equipmentList.length === 0 ? (
-        <div className="bg-[#111111] border border-white/10 rounded-xl p-12 text-center">
-          <span className="text-4xl block mb-3">🔧</span>
+        <div className="bg-[#0A0A0A] border border-white/10 rounded-xl p-12 text-center">
+          <Wrench className="w-10 h-10 text-brand-gold mx-auto mb-3 opacity-80" />
           <h3 className="text-lg font-heading font-bold text-white uppercase tracking-wider mb-2">
             No Equipment Logged for this Property
           </h3>
-          <p className="text-[#a0a0a0] text-sm max-w-md mx-auto mb-6">
+          <p className="text-[#CBD5E1] text-sm max-w-md mx-auto mb-6">
             Keep track of your HVAC model, water heater age, filter dimensions, and warranty expirations in one central hub.
           </p>
           <button
-            onClick={() => setShowAddModal(true)}
-            className="bg-brand-gold text-[#0A0A0A] font-heading font-bold uppercase tracking-wider text-xs px-6 py-3 rounded-lg hover:opacity-90 transition-all cursor-pointer"
+            type="button"
+            onClick={openAddModal}
+            className="bg-brand-gold text-[#0A0A0A] font-heading font-bold uppercase tracking-wider text-xs px-6 py-3 rounded-lg hover:opacity-90 transition-all cursor-pointer inline-flex items-center gap-1.5"
           >
-            + Add First Equipment Item
+            <Plus className="w-4 h-4" />
+            <span>Add First Equipment Item</span>
           </button>
         </div>
       ) : (
@@ -237,10 +269,9 @@ export function PropertyAssetRegistry({ properties = [], userId }) {
             return (
               <div
                 key={item.id}
-                className="bg-[#111111] border border-white/10 hover:border-white/20 rounded-xl p-6 flex flex-col justify-between transition-all shadow-md group"
+                className="bg-[#0A0A0A] border border-white/10 hover:border-white/25 rounded-xl p-6 flex flex-col justify-between transition-all shadow-md group"
               >
                 <div>
-                  {/* CARD HEADER */}
                   <div className="flex justify-between items-start mb-4 border-b border-white/10 pb-3">
                     <div>
                       <span className="text-xs font-bold uppercase tracking-wider text-brand-gold font-mono block mb-1">
@@ -251,17 +282,29 @@ export function PropertyAssetRegistry({ properties = [], userId }) {
                       </h4>
                     </div>
 
-                    <button
-                      onClick={() => handleDeleteEquipment(item.id, item.equipment_type)}
-                      className="text-white/30 hover:text-red-400 p-1 transition-colors cursor-pointer text-sm"
-                      title="Remove from registry"
-                    >
-                      ✕
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(item)}
+                        className="text-[#CBD5E1] hover:text-brand-gold p-1.5 transition-colors cursor-pointer"
+                        title="Edit equipment"
+                        aria-label="Edit equipment"
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteEquipment(item.id, item.equipment_type)}
+                        className="text-[#CBD5E1] hover:text-red-400 p-1.5 transition-colors cursor-pointer"
+                        title="Remove from registry"
+                        aria-label="Remove equipment"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
 
-                  {/* SPECS LIST */}
-                  <div className="space-y-2 text-xs text-[#a0a0a0] mb-4">
+                  <div className="space-y-2 text-xs text-[#CBD5E1] mb-4">
                     {item.serial_number && (
                       <div className="flex justify-between">
                         <span>Serial Number:</span>
@@ -271,22 +314,21 @@ export function PropertyAssetRegistry({ properties = [], userId }) {
                     {item.install_date && (
                       <div className="flex justify-between">
                         <span>Install Date:</span>
-                        <span className="text-white">{new Date(item.install_date).toLocaleDateString()}</span>
+                        <span className="text-white font-number">{new Date(item.install_date).toLocaleDateString()}</span>
                       </div>
                     )}
                     {item.notes && (
-                      <div className="pt-2 border-t border-white/5 text-[11px] text-white/70 italic">
+                      <div className="pt-2 border-t border-white/10 text-[11px] text-[#e2e8f0] italic">
                         &quot;{item.notes}&quot;
                       </div>
                     )}
                   </div>
                 </div>
 
-                {/* WARRANTY STATUS BADGE */}
                 <div className="pt-3 border-t border-white/10">
                   {hasWarranty ? (
                     <div className="flex justify-between items-center text-xs">
-                      <span className="text-[#a0a0a0]">Warranty Status:</span>
+                      <span className="text-[#CBD5E1]">Warranty Status:</span>
                       <span
                         className={`font-bold flex items-center gap-1 px-2 py-0.5 rounded-full ${
                           isWarrantyActive
@@ -299,15 +341,14 @@ export function PropertyAssetRegistry({ properties = [], userId }) {
                       </span>
                     </div>
                   ) : (
-                    <div className="flex justify-between items-center text-xs text-white/40">
+                    <div className="flex justify-between items-center text-xs text-[#9CA3AF]">
                       <span>Warranty:</span>
                       <span>Not Registered</span>
                     </div>
                   )}
 
-                  {/* ASSET AUDIT BARCODE */}
-                  <div className="mt-3 pt-2.5 border-t border-white/5 flex items-center justify-between">
-                    <span className="text-[10px] font-mono text-[#888]">
+                  <div className="mt-3 pt-2.5 border-t border-white/10 flex items-center justify-between">
+                    <span className="text-[10px] font-mono text-[#9CA3AF]">
                       EQ #{item.id.slice(0, 8).toUpperCase()}
                     </span>
                     <AuditBarcode value={`EQ-${item.id.slice(0, 8).toUpperCase()}`} dark className="h-4" showText={false} />
@@ -319,115 +360,114 @@ export function PropertyAssetRegistry({ properties = [], userId }) {
         </div>
       )}
 
-      {/* MODAL: ADD EQUIPMENT */}
-      {showAddModal && (
+      {/* MODAL: ADD / EDIT EQUIPMENT */}
+      {showModal && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-[#111111] border border-white/20 rounded-2xl max-w-lg w-full p-6 md:p-8 shadow-2xl space-y-6 my-8 text-white relative">
             <div className="flex justify-between items-center border-b border-white/10 pb-4">
               <div>
                 <h3 className="text-xl font-heading font-bold uppercase tracking-wider text-white">
-                  Register Equipment Asset
+                  {editingItem ? 'Edit Equipment Asset' : 'Register Equipment Asset'}
                 </h3>
-                <p className="text-xs text-[#a0a0a0] mt-0.5">
-                  Adding to {selectedProperty.address_line1}
+                <p className="text-xs text-[#CBD5E1] mt-0.5">
+                  {selectedProperty.address_line1}
                 </p>
               </div>
               <button
-                onClick={() => setShowAddModal(false)}
-                className="text-white/50 hover:text-white text-lg cursor-pointer"
+                type="button"
+                onClick={() => setShowModal(false)}
+                className="text-[#CBD5E1] hover:text-white text-lg cursor-pointer"
               >
-                ✕
+                &times;
               </button>
             </div>
 
-            <form onSubmit={handleAddEquipment} className="space-y-4">
+            <form onSubmit={handleSaveEquipment} className="space-y-4">
               <div>
-                <label className="block text-xs uppercase font-bold text-[#a0a0a0] mb-1">Equipment Category</label>
+                <label className="block text-xs uppercase font-bold text-[#CBD5E1] mb-1">Equipment Category</label>
                 <select
                   value={form.equipment_type}
                   onChange={(e) => setForm({ ...form, equipment_type: e.target.value })}
-                  className="w-full bg-[#0A0A0A] border border-white/10 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:ring-1 focus:ring-brand-gold"
+                  className="w-full bg-[#0A0A0A] border border-white/15 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:border-brand-gold"
                   required
                 >
                   {EQUIPMENT_CATEGORIES.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
-                    </option>
+                    <option key={cat} value={cat}>{cat}</option>
                   ))}
                 </select>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs uppercase font-bold text-[#a0a0a0] mb-1">Brand / Manufacturer</label>
+                  <label className="block text-xs uppercase font-bold text-[#CBD5E1] mb-1">Brand / Manufacturer</label>
                   <input
                     type="text"
                     placeholder="e.g. Carrier, Rheem, Square D"
                     value={form.brand}
                     onChange={(e) => setForm({ ...form, brand: e.target.value })}
-                    className="w-full bg-[#0A0A0A] border border-white/10 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:ring-1 focus:ring-brand-gold"
+                    className="w-full bg-[#0A0A0A] border border-white/15 rounded-lg p-2.5 text-sm text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs uppercase font-bold text-[#a0a0a0] mb-1">Model #</label>
+                  <label className="block text-xs uppercase font-bold text-[#CBD5E1] mb-1">Model #</label>
                   <input
                     type="text"
                     placeholder="e.g. Performance 16 SEER"
                     value={form.model_number}
                     onChange={(e) => setForm({ ...form, model_number: e.target.value })}
-                    className="w-full bg-[#0A0A0A] border border-white/10 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:ring-1 focus:ring-brand-gold"
+                    className="w-full bg-[#0A0A0A] border border-white/15 rounded-lg p-2.5 text-sm text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs uppercase font-bold text-[#a0a0a0] mb-1">Serial Number</label>
+                <label className="block text-xs uppercase font-bold text-[#CBD5E1] mb-1">Serial Number</label>
                 <input
                   type="text"
                   placeholder="e.g. SN-84920492"
                   value={form.serial_number}
                   onChange={(e) => setForm({ ...form, serial_number: e.target.value })}
-                  className="w-full bg-[#0A0A0A] border border-white/10 rounded-lg p-2.5 text-sm text-white font-mono focus:outline-none focus:ring-1 focus:ring-brand-gold"
+                  className="w-full bg-[#0A0A0A] border border-white/15 rounded-lg p-2.5 text-sm text-white font-mono placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs uppercase font-bold text-[#a0a0a0] mb-1">Installation Date</label>
+                  <label className="block text-xs uppercase font-bold text-[#CBD5E1] mb-1">Installation Date</label>
                   <input
                     type="date"
                     value={form.install_date}
                     onChange={(e) => setForm({ ...form, install_date: e.target.value })}
-                    className="w-full bg-[#0A0A0A] border border-white/10 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:ring-1 focus:ring-brand-gold"
+                    className="w-full bg-[#0A0A0A] border border-white/15 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:border-brand-gold [color-scheme:dark]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs uppercase font-bold text-[#a0a0a0] mb-1">Warranty Expiration</label>
+                  <label className="block text-xs uppercase font-bold text-[#CBD5E1] mb-1">Warranty Expiration</label>
                   <input
                     type="date"
                     value={form.warranty_expiration}
                     onChange={(e) => setForm({ ...form, warranty_expiration: e.target.value })}
-                    className="w-full bg-[#0A0A0A] border border-white/10 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:ring-1 focus:ring-brand-gold"
+                    className="w-full bg-[#0A0A0A] border border-white/15 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:border-brand-gold [color-scheme:dark]"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs uppercase font-bold text-[#a0a0a0] mb-1">Maintenance Notes & Filter Specs</label>
+                <label className="block text-xs uppercase font-bold text-[#CBD5E1] mb-1">Maintenance Notes &amp; Filter Specs</label>
                 <textarea
                   rows="3"
-                  placeholder="e.g. Filter size 16x25x1 (MERV 11). Last checked by Charles in Oct."
+                  placeholder="e.g. Filter size 16x25x1 (MERV 11). Last checked in Oct."
                   value={form.notes}
                   onChange={(e) => setForm({ ...form, notes: e.target.value })}
-                  className="w-full bg-[#0A0A0A] border border-white/10 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:ring-1 focus:ring-brand-gold"
+                  className="w-full bg-[#0A0A0A] border border-white/15 rounded-lg p-2.5 text-sm text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold"
                 ></textarea>
               </div>
 
               <div className="flex justify-end gap-3 pt-4 border-t border-white/10">
                 <button
                   type="button"
-                  onClick={() => setShowAddModal(false)}
-                  className="px-4 py-2.5 rounded-lg text-xs font-bold uppercase text-[#a0a0a0] hover:text-white transition-colors cursor-pointer"
+                  onClick={() => setShowModal(false)}
+                  className="px-4 py-2.5 rounded-lg text-xs font-bold uppercase text-[#CBD5E1] hover:text-white transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -436,7 +476,7 @@ export function PropertyAssetRegistry({ properties = [], userId }) {
                   disabled={submitting}
                   className="bg-brand-gold text-[#0A0A0A] font-heading font-bold uppercase text-xs tracking-wider px-6 py-2.5 rounded-lg hover:opacity-90 transition-all disabled:opacity-50 cursor-pointer"
                 >
-                  {submitting ? 'Registering...' : 'Save to Registry'}
+                  {submitting ? 'Saving...' : editingItem ? 'Update Equipment' : 'Save to Registry'}
                 </button>
               </div>
             </form>

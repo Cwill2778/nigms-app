@@ -46,7 +46,8 @@ function Login() {
       setError(error.message);
       setLoading(false);
     } else {
-      navigate('/dashboard');
+      const redirectTo = searchParams.get('redirect');
+      navigate(redirectTo && redirectTo.startsWith('/') ? redirectTo : '/dashboard');
     }
   }
 

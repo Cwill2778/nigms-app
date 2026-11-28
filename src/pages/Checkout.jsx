@@ -1,145 +1,127 @@
 import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { loadStripe } from '@stripe/stripe-js';
-import { Elements, CardElement, useStripe, useElements } from '@stripe/react-stripe-js';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { z } from 'zod';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Lock, AlertCircle, ArrowRight } from 'lucide-react';
 import { toast } from 'sonner';
+import { supabase } from '../lib/supabase';
 import usePageMeta from '../hooks/usePageMeta';
 
-// Replace with your actual Stripe Publishable Key
-const stripePromise = loadStripe('pk_test_placeholder_key_replace_me');
-
-const checkoutSchema = z.object({
-  name: z.string().min(2, 'Name must be at least 2 characters'),
-  email: z.string().email('Invalid email address'),
-  phone: z.string().min(10, 'Please enter a valid phone number'),
-  address: z.string().min(5, 'Address is required'),
-});
-
-const planDetails = {
-  core: { name: 'Core', price: '$49/mo' },
-  advanced: { name: 'Advanced', price: '$129/mo' },
-  premier: { name: 'Premier', price: '$199/mo' },
+const PLAN_DETAILS = {
+  core: { id: 'core', name: 'Core Tier', price: '$49/mo', desc: 'Bi-Annual Safety & Baseline Audit (2 visits/yr)' },
+  advanced: { id: 'advanced', name: 'Advanced Tier', price: '$129/mo', desc: 'Quarterly Seasonal Care (4 visits/yr, 2 hrs/mo)' },
+  premier: { id: 'premier', name: 'Premier Tier', price: '$199/mo', desc: 'Monthly White-Glove Care (12 visits/yr, 5 hrs/mo)' },
+  labor_5: { id: 'labor_5', name: '5-Hour Labor Block', price: '$425', desc: 'Pre-purchased punch-list hours ($85/hr)' },
+  labor_10: { id: 'labor_10', name: '10-Hour Labor Block', price: '$800', desc: 'Property maintenance bundle ($80/hr)' },
+  labor_20: { id: 'labor_20', name: '20-Hour Labor Block', price: '$1,500', desc: 'Investor portfolio bundle ($75/hr)' },
 };
 
-function CheckoutForm({ selectedTier }) {
-  const stripe = useStripe();
-  const elements = useElements();
-  const [isProcessing, setIsProcessing] = useState(false);
-
-  const { register, handleSubmit, formState: { errors } } = useForm({
-    resolver: zodResolver(checkoutSchema),
-  });
-
-  const onSubmit = async (data) => {
-    if (!stripe || !elements) return;
-
-    setIsProcessing(true);
-    
-    // In a real app, you would call your Supabase Edge Function here to create a PaymentIntent
-    // or Subscription and then call stripe.confirmCardPayment with the clientSecret
-    
-    // Simulating network request for now
-    setTimeout(() => {
-      setIsProcessing(false);
-      toast.success('Subscription activated! Welcome to Nailed It.', {
-        description: `You are now subscribed to the ${planDetails[selectedTier].name} plan.`
-      });
-    }, 2000);
-  };
-
-  return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-      <div>
-        <label className="block text-sm font-bold text-[#a0a0a0] uppercase tracking-wider mb-2">Full Name</label>
-        <input type="text" {...register('name')} placeholder="John Doe" className="w-full bg-[#0A0A0A] border border-white/10 rounded-md px-4 py-3 text-white focus:outline-none focus:border-brand-gold transition-colors" />
-        {errors.name && <span className="text-red-500 text-xs mt-1 block">{errors.name.message}</span>}
-      </div>
-
-      <div>
-        <label className="block text-sm font-bold text-[#a0a0a0] uppercase tracking-wider mb-2">Email Address</label>
-        <input type="email" {...register('email')} placeholder="john@example.com" className="w-full bg-[#0A0A0A] border border-white/10 rounded-md px-4 py-3 text-white focus:outline-none focus:border-brand-gold transition-colors" />
-        {errors.email && <span className="text-red-500 text-xs mt-1 block">{errors.email.message}</span>}
-      </div>
-
-      <div>
-        <label className="block text-sm font-bold text-[#a0a0a0] uppercase tracking-wider mb-2">Phone Number</label>
-        <input type="tel" {...register('phone')} placeholder="(555) 555-5555" className="w-full bg-[#0A0A0A] border border-white/10 rounded-md px-4 py-3 text-white focus:outline-none focus:border-brand-gold transition-colors" />
-        {errors.phone && <span className="text-red-500 text-xs mt-1 block">{errors.phone.message}</span>}
-      </div>
-
-      <div>
-        <label className="block text-sm font-bold text-[#a0a0a0] uppercase tracking-wider mb-2">Property Address</label>
-        <input type="text" {...register('address')} placeholder="123 Main St, Rome, GA" className="w-full bg-[#0A0A0A] border border-white/10 rounded-md px-4 py-3 text-white focus:outline-none focus:border-brand-gold transition-colors" />
-        {errors.address && <span className="text-red-500 text-xs mt-1 block">{errors.address.message}</span>}
-      </div>
-
-      <div>
-        <label className="block text-sm font-bold text-[#a0a0a0] uppercase tracking-wider mb-2">Credit Card Details</label>
-        <div className="w-full bg-[#0A0A0A] border border-white/10 rounded-md px-4 py-4 text-white focus-within:border-brand-gold transition-colors">
-          <CardElement options={{
-            style: {
-              base: {
-                fontSize: '16px',
-                color: '#E0E0E0',
-                '::placeholder': { color: '#888' },
-                fontFamily: 'system-ui, sans-serif'
-              },
-              invalid: { color: '#ef4444' },
-            },
-          }}/>
-        </div>
-      </div>
-
-      <button type="submit" disabled={!stripe || isProcessing} className="w-full bg-brand-gold text-[#0A0A0A] hover:opacity-90 text-wood-900 font-heading font-bold uppercase tracking-wider px-8 py-4 rounded-md transition-all text-lg shadow-[0_0_15px_rgba(255,95,31,0.3)] hover:shadow-[0_0_20px_rgba(255,95,31,0.5)] disabled:opacity-70 disabled:cursor-not-allowed mt-8">
-        {isProcessing ? 'Processing...' : `Subscribe for ${planDetails[selectedTier].price}`}
-      </button>
-    </form>
-  );
-}
+const STRIPE_KEY = import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY;
 
 function Checkout() {
   const [searchParams] = useSearchParams();
   const tier = searchParams.get('tier') || 'core';
-  
+  const propertyId = searchParams.get('propertyId') || '';
+  const [loading, setLoading] = useState(false);
+  const [configError, setConfigError] = useState('');
+
   usePageMeta('Checkout | Nailed It Property Solutions', 'Securely checkout and subscribe to your property maintenance plan.');
 
-  if (!planDetails[tier]) {
+  const selectedPlan = PLAN_DETAILS[tier];
+
+  async function handleStartCheckout() {
+    setConfigError('');
+    setLoading(true);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) {
+        toast.info('Please sign in first to link this plan to your property account.');
+        window.location.href = `/login?redirect=${encodeURIComponent(`/checkout?tier=${tier}`)}`;
+        return;
+      }
+
+      const { data, error } = await supabase.functions.invoke('create-checkout-session', {
+        body: {
+          planId: selectedPlan.id,
+          propertyId,
+          successUrl: `${window.location.origin}/dashboard?tab=subscription&checkout=success`,
+          cancelUrl: `${window.location.origin}/checkout?tier=${tier}`,
+        },
+      });
+
+      if (error) throw error;
+      if (data?.error) {
+        setConfigError(data.error);
+        return;
+      }
+      if (data?.url) {
+        window.location.href = data.url;
+      } else {
+        setConfigError('Stripe Checkout URL was not returned. Verify Stripe secrets in Supabase.');
+      }
+    } catch (err) {
+      setConfigError(err?.message || 'Unable to initialize Stripe Checkout. Ensure Edge Functions & Stripe secrets are deployed.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  if (!selectedPlan) {
     return (
-      <div className="w-full bg-[#0A0A0A] min-h-screen py-24 flex items-center justify-center">
+      <div className="w-full bg-[#0A0A0A] min-h-[70vh] py-16 flex items-center justify-center">
         <div className="max-w-md w-full px-4 text-center">
-          <h2 className="text-3xl text-white font-heading font-bold uppercase tracking-wider mb-4">Invalid Plan</h2>
-          <p className="text-[#a0a0a0]">Please return to the subscriptions page and select a valid plan.</p>
+          <h1 className="text-3xl text-white font-heading font-bold uppercase tracking-wider mb-4">Invalid Plan</h1>
+          <p className="text-[#CBD5E1] mb-6">Please return to Maintenance Plans and select a valid tier or labor block.</p>
+          <Link to="/maintenance-plans" className="gold-gradient text-[#0A0A0A] font-heading font-bold uppercase tracking-wider px-6 py-3 rounded-md inline-block text-xs">
+            View Maintenance Plans
+          </Link>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="w-full bg-[#0A0A0A] min-h-screen py-24">
-      <div className="max-w-3xl mx-auto px-4">
-        <div className="bg-[#111111] border border-white/10 p-8 md:p-12 rounded-xl shadow-2xl">
-          
-          <div className="text-center mb-10">
-            <h2 className="text-3xl text-white font-heading font-bold uppercase tracking-wider mb-2">Complete Your Subscription</h2>
-            <div className="h-1 w-16 bg-brand-gold text-[#0A0A0A] mx-auto mb-6"></div>
-            
-            <div className="bg-[#111111] border-2 border-brand-gold p-6 rounded-lg inline-block text-center shadow-lg mb-4">
-              <h3 className="text-2xl text-white font-heading font-bold uppercase tracking-wider">{planDetails[tier].name} Plan</h3>
-              <p className="text-brand-gold text-xl font-bold mt-1">{planDetails[tier].price}</p>
-            </div>
-            
-            <p className="text-sm text-[#a0a0a0] flex items-center justify-center mt-4">
-              <span className="mr-2">🔒</span> Secure checkout powered by Stripe
-            </p>
-          </div>
-          
-          <Elements stripe={stripePromise}>
-            <CheckoutForm selectedTier={tier} />
-          </Elements>
+    <div className="w-full bg-[#0A0A0A] min-h-[75vh] py-16">
+      <div className="max-w-2xl mx-auto px-4">
+        <div className="bg-[#111111] border border-white/10 p-8 md:p-12 rounded-xl shadow-2xl text-center">
+          <h1 className="text-3xl text-white font-heading font-bold uppercase tracking-wider mb-2">
+            Complete Your Selection
+          </h1>
+          <div className="h-1 w-16 bg-brand-gold mx-auto mb-8"></div>
 
+          <div className="bg-[#0A0A0A] border-2 border-brand-gold p-6 rounded-xl shadow-lg mb-6">
+            <h2 className="text-2xl text-white font-heading font-bold uppercase tracking-wider">{selectedPlan.name}</h2>
+            <p className="text-brand-gold text-2xl font-bold font-number mt-1">{selectedPlan.price}</p>
+            <p className="text-xs text-[#CBD5E1] mt-2">{selectedPlan.desc}</p>
+          </div>
+
+          {!STRIPE_KEY && (
+            <div className="bg-amber-950/40 border border-amber-700/50 rounded-lg p-4 mb-6 text-left text-xs text-amber-200 flex items-start gap-2.5">
+              <AlertCircle className="w-4 h-4 text-brand-gold shrink-0 mt-0.5" />
+              <span>
+                <strong>Local Dev Notice:</strong> <code>VITE_STRIPE_PUBLISHABLE_KEY</code> is not set in <code>.env</code>. Deploy the <code>create-checkout-session</code> Edge Function and configure Stripe keys to process live payments.
+              </span>
+            </div>
+          )}
+
+          {configError && (
+            <div className="bg-red-950/40 border border-red-800/60 rounded-lg p-4 mb-6 text-left text-xs text-red-200">
+              {configError}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={handleStartCheckout}
+            disabled={loading}
+            className="w-full gold-gradient text-[#0A0A0A] hover:opacity-90 font-heading font-bold uppercase tracking-wider px-8 py-4 rounded-md transition-all text-base shadow-lg disabled:opacity-70 disabled:cursor-not-allowed cursor-pointer inline-flex items-center justify-center gap-2"
+          >
+            <span>{loading ? 'Connecting to Stripe...' : `Proceed to Secure Checkout (${selectedPlan.price})`}</span>
+            <ArrowRight className="w-4 h-4" />
+          </button>
+
+          <p className="text-xs text-[#CBD5E1] flex items-center justify-center gap-1.5 mt-5">
+            <Lock className="w-3.5 h-3.5 text-brand-gold" />
+            <span>Hosted checkout powered by Stripe &bull; Cancel anytime</span>
+          </p>
         </div>
       </div>
     </div>

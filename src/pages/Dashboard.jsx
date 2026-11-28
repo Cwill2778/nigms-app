@@ -1,28 +1,53 @@
 import { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import {
+  Home,
+  Wrench,
+  ScrollText,
+  Zap,
+  KeyRound,
+  CreditCard,
+  Phone,
+  Settings,
+  LogOut,
+  Mail,
+  Siren,
+  Hammer,
+  HardHat,
+  Pencil,
+  Trash2,
+  Plus,
+  Lock,
+} from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import usePageMeta from '../hooks/usePageMeta';
 import { toast } from 'sonner';
-
+import { SITE_CONFIG } from '../config/site';
+import { SkeletonCard, SkeletonText } from '../components/LoadingSkeleton';
 import { MaintenanceTracker } from '../components/dashboard/MaintenanceTracker';
 import { MaintenanceVault } from '../components/dashboard/MaintenanceVault';
 import { SubscriptionManager } from '../components/dashboard/SubscriptionManager';
 import { PropertyAssetRegistry } from '../components/dashboard/PropertyAssetRegistry';
 import { BillingLedger } from '../components/dashboard/BillingLedger';
+import { RequestRepairModal } from '../components/dashboard/RequestRepairModal';
 
 const TABS = [
-  { id: 'welcome', label: 'Welcome Hub', icon: '🏠' },
-  { id: 'tracker', label: 'Command Center', icon: '🛠️' },
-  { id: 'vault', label: 'The Vault', icon: '📜' },
-  { id: 'subscription', label: 'Subscriptions', icon: '⚡' },
-  { id: 'properties', label: 'Properties & Assets', icon: '🔑' },
-  { id: 'billing', label: 'Billing & Receipts', icon: '💳' },
-  { id: 'support', label: 'Customer Service', icon: '📞' },
-  { id: 'settings', label: 'Settings', icon: '⚙️' },
+  { id: 'welcome', label: 'Welcome Hub', Icon: Home },
+  { id: 'tracker', label: 'Command Center', Icon: Wrench },
+  { id: 'vault', label: 'The Vault', Icon: ScrollText },
+  { id: 'subscription', label: 'Subscriptions', Icon: Zap },
+  { id: 'properties', label: 'Properties & Assets', Icon: KeyRound },
+  { id: 'billing', label: 'Billing & Receipts', Icon: CreditCard },
+  { id: 'support', label: 'Customer Service', Icon: Phone },
+  { id: 'settings', label: 'Settings', Icon: Settings },
 ];
 
 function Dashboard() {
   usePageMeta('My Account | Nailed It Property Solutions', 'Manage your properties, subscriptions, and active maintenance operations.');
+
+  const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const initialTab = TABS.some((t) => t.id === searchParams.get('tab')) ? searchParams.get('tab') : 'welcome';
 
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -31,39 +56,61 @@ function Dashboard() {
   const [subscriptions, setSubscriptions] = useState([]);
   const [submissions, setSubmissions] = useState([]);
   const [workOrders, setWorkOrders] = useState([]);
-  const [tab, setTab] = useState('welcome');
-  const navigate = useNavigate();
+  const [laborBlocks, setLaborBlocks] = useState([]);
+  const [tab, setTab] = useState(initialTab);
+  const [globalPropertyId, setGlobalPropertyId] = useState('all');
+  const [showRequestModal, setShowRequestModal] = useState(false);
+
+  function handleSelectTab(nextTab) {
+    setTab(nextTab);
+    setSearchParams({ tab: nextTab }, { replace: true });
+  }
+
+  useEffect(() => {
+    const paramTab = searchParams.get('tab');
+    if (paramTab && TABS.some((t) => t.id === paramTab) && paramTab !== tab) {
+      setTab(paramTab);
+    }
+  }, [searchParams, tab]);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
       setSession(session);
-      if (!session) { setLoading(false); return; }
+      if (!session) {
+        setLoading(false);
+        navigate('/login?redirect=/dashboard', { replace: true });
+        return;
+      }
       loadData(session.user.id, session);
     });
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       setSession(session);
-      if (session) loadData(session.user.id, session);
+      if (!session) {
+        navigate('/login?redirect=/dashboard', { replace: true });
+      } else {
+        loadData(session.user.id, session);
+      }
     });
 
     return () => subscription.unsubscribe();
-  }, []);
+  }, [navigate]);
 
   async function loadData(userId, currentSession) {
     const activeSession = currentSession || session;
     setLoading(true);
     try {
-      const [profileRes, propsRes, subsRes, nypsRes, woRes] = await Promise.all([
+      const [profileRes, propsRes, subsRes, nypsRes, woRes, blocksRes] = await Promise.all([
         supabase.from('customer_profiles').select('*').eq('id', userId).maybeSingle(),
-        supabase.from('customer_properties').select('*').eq('customer_id', userId),
+        supabase.from('customer_properties').select('*').eq('customer_id', userId).order('created_at', { ascending: false }),
         supabase.from('customer_subscriptions').select('*, subscription_tiers(*)').eq('customer_id', userId),
         supabase.from('name_your_price').select('*').eq('customer_email', activeSession?.user?.email).order('created_at', { ascending: false }),
-        supabase.from('work_orders').select('*').eq('customer_id', userId).order('created_at', { ascending: false }),
+        supabase.from('work_orders').select('*, customer_properties(id, label, address_line1, city)').eq('customer_id', userId).order('created_at', { ascending: false }),
+        supabase.from('labor_block_purchases').select('*').eq('customer_id', userId).eq('status', 'active'),
       ]);
 
       let userProfile = profileRes.data;
 
-      // Self-healing: if the user profile doesn't exist yet, automatically create it
       if (!userProfile && activeSession?.user) {
         const meta = activeSession.user.user_metadata || {};
         const { data: createdProfile, error: createErr } = await supabase
@@ -88,6 +135,7 @@ function Dashboard() {
       setSubscriptions(subsRes.data || []);
       setSubmissions(nypsRes.data || []);
       setWorkOrders(woRes.data || []);
+      setLaborBlocks(blocksRes.data || []);
     } catch (err) {
       console.error('Error loading dashboard data:', err);
     } finally {
@@ -102,55 +150,47 @@ function Dashboard() {
 
   if (loading) {
     return (
-      <div className="w-full bg-[#0A0A0A] min-h-screen py-24 flex justify-center items-center">
-        <p className="text-brand-gold font-bold font-heading uppercase tracking-widest animate-pulse text-xl">
-          Loading Account Operations...
-        </p>
-      </div>
-    );
-  }
-
-  if (!session) {
-    return (
-      <div className="w-full bg-[#0A0A0A] min-h-screen py-24 flex items-center justify-center">
-        <div className="max-w-md w-full px-4 text-center">
-          <div className="bg-[#111111] border border-white/10 p-8 md:p-12 rounded-xl shadow-2xl">
-            <h1 className="text-3xl text-white font-heading font-bold uppercase tracking-wider mb-4">My Account</h1>
-            <div className="h-1 w-16 bg-brand-gold text-[#0A0A0A] mx-auto mb-6"></div>
-            <p className="text-[#a0a0a0] leading-relaxed mb-8">
-              Sign in to manage your properties, active maintenance operations, and warranty vaults.
-            </p>
-            <Link to="/login" className="w-full bg-brand-gold text-[#0A0A0A] hover:opacity-90 font-heading font-bold uppercase tracking-wider px-8 py-4 rounded-md transition-all text-lg shadow-[0_0_15px_rgba(255,95,31,0.3)] hover:-translate-y-1 inline-block mb-6">
-              Sign In
-            </Link>
-            <p className="text-[#a0a0a0]">
-              Don&rsquo;t have an account? <Link to="/signup" className="text-brand-gold hover:text-white font-bold uppercase tracking-wider ml-2">Create one</Link>
-            </p>
+      <div className="w-full bg-[#0A0A0A] min-h-screen py-12">
+        <div className="max-w-7xl mx-auto px-4 space-y-6">
+          <div className="bg-[#111111] border border-white/10 p-8 rounded-2xl">
+            <SkeletonText lines={3} />
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <SkeletonCard />
+            <SkeletonCard />
+            <SkeletonCard />
           </div>
         </div>
       </div>
     );
   }
 
-  // Pending items requiring client sign-off
+  if (!session) {
+    return null;
+  }
+
+  const filteredWorkOrders = globalPropertyId === 'all'
+    ? workOrders
+    : workOrders.filter((wo) => wo.property_id === globalPropertyId);
+
   const pendingApprovalsCount = [
-    ...workOrders.filter((wo) => wo.status === 'pending_approval' || (wo.estimated_cost && !wo.approved && wo.status === 'scheduled')),
+    ...filteredWorkOrders.filter((wo) => wo.status === 'pending_approval' || wo.status === 'estimate_sent' || (wo.estimated_cost && !wo.approved && wo.status === 'scheduled')),
     ...submissions.filter((s) => s.status === 'countered')
   ].length;
 
   return (
-    <div className="w-full bg-[#0A0A0A] min-h-screen py-24">
+    <div className="w-full bg-[#0A0A0A] min-h-screen py-10 md:py-12">
       <div className="max-w-7xl mx-auto px-4">
         {/* TOP WELCOME BAR */}
-        <div className="bg-[#111111] border border-white/10 p-8 md:p-10 rounded-2xl shadow-2xl mb-8">
-          <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
+        <div className="bg-[#111111] border border-white/10 p-6 md:p-8 rounded-2xl shadow-2xl mb-6">
+          <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6">
             <div>
-              <div className="flex items-center gap-3 mb-1">
+              <div className="flex flex-wrap items-center gap-3 mb-1">
                 <span className="text-xs px-2.5 py-0.5 rounded-full font-bold uppercase tracking-wider bg-brand-gold/20 text-brand-gold border border-brand-gold/40">
                   {profile?.role === 'staff' || profile?.role === 'admin' ? 'Staff Portal' : 'Customer Command Portal'}
                 </span>
                 {profile?.account_number && (
-                  <span className="text-xs text-[#a0a0a0] font-mono">
+                  <span className="text-xs text-[#CBD5E1] font-mono">
                     Account: <strong className="text-white">{profile.account_number}</strong>
                   </span>
                 )}
@@ -158,48 +198,81 @@ function Dashboard() {
               <h1 className="text-3xl md:text-4xl text-white font-heading font-bold uppercase tracking-wider">
                 Welcome back{profile?.first_name ? `, ${profile.first_name}` : ''}
               </h1>
-              <p className="text-[#a0a0a0] text-sm mt-1">{session.user.email}</p>
+              <p className="text-[#CBD5E1] text-sm mt-1">{session.user.email}</p>
             </div>
-            <div className="flex items-center gap-3">
+
+            <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto">
+              {properties.length > 0 && (
+                <select
+                  value={globalPropertyId}
+                  onChange={(e) => setGlobalPropertyId(e.target.value)}
+                  aria-label="Filter dashboard by property"
+                  className="bg-[#0A0A0A] border border-brand-gold/40 text-white text-xs font-semibold rounded-lg px-3 py-2.5 focus:outline-none focus:border-brand-gold"
+                >
+                  <option value="all">All Properties ({properties.length})</option>
+                  {properties.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.label || p.address_line1}
+                    </option>
+                  ))}
+                </select>
+              )}
+
               <button
-                onClick={() => setTab('support')}
-                className="bg-brand-gold hover:opacity-90 text-[#0A0A0A] font-heading font-bold uppercase tracking-wider px-5 py-2.5 rounded-lg transition-all text-xs shadow-[0_0_15px_rgba(255,95,31,0.25)] cursor-pointer"
+                type="button"
+                onClick={() => setShowRequestModal(true)}
+                className="bg-brand-gold hover:opacity-90 text-[#0A0A0A] font-heading font-bold uppercase tracking-wider px-5 py-2.5 rounded-lg transition-all text-xs shadow-md cursor-pointer inline-flex items-center gap-1.5"
               >
-                📞 Customer Service
+                <Plus className="w-4 h-4" />
+                <span>Request Repair</span>
               </button>
+
               <button
-                className="bg-[#1a1a1a] hover:bg-[#0A0A0A] border border-white/10 text-white hover:text-brand-gold font-heading font-bold uppercase tracking-wider px-5 py-2.5 rounded-lg transition-colors text-xs cursor-pointer"
+                type="button"
+                onClick={() => handleSelectTab('support')}
+                className="bg-[#1a1a1a] hover:bg-[#0A0A0A] border border-white/15 text-white hover:text-brand-gold font-heading font-bold uppercase tracking-wider px-4 py-2.5 rounded-lg transition-colors text-xs cursor-pointer inline-flex items-center gap-1.5"
+              >
+                <Phone className="w-3.5 h-3.5 text-brand-gold" />
+                <span>Support</span>
+              </button>
+
+              <button
+                type="button"
+                className="bg-[#1a1a1a] hover:bg-[#0A0A0A] border border-white/15 text-white hover:text-brand-gold font-heading font-bold uppercase tracking-wider px-4 py-2.5 rounded-lg transition-colors text-xs cursor-pointer inline-flex items-center gap-1.5"
                 onClick={handleLogout}
               >
-                Sign Out
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Sign Out</span>
               </button>
             </div>
           </div>
         </div>
 
         {/* TAB NAVIGATION PILLS */}
-        <div className="flex overflow-x-auto gap-2 mb-8 border-b border-white/10 pb-4 no-scrollbar">
+        <div className="flex overflow-x-auto gap-2 mb-6 border-b border-white/10 pb-4 no-scrollbar">
           {TABS.map((t) => {
             const isActive = tab === t.id;
+            const TabIcon = t.Icon;
             return (
               <button
                 key={t.id}
-                onClick={() => setTab(t.id)}
-                className={`font-heading font-bold uppercase tracking-wider px-5 py-3 rounded-xl transition-all flex items-center gap-2 whitespace-nowrap text-xs cursor-pointer ${
+                type="button"
+                onClick={() => handleSelectTab(t.id)}
+                className={`font-heading font-bold uppercase tracking-wider px-4 py-2.5 rounded-xl transition-all flex items-center gap-2 whitespace-nowrap text-xs cursor-pointer ${
                   isActive
-                    ? 'bg-brand-gold text-[#0A0A0A] shadow-[0_4px_12px_rgba(255,95,31,0.25)]'
-                    : 'text-[#a0a0a0] hover:text-white bg-[#111111] hover:bg-[#161616] border border-white/10'
+                    ? 'bg-brand-gold text-[#0A0A0A] shadow-md'
+                    : 'text-[#CBD5E1] hover:text-white bg-[#111111] hover:bg-[#161616] border border-white/10'
                 }`}
               >
-                <span>{t.icon}</span>
+                <TabIcon className="w-4 h-4 shrink-0" />
                 <span>{t.label}</span>
                 {t.id === 'tracker' && pendingApprovalsCount > 0 && (
-                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${isActive ? 'bg-[#0A0A0A] text-brand-gold' : 'bg-brand-gold text-[#0A0A0A]'}`}>
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-black font-number ${isActive ? 'bg-[#0A0A0A] text-brand-gold' : 'bg-brand-gold text-[#0A0A0A]'}`}>
                     {pendingApprovalsCount}
                   </span>
                 )}
                 {t.id === 'properties' && properties.length > 0 && (
-                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono ${isActive ? 'bg-[#0A0A0A] text-brand-gold' : 'bg-white/10 text-white/70'}`}>
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono ${isActive ? 'bg-[#0A0A0A] text-brand-gold' : 'bg-white/10 text-white/80'}`}>
                     {properties.length}
                   </span>
                 )}
@@ -209,10 +282,10 @@ function Dashboard() {
         </div>
 
         {/* ACTIVE TAB CONTENT CONTAINER */}
-        <div className="bg-[#111111] border border-white/10 p-6 md:p-8 rounded-2xl shadow-xl min-h-[550px]">
+        <div className="bg-[#111111] border border-white/10 p-6 md:p-8 rounded-2xl shadow-xl min-h-[500px]">
           {tab === 'tracker' && (
             <MaintenanceTracker
-              workOrders={workOrders}
+              workOrders={filteredWorkOrders}
               submissions={submissions}
               userId={session.user.id}
               onRefresh={() => loadData(session.user.id, session)}
@@ -223,6 +296,7 @@ function Dashboard() {
             <MaintenanceVault
               properties={properties}
               userProfile={profile}
+              globalPropertyId={globalPropertyId}
             />
           )}
 
@@ -230,8 +304,9 @@ function Dashboard() {
             <SubscriptionManager
               subscriptions={subscriptions}
               properties={properties}
+              workOrders={workOrders}
+              laborBlocks={laborBlocks}
               userId={session.user.id}
-              onRefresh={() => loadData(session.user.id, session)}
             />
           )}
 
@@ -247,7 +322,7 @@ function Dashboard() {
               <div className="pt-8 border-t border-white/10">
                 <PropertyAssetRegistry
                   properties={properties}
-                  userId={session.user.id}
+                  globalPropertyId={globalPropertyId}
                 />
               </div>
             </div>
@@ -258,6 +333,7 @@ function Dashboard() {
               subscriptions={subscriptions}
               profile={profile}
               userEmail={session.user.email}
+              userId={session.user.id}
             />
           )}
 
@@ -267,240 +343,271 @@ function Dashboard() {
               properties={properties}
               subscriptions={subscriptions}
               submissions={submissions}
-              workOrders={workOrders}
-              onSelectTab={setTab}
+              workOrders={filteredWorkOrders}
+              onSelectTab={handleSelectTab}
+              onRequestRepair={() => setShowRequestModal(true)}
               onLogout={handleLogout}
             />
           )}
 
           {tab === 'support' && (
-            <SupportTab
-              profile={profile}
-              session={session}
-              onSelectTab={setTab}
-              onLogout={handleLogout}
-            />
+            <SupportTab onLogout={handleLogout} />
           )}
 
           {tab === 'settings' && (
             <SettingsTab
               profile={profile}
+              userEmail={session.user.email}
               userId={session.user.id}
               onRefresh={() => loadData(session.user.id, session)}
             />
           )}
         </div>
 
-        {/* INCONSPICUOUS LEGAL & UTILITY FOOTER */}
-        <div className="mt-8 pt-6 border-t border-white/5 flex flex-col sm:flex-row justify-between items-center text-[11px] text-[#444] font-mono select-none">
-          <span>Nailed It Property Solutions LLC &bull; Floyd County &bull; Rome, GA</span>
+        {/* UTILITY FOOTER */}
+        <div className="mt-8 pt-6 border-t border-white/10 flex flex-col sm:flex-row justify-between items-center text-xs text-[#9CA3AF] font-mono">
+          <span>{SITE_CONFIG.legalName} &bull; Floyd County &bull; Rome, GA</span>
           <div className="flex items-center gap-4 mt-3 sm:mt-0">
-            <Link to="/privacy" className="hover:text-[#888] transition-colors">Privacy Policy</Link>
+            <Link to="/privacy" className="hover:text-brand-gold transition-colors">Privacy Policy</Link>
             <span>&bull;</span>
-            <Link to="/terms" className="hover:text-[#888] transition-colors">Terms of Service</Link>
+            <Link to="/terms" className="hover:text-brand-gold transition-colors">Terms of Service</Link>
             <span>&bull;</span>
-            <button onClick={handleLogout} className="hover:text-red-400 transition-colors cursor-pointer">Sign Out</button>
+            <button type="button" onClick={handleLogout} className="hover:text-red-400 transition-colors cursor-pointer">Sign Out</button>
           </div>
         </div>
       </div>
+
+      <RequestRepairModal
+        open={showRequestModal}
+        onClose={() => setShowRequestModal(false)}
+        properties={properties}
+        userId={session.user.id}
+        defaultPropertyId={globalPropertyId}
+        onCreated={() => loadData(session.user.id, session)}
+      />
     </div>
   );
 }
 
 // ----------------------------------------------------------------------------
-// WELCOME DASHBOARD TAB (Landing Experience upon Sign In)
+// WELCOME DASHBOARD TAB
 // ----------------------------------------------------------------------------
-function WelcomeTab({ profile, properties, subscriptions, submissions, workOrders, onSelectTab, onLogout }) {
+function WelcomeTab({ profile, properties, subscriptions, submissions, workOrders, onSelectTab, onRequestRepair, onLogout }) {
   const activeSubscriptions = subscriptions.filter((s) => s.status === 'active');
-  const primarySub = activeSubscriptions[0] || subscriptions[0];
+  const primarySub = activeSubscriptions[0];
   const pendingRequests = submissions.filter((s) => s.status === 'new' || s.status === 'viewed');
-  const activeWorkOrders = workOrders?.filter((wo) => wo.status !== 'completed' && wo.status !== 'cancelled') || [];
+  const activeWorkOrders = workOrders?.filter((wo) => wo.status !== 'completed' && wo.status !== 'cancelled' && wo.status !== 'declined') || [];
   const pendingApprovalsCount = [
-    ...workOrders.filter((wo) => wo.status === 'pending_approval' || (wo.estimated_cost && !wo.approved && wo.status === 'scheduled')),
+    ...workOrders.filter((wo) => wo.status === 'pending_approval' || wo.status === 'estimate_sent' || (wo.estimated_cost && !wo.approved && wo.status === 'scheduled')),
     ...submissions.filter((s) => s.status === 'countered')
   ].length;
 
   return (
     <div className="space-y-10">
-      {/* 1. HERO GREETING & ACCOUNT STATUS */}
-      <div className="bg-gradient-to-r from-[#18140e] via-[#121212] to-[#0d0d0d] border border-brand-gold/30 p-8 rounded-2xl shadow-xl relative overflow-hidden">
-        <div className="absolute top-0 right-0 w-96 h-96 bg-brand-gold/5 rounded-full blur-3xl pointer-events-none"></div>
+      <div className="bg-gradient-to-r from-[#18140e] via-[#121212] to-[#0d0d0d] border border-brand-gold/30 p-6 md:p-8 rounded-2xl shadow-xl relative overflow-hidden">
         <div className="relative z-10 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
           <div>
             <div className="flex flex-wrap items-center gap-2 mb-2">
               <span className="px-3 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-brand-gold/20 text-brand-gold border border-brand-gold/40">
                 Verified Client Portal
               </span>
-              <span className="text-xs text-green-400 font-mono font-medium flex items-center gap-1.5 bg-green-950/40 px-2.5 py-0.5 rounded-full border border-green-800/40">
-                <span className="w-2 h-2 rounded-full bg-green-400 animate-pulse"></span>
-                Active Service Coverage
-              </span>
+              {activeSubscriptions.length > 0 ? (
+                <span className="text-xs text-green-400 font-mono font-medium flex items-center gap-1.5 bg-green-950/40 px-2.5 py-0.5 rounded-full border border-green-800/40">
+                  <span className="w-2 h-2 rounded-full bg-green-400 animate-pulse"></span>
+                  Active Service Coverage
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onSelectTab('subscription')}
+                  className="text-xs text-[#CBD5E1] hover:text-brand-gold font-mono font-medium bg-white/5 px-2.5 py-0.5 rounded-full border border-white/15 cursor-pointer transition-colors"
+                >
+                  No Active Plan &mdash; Explore Plans
+                </button>
+              )}
             </div>
             <h2 className="text-3xl md:text-4xl text-white font-heading font-bold uppercase tracking-wider">
               Welcome back{profile?.first_name ? `, ${profile.first_name}` : ''}!
             </h2>
-            <p className="text-[#a0a0a0] text-sm mt-1 max-w-2xl leading-relaxed">
-              Your home upkeep headquarters for active repairs, certified property records, and priority craftsman dispatch in Rome &amp; Floyd County.
+            <p className="text-[#CBD5E1] text-sm mt-1 max-w-2xl leading-relaxed">
+              Your home upkeep headquarters for active repairs, certified property records, and priority dispatch in Rome &amp; Floyd County.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
             <button
-              onClick={() => onSelectTab('tracker')}
-              className="bg-brand-gold hover:opacity-90 text-[#0A0A0A] font-heading font-bold uppercase tracking-wider px-6 py-3 rounded-lg transition-all text-xs shadow-[0_0_15px_rgba(255,95,31,0.25)] flex items-center gap-2 cursor-pointer"
+              type="button"
+              onClick={onRequestRepair}
+              className="bg-brand-gold hover:opacity-90 text-[#0A0A0A] font-heading font-bold uppercase tracking-wider px-5 py-3 rounded-lg transition-all text-xs shadow-md flex items-center gap-2 cursor-pointer"
             >
-              <span>🛠️</span>
+              <Plus className="w-4 h-4" />
+              <span>Request a Repair</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onSelectTab('tracker')}
+              className="bg-[#1a1a1a] hover:bg-[#252525] border border-white/15 text-white hover:text-brand-gold font-heading font-bold uppercase tracking-wider px-5 py-3 rounded-lg transition-all text-xs flex items-center gap-2 cursor-pointer"
+            >
+              <Wrench className="w-4 h-4" />
               <span>Command Center</span>
             </button>
             <button
+              type="button"
               onClick={onLogout}
-              className="bg-[#1a1a1a] hover:bg-[#252525] border border-white/10 text-[#a0a0a0] hover:text-red-400 font-heading font-bold uppercase tracking-wider px-4 py-3 rounded-lg transition-colors text-xs flex items-center gap-1.5 cursor-pointer"
-              title="Sign out of your account"
+              className="bg-[#1a1a1a] hover:bg-[#252525] border border-white/15 text-[#CBD5E1] hover:text-red-400 font-heading font-bold uppercase tracking-wider px-4 py-3 rounded-lg transition-colors text-xs flex items-center gap-1.5 cursor-pointer"
             >
-              <span>🚪</span>
+              <LogOut className="w-4 h-4" />
               <span>Sign Out</span>
             </button>
           </div>
         </div>
       </div>
 
-      {/* 2. STATS PILLARS */}
+      {/* STATS PILLARS */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-        <div
+        <button
+          type="button"
           onClick={() => onSelectTab('properties')}
           className="bg-[#0A0A0A] border border-white/10 hover:border-brand-gold/50 rounded-xl p-6 text-center cursor-pointer transition-all hover:-translate-y-1 group"
         >
-          <span className="text-2xl block mb-1">🏠</span>
-          <p className="text-4xl text-brand-gold font-heading font-bold mb-1">{properties.length}</p>
-          <p className="text-[#a0a0a0] group-hover:text-white font-bold uppercase tracking-wider text-xs transition-colors">
+          <Home className="w-6 h-6 text-brand-gold mx-auto mb-2" />
+          <p className="text-4xl text-brand-gold font-number font-bold mb-1">{properties.length}</p>
+          <p className="text-[#CBD5E1] group-hover:text-white font-bold uppercase tracking-wider text-xs transition-colors">
             Properties Portfolio
           </p>
-        </div>
+        </button>
 
-        <div
+        <button
+          type="button"
           onClick={() => onSelectTab('subscription')}
           className="bg-[#0A0A0A] border border-white/10 hover:border-brand-gold/50 rounded-xl p-6 text-center cursor-pointer transition-all hover:-translate-y-1 group"
         >
-          <span className="text-2xl block mb-1">⚡</span>
-          <p className="text-4xl text-brand-gold font-heading font-bold mb-1">{activeSubscriptions.length}</p>
-          <p className="text-[#a0a0a0] group-hover:text-white font-bold uppercase tracking-wider text-xs transition-colors">
-            {primarySub ? primarySub.subscription_tiers?.name || 'Active Plan' : 'Protection Plan'}
+          <Zap className="w-6 h-6 text-brand-gold mx-auto mb-2" />
+          <p className="text-4xl text-brand-gold font-number font-bold mb-1">{activeSubscriptions.length}</p>
+          <p className="text-[#CBD5E1] group-hover:text-white font-bold uppercase tracking-wider text-xs transition-colors">
+            {primarySub ? primarySub.subscription_tiers?.name || 'Active Plan' : 'Explore Plans'}
           </p>
-        </div>
+        </button>
 
-        <div
+        <button
+          type="button"
           onClick={() => onSelectTab('tracker')}
           className="bg-[#0A0A0A] border border-white/10 hover:border-brand-gold/50 rounded-xl p-6 text-center cursor-pointer transition-all hover:-translate-y-1 group"
         >
-          <span className="text-2xl block mb-1">🛠️</span>
-          <p className="text-4xl text-brand-gold font-heading font-bold mb-1">
+          <Wrench className="w-6 h-6 text-brand-gold mx-auto mb-2" />
+          <p className="text-4xl text-brand-gold font-number font-bold mb-1">
             {activeWorkOrders.length + pendingRequests.length}
           </p>
-          <p className="text-[#a0a0a0] group-hover:text-white font-bold uppercase tracking-wider text-xs transition-colors">
+          <p className="text-[#CBD5E1] group-hover:text-white font-bold uppercase tracking-wider text-xs transition-colors">
             Active Jobs &amp; Quotes
           </p>
-        </div>
+        </button>
 
-        <div
+        <button
+          type="button"
           onClick={() => onSelectTab('support')}
           className="bg-[#0A0A0A] border border-white/10 hover:border-brand-gold/50 rounded-xl p-6 text-center cursor-pointer transition-all hover:-translate-y-1 group"
         >
-          <span className="text-2xl block mb-1">📞</span>
-          <p className="text-4xl text-brand-gold font-heading font-bold mb-1">24/7</p>
-          <p className="text-[#a0a0a0] group-hover:text-white font-bold uppercase tracking-wider text-xs transition-colors">
+          <Phone className="w-6 h-6 text-brand-gold mx-auto mb-2" />
+          <p className="text-4xl text-brand-gold font-number font-bold mb-1">24/7</p>
+          <p className="text-[#CBD5E1] group-hover:text-white font-bold uppercase tracking-wider text-xs transition-colors">
             Direct Concierge
           </p>
-        </div>
+        </button>
       </div>
 
-      {/* 3. QUICK COMMAND LAUNCHPAD (4 Primary Pillars) */}
+      {/* QUICK LAUNCHPAD */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div className="bg-[#0A0A0A] border border-white/10 p-6 rounded-xl flex flex-col justify-between hover:border-white/20 transition-all">
+        <div className="bg-[#0A0A0A] border border-white/10 p-6 rounded-xl flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between mb-2">
-              <h4 className="text-lg font-heading font-bold uppercase tracking-wider text-white flex items-center gap-2">
-                <span>🛠️</span>
+              <h3 className="text-lg font-heading font-bold uppercase tracking-wider text-white flex items-center gap-2">
+                <Wrench className="w-5 h-5 text-brand-gold" />
                 <span>Command Center Dispatch</span>
-              </h4>
+              </h3>
               {pendingApprovalsCount > 0 && (
-                <span className="bg-brand-gold text-[#0A0A0A] text-[10px] font-black px-2 py-0.5 rounded-full uppercase">
+                <span className="bg-brand-gold text-[#0A0A0A] text-[10px] font-black px-2 py-0.5 rounded-full uppercase font-number">
                   {pendingApprovalsCount} Approval Needed
                 </span>
               )}
             </div>
-            <p className="text-xs text-[#a0a0a0] leading-relaxed mb-6">
-              Track live work orders through Submitted ➔ Scheduled ➔ In Progress ➔ Completed. Sign off on out-of-scope quotes digitally.
+            <p className="text-xs text-[#CBD5E1] leading-relaxed mb-6">
+              Track live work orders and approve or request revisions on quotes digitally.
             </p>
           </div>
           <button
+            type="button"
             onClick={() => onSelectTab('tracker')}
             className="w-full bg-brand-gold text-[#0A0A0A] font-heading font-bold uppercase tracking-wider text-xs py-3 rounded-lg hover:opacity-90 transition-all cursor-pointer shadow-md"
           >
-            Launch Command Center →
+            Launch Command Center &rarr;
           </button>
         </div>
 
-        <div className="bg-[#0A0A0A] border border-white/10 p-6 rounded-xl flex flex-col justify-between hover:border-white/20 transition-all">
+        <div className="bg-[#0A0A0A] border border-white/10 p-6 rounded-xl flex flex-col justify-between">
           <div>
-            <h4 className="text-lg font-heading font-bold uppercase tracking-wider text-white mb-2 flex items-center gap-2">
-              <span>📜</span>
+            <h3 className="text-lg font-heading font-bold uppercase tracking-wider text-white mb-2 flex items-center gap-2">
+              <ScrollText className="w-5 h-5 text-brand-gold" />
               <span>The Maintenance Vault</span>
-            </h4>
-            <p className="text-xs text-[#a0a0a0] leading-relaxed mb-6">
-              Certified service records, before/after photos, itemized labor &amp; parts invoices, and one-click Certified Property Dossier export for home resale or insurance.
+            </h3>
+            <p className="text-xs text-[#CBD5E1] leading-relaxed mb-6">
+              Certified service records, verification photos, and one-click Certified Property Dossier export for resale or insurance.
             </p>
           </div>
           <button
+            type="button"
             onClick={() => onSelectTab('vault')}
-            className="w-full bg-[#161616] hover:bg-white/10 border border-white/10 text-white font-heading font-bold uppercase tracking-wider text-xs py-3 rounded-lg transition-all cursor-pointer"
+            className="w-full bg-[#161616] hover:bg-white/10 border border-white/15 text-white font-heading font-bold uppercase tracking-wider text-xs py-3 rounded-lg transition-all cursor-pointer"
           >
-            Open Upkeep Vault →
+            Open Upkeep Vault &rarr;
           </button>
         </div>
 
-        <div className="bg-[#0A0A0A] border border-white/10 p-6 rounded-xl flex flex-col justify-between hover:border-white/20 transition-all">
+        <div className="bg-[#0A0A0A] border border-white/10 p-6 rounded-xl flex flex-col justify-between">
           <div>
-            <h4 className="text-lg font-heading font-bold uppercase tracking-wider text-white mb-2 flex items-center gap-2">
-              <span>⚡</span>
-              <span>Subscriptions &amp; Preventative Care</span>
-            </h4>
-            <p className="text-xs text-[#a0a0a0] leading-relaxed mb-6">
-              Manage your membership tier, included craftsman labor hours, and interactive 4-season home weatherization checklists (Spring, Summer, Fall, Winter).
+            <h3 className="text-lg font-heading font-bold uppercase tracking-wider text-white mb-2 flex items-center gap-2">
+              <Zap className="w-5 h-5 text-brand-gold" />
+              <span>Subscriptions &amp; Labor Blocks</span>
+            </h3>
+            <p className="text-xs text-[#CBD5E1] leading-relaxed mb-6">
+              Manage your Core, Advanced, or Premier plan, discounted labor blocks, and 4-season weatherization checklists.
             </p>
           </div>
           <button
+            type="button"
             onClick={() => onSelectTab('subscription')}
-            className="w-full bg-[#161616] hover:bg-white/10 border border-white/10 text-white font-heading font-bold uppercase tracking-wider text-xs py-3 rounded-lg transition-all cursor-pointer"
+            className="w-full bg-[#161616] hover:bg-white/10 border border-white/15 text-white font-heading font-bold uppercase tracking-wider text-xs py-3 rounded-lg transition-all cursor-pointer"
           >
-            Manage Subscription &amp; Checklist →
+            Manage Plan &amp; Checklist &rarr;
           </button>
         </div>
 
-        <div className="bg-[#0A0A0A] border border-white/10 p-6 rounded-xl flex flex-col justify-between hover:border-white/20 transition-all">
+        <div className="bg-[#0A0A0A] border border-white/10 p-6 rounded-xl flex flex-col justify-between">
           <div>
-            <h4 className="text-lg font-heading font-bold uppercase tracking-wider text-white mb-2 flex items-center gap-2">
-              <span>🔑</span>
+            <h3 className="text-lg font-heading font-bold uppercase tracking-wider text-white mb-2 flex items-center gap-2">
+              <KeyRound className="w-5 h-5 text-brand-gold" />
               <span>Properties &amp; Equipment Catalog</span>
-            </h4>
-            <p className="text-xs text-[#a0a0a0] leading-relaxed mb-6">
-              Add residential addresses, register HVAC, water heaters, and appliances, track serial numbers, and monitor warranty expirations.
+            </h3>
+            <p className="text-xs text-[#CBD5E1] leading-relaxed mb-6">
+              Add or edit residential/rental addresses, register HVAC, water heaters, and appliances, and track warranties.
             </p>
           </div>
           <button
+            type="button"
             onClick={() => onSelectTab('properties')}
-            className="w-full bg-[#161616] hover:bg-white/10 border border-white/10 text-white font-heading font-bold uppercase tracking-wider text-xs py-3 rounded-lg transition-all cursor-pointer"
+            className="w-full bg-[#161616] hover:bg-white/10 border border-white/15 text-white font-heading font-bold uppercase tracking-wider text-xs py-3 rounded-lg transition-all cursor-pointer"
           >
-            View Portfolio &amp; Assets →
+            View Portfolio &amp; Assets &rarr;
           </button>
         </div>
       </div>
 
-      {/* 4. DEDICATED CUSTOMER SERVICE & DIRECT DISPATCH CARD */}
-      <div className="bg-[#0A0A0A] border border-white/10 rounded-2xl p-6 md:p-8 relative overflow-hidden shadow-xl">
+      {/* DIRECT DISPATCH CARD */}
+      <div className="bg-[#0A0A0A] border border-white/10 rounded-2xl p-6 md:p-8 shadow-xl">
         <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6">
           <div className="flex items-start gap-4">
-            <div className="w-14 h-14 rounded-xl bg-brand-gold/10 border border-brand-gold/30 flex items-center justify-center text-3xl flex-shrink-0">
-              👷
+            <div className="w-14 h-14 rounded-xl bg-brand-gold/10 border border-brand-gold/30 flex items-center justify-center text-brand-gold flex-shrink-0">
+              <HardHat className="w-7 h-7" />
             </div>
             <div>
               <div className="flex items-center gap-2 mb-1">
@@ -511,31 +618,32 @@ function WelcomeTab({ profile, properties, subscriptions, submissions, workOrder
                   Available
                 </span>
               </div>
-              <p className="text-xs text-[#a0a0a0] max-w-xl leading-relaxed">
-                Need to modify an appointment, ask Charles about an upcoming estimate, or report an urgent property repair? Our direct line is always open.
+              <p className="text-xs text-[#CBD5E1] max-w-xl leading-relaxed">
+                Need to modify an appointment, ask Charles about an upcoming estimate, or report an urgent property repair?
               </p>
-              <div className="flex flex-wrap gap-4 mt-3 text-xs">
-                <span className="text-[#888]">Direct Dispatch: <strong className="text-white">(706) 237-8184</strong></span>
-                <span className="text-[#888]">&bull;</span>
-                <span className="text-[#888]">Email: <strong className="text-white">info@naileditpropertysolutions.com</strong></span>
-                <span className="text-[#888]">&bull;</span>
-                <span className="text-[#888]">Service: <strong className="text-brand-gold">Mon–Fri 7:00 a.m.–7:00 p.m., Sat–Sun 12:00 p.m.–5:00 p.m.</strong></span>
+              <div className="flex flex-wrap gap-3 mt-3 text-xs font-number">
+                <span className="text-[#CBD5E1]">Direct Dispatch: <strong className="text-white">{SITE_CONFIG.phoneDisplay}</strong></span>
+                <span className="text-[#9CA3AF]">&bull;</span>
+                <span className="text-[#CBD5E1]">Email: <strong className="text-white">{SITE_CONFIG.email}</strong></span>
+                <span className="text-[#9CA3AF]">&bull;</span>
+                <span className="text-[#CBD5E1]">Hours: <strong className="text-brand-gold">{SITE_CONFIG.hoursDisplay}</strong></span>
               </div>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto">
             <a
-              href="tel:+17062378184"
+              href={SITE_CONFIG.phoneHref}
               className="flex-1 lg:flex-none text-center bg-brand-gold hover:opacity-90 text-[#0A0A0A] font-heading font-bold uppercase tracking-wider text-xs px-5 py-3 rounded-lg transition-all shadow-md"
             >
               Call Charles
             </a>
             <button
+              type="button"
               onClick={() => onSelectTab('support')}
-              className="flex-1 lg:flex-none text-center bg-[#161616] hover:bg-white/10 border border-white/10 text-white font-heading font-bold uppercase tracking-wider text-xs px-5 py-3 rounded-lg transition-all cursor-pointer"
+              className="flex-1 lg:flex-none text-center bg-[#161616] hover:bg-white/10 border border-white/15 text-white font-heading font-bold uppercase tracking-wider text-xs px-5 py-3 rounded-lg transition-all cursor-pointer"
             >
-              Full Service Desk →
+              Full Service Desk &rarr;
             </button>
           </div>
         </div>
@@ -547,10 +655,9 @@ function WelcomeTab({ profile, properties, subscriptions, submissions, workOrder
 // ----------------------------------------------------------------------------
 // DEDICATED CUSTOMER SERVICE TAB
 // ----------------------------------------------------------------------------
-function SupportTab({ profile, session, onSelectTab, onLogout }) {
+function SupportTab({ onLogout }) {
   return (
     <div className="space-y-8">
-      {/* HEADER */}
       <div className="border-b border-white/10 pb-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h2 className="text-2xl text-white font-heading font-bold uppercase tracking-wider flex items-center gap-3">
@@ -559,36 +666,36 @@ function SupportTab({ profile, session, onSelectTab, onLogout }) {
               Live Support
             </span>
           </h2>
-          <p className="text-sm text-[#a0a0a0] mt-1">
-            Direct access to Charles Willis and our Rome, GA field operations team.
+          <p className="text-sm text-[#CBD5E1] mt-1">
+            Direct access to {SITE_CONFIG.ownerName} and our Rome, GA field operations team.
           </p>
         </div>
 
         <button
+          type="button"
           onClick={onLogout}
-          className="bg-[#1a1a1a] hover:bg-[#252525] border border-white/10 text-[#a0a0a0] hover:text-red-400 font-heading font-bold uppercase tracking-wider px-4 py-2.5 rounded-lg transition-colors text-xs flex items-center gap-1.5 cursor-pointer"
+          className="bg-[#1a1a1a] hover:bg-[#252525] border border-white/15 text-[#CBD5E1] hover:text-red-400 font-heading font-bold uppercase tracking-wider px-4 py-2.5 rounded-lg transition-colors text-xs flex items-center gap-1.5 cursor-pointer"
         >
-          <span>🚪</span>
+          <LogOut className="w-4 h-4" />
           <span>Log Out</span>
         </button>
       </div>
 
-      {/* 3 CONTACT CHANNELS */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <div className="bg-[#0A0A0A] border border-white/10 p-6 rounded-xl flex flex-col justify-between">
           <div>
-            <div className="w-12 h-12 rounded-lg bg-brand-gold/10 border border-brand-gold/30 flex items-center justify-center text-2xl mb-4">
-              📞
+            <div className="w-12 h-12 rounded-lg bg-brand-gold/10 border border-brand-gold/30 flex items-center justify-center text-brand-gold mb-4">
+              <Phone className="w-6 h-6" />
             </div>
             <h3 className="text-lg font-heading font-bold uppercase text-white mb-1">Direct Phone</h3>
-            <p className="text-xs text-[#a0a0a0] mb-4">
+            <p className="text-xs text-[#CBD5E1] mb-4">
               Speak directly with field dispatch or request an on-site consultation.
             </p>
-            <p className="text-xl font-number font-bold text-brand-gold mb-1">(706) 237-8184</p>
-            <p className="text-xs text-[#CBD5E1] font-number">Mon–Fri 7:00 a.m.–7:00 p.m. &bull; Sat–Sun 12:00 p.m.–5:00 p.m.</p>
+            <p className="text-xl font-number font-bold text-brand-gold mb-1">{SITE_CONFIG.phoneDisplay}</p>
+            <p className="text-xs text-[#CBD5E1] font-number">{SITE_CONFIG.hoursDisplay}</p>
           </div>
           <a
-            href="tel:+17062378184"
+            href={SITE_CONFIG.phoneHref}
             className="mt-6 w-full text-center bg-brand-gold text-[#0A0A0A] hover:opacity-90 font-heading font-bold uppercase tracking-wider text-xs py-3 rounded-lg transition-all block shadow-md"
           >
             Call Dispatch Now
@@ -597,19 +704,19 @@ function SupportTab({ profile, session, onSelectTab, onLogout }) {
 
         <div className="bg-[#0A0A0A] border border-white/10 p-6 rounded-xl flex flex-col justify-between">
           <div>
-            <div className="w-12 h-12 rounded-lg bg-brand-gold/10 border border-brand-gold/30 flex items-center justify-center text-2xl mb-4">
-              ✉️
+            <div className="w-12 h-12 rounded-lg bg-brand-gold/10 border border-brand-gold/30 flex items-center justify-center text-brand-gold mb-4">
+              <Mail className="w-6 h-6" />
             </div>
             <h3 className="text-lg font-heading font-bold uppercase text-white mb-1">Email Support</h3>
-            <p className="text-xs text-[#a0a0a0] mb-4">
-              Send photos, project specs, blueprints, or billing inquiries.
+            <p className="text-xs text-[#CBD5E1] mb-4">
+              Send photos, project specs, or billing inquiries.
             </p>
-            <p className="text-sm font-bold text-white mb-1 break-all">info@naileditpropertysolutions.com</p>
+            <p className="text-sm font-bold text-white mb-1 break-all">{SITE_CONFIG.email}</p>
             <p className="text-xs text-[#CBD5E1]">Avg response: Under 2 hours</p>
           </div>
           <a
-            href="mailto:info@naileditpropertysolutions.com?subject=Nailed%20It%20Client%20Portal%20Inquiry"
-            className="mt-6 w-full text-center bg-[#161616] hover:bg-white/10 border border-white/10 text-white font-heading font-bold uppercase tracking-wider text-xs py-3 rounded-lg transition-all block"
+            href={`mailto:${SITE_CONFIG.email}?subject=Nailed%20It%20Client%20Portal%20Inquiry`}
+            className="mt-6 w-full text-center bg-[#161616] hover:bg-white/10 border border-white/15 text-white font-heading font-bold uppercase tracking-wider text-xs py-3 rounded-lg transition-all block"
           >
             Email Support
           </a>
@@ -617,18 +724,18 @@ function SupportTab({ profile, session, onSelectTab, onLogout }) {
 
         <div className="bg-[#0A0A0A] border border-white/10 p-6 rounded-xl flex flex-col justify-between">
           <div>
-            <div className="w-12 h-12 rounded-lg bg-red-950/40 border border-red-800/40 flex items-center justify-center text-2xl mb-4">
-              🚨
+            <div className="w-12 h-12 rounded-lg bg-red-950/40 border border-red-800/40 flex items-center justify-center text-red-400 mb-4">
+              <Siren className="w-6 h-6" />
             </div>
             <h3 className="text-lg font-heading font-bold uppercase text-white mb-1">Emergency Dispatch</h3>
-            <p className="text-xs text-[#a0a0a0] mb-4">
-              Immediate priority service for water heater ruptures, pipe freezes, storm punctures, and electrical failures.
+            <p className="text-xs text-[#CBD5E1] mb-4">
+              Immediate priority service for water heater ruptures, pipe freezes, storm damage, and electrical failures.
             </p>
             <p className="text-xs text-red-400 font-bold uppercase tracking-wider mb-1">24/7 Priority Window</p>
-            <p className="text-xs text-[#666]">Included for Comprehensive Subscribers</p>
+            <p className="text-xs text-[#CBD5E1]">Fee waived for Premier Tier members</p>
           </div>
           <a
-            href="tel:7062378184"
+            href={SITE_CONFIG.phoneHref}
             className="mt-6 w-full text-center bg-red-600 hover:bg-red-500 text-white font-heading font-bold uppercase tracking-wider text-xs py-3 rounded-lg transition-all block shadow-md"
           >
             Emergency 24/7 Call
@@ -636,39 +743,60 @@ function SupportTab({ profile, session, onSelectTab, onLogout }) {
         </div>
       </div>
 
-      {/* CRAFTSMAN COMMITMENT BANNER */}
       <div className="bg-[#0A0A0A] border border-white/10 p-6 md:p-8 rounded-xl flex flex-col md:flex-row items-center gap-6">
-        <div className="w-16 h-16 rounded-full border-2 border-brand-gold p-1 flex items-center justify-center flex-shrink-0">
-          <span className="text-3xl">🔨</span>
+        <div className="w-16 h-16 rounded-full border-2 border-brand-gold p-1 flex items-center justify-center text-brand-gold flex-shrink-0">
+          <Hammer className="w-7 h-7" />
         </div>
         <div className="flex-1 text-center md:text-left">
           <h4 className="text-white font-heading font-bold uppercase tracking-wider text-base mb-1">
             The Nailed It Standard of Service
           </h4>
-          <p className="text-xs text-[#a0a0a0] leading-relaxed">
-            Every home repair and maintenance visit is personally overseen by Charles Willis. If any job does not meet municipal Georgia building code standards or your complete satisfaction, we return to make it right at zero additional labor cost.
+          <p className="text-xs text-[#CBD5E1] leading-relaxed">
+            Every home repair and maintenance visit is personally overseen by {SITE_CONFIG.ownerName} ({SITE_CONFIG.ownerTitle}) and backed by our {SITE_CONFIG.workmanshipGuarantee}.
           </p>
         </div>
-        <div className="flex items-center gap-3">
-          <a
-            href="tel:7062378184"
-            className="bg-brand-gold text-[#0A0A0A] font-heading font-bold uppercase tracking-wider text-xs px-5 py-3 rounded-lg hover:opacity-90 transition-all shadow-md whitespace-nowrap flex items-center gap-1.5"
-          >
-            <span>📞</span>
-            <span>Call Field Dispatch</span>
-          </a>
-        </div>
+        <a
+          href={SITE_CONFIG.phoneHref}
+          className="bg-brand-gold text-[#0A0A0A] font-heading font-bold uppercase tracking-wider text-xs px-5 py-3 rounded-lg hover:opacity-90 transition-all shadow-md whitespace-nowrap inline-flex items-center gap-1.5"
+        >
+          <Phone className="w-3.5 h-3.5" />
+          <span>Call Field Dispatch</span>
+        </a>
       </div>
     </div>
   );
 }
 
+// ----------------------------------------------------------------------------
+// PROPERTIES TAB (ADD, EDIT & DELETE)
+// ----------------------------------------------------------------------------
 function PropertiesTab({ properties, userId, session, profile, onRefresh }) {
-  const [adding, setAdding] = useState(false);
+  const [showForm, setShowForm] = useState(false);
+  const [editingProperty, setEditingProperty] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [form, setForm] = useState({ label: '', address_line1: '', city: 'Rome', state: 'GA', zip: '', area: '', property_type: 'residential' });
 
-  async function addProperty(e) {
+  function openAdd() {
+    setEditingProperty(null);
+    setForm({ label: '', address_line1: '', city: 'Rome', state: 'GA', zip: '', area: '', property_type: 'residential' });
+    setShowForm(true);
+  }
+
+  function openEdit(prop) {
+    setEditingProperty(prop);
+    setForm({
+      label: prop.label || '',
+      address_line1: prop.address_line1 || '',
+      city: prop.city || 'Rome',
+      state: prop.state || 'GA',
+      zip: prop.zip || '',
+      area: prop.area || '',
+      property_type: prop.property_type || 'residential',
+    });
+    setShowForm(true);
+  }
+
+  async function saveProperty(e) {
     e.preventDefault();
     setSubmitting(true);
     try {
@@ -683,24 +811,27 @@ function PropertiesTab({ properties, userId, session, profile, onRefresh }) {
         }, { onConflict: 'id' });
       }
 
-      const { error } = await supabase.from('customer_properties').insert({ 
-        ...form, 
-        customer_id: userId 
-      });
-
-      if (error) {
-        console.error('Error adding property:', error);
-        toast.error(error.message || 'Failed to add property.');
-        return;
+      if (editingProperty) {
+        const { error } = await supabase
+          .from('customer_properties')
+          .update(form)
+          .eq('id', editingProperty.id)
+          .eq('customer_id', userId);
+        if (error) throw error;
+        toast.success('Property updated!');
+      } else {
+        const { error } = await supabase
+          .from('customer_properties')
+          .insert({ ...form, customer_id: userId });
+        if (error) throw error;
+        toast.success('Property registered successfully!');
       }
 
-      toast.success('Property registered successfully!');
-      setForm({ label: '', address_line1: '', city: 'Rome', state: 'GA', zip: '', area: '', property_type: 'residential' });
-      setAdding(false);
+      setShowForm(false);
+      setEditingProperty(null);
       onRefresh();
     } catch (err) {
-      console.error('Exception adding property:', err);
-      toast.error(err.message || 'Failed to add property.');
+      toast.error(err.message || 'Failed to save property.');
     } finally {
       setSubmitting(false);
     }
@@ -725,58 +856,70 @@ function PropertiesTab({ properties, userId, session, profile, onRefresh }) {
           <h2 className="text-2xl text-white font-heading font-bold uppercase tracking-wider">
             Properties Portfolio
           </h2>
-          <p className="text-xs text-[#a0a0a0] mt-1">
-            Registered residential and commercial addresses managed under your account.
+          <p className="text-xs text-[#CBD5E1] mt-1">
+            Registered residential and rental addresses managed under your account.
           </p>
         </div>
-        <button 
-          className="border border-brand-gold text-brand-gold hover:bg-brand-gold hover:text-[#0A0A0A] font-heading font-bold uppercase tracking-wider px-4 py-2 rounded-lg transition-colors text-xs cursor-pointer" 
-          onClick={() => setAdding(!adding)}
+        <button
+          type="button"
+          className="border border-brand-gold text-brand-gold hover:bg-brand-gold hover:text-[#0A0A0A] font-heading font-bold uppercase tracking-wider px-4 py-2 rounded-lg transition-colors text-xs cursor-pointer inline-flex items-center gap-1.5"
+          onClick={() => (showForm ? setShowForm(false) : openAdd())}
         >
-          {adding ? 'Cancel' : '+ Add Property'}
+          {showForm ? 'Cancel' : <><Plus className="w-3.5 h-3.5" /><span>Add Property</span></>}
         </button>
       </div>
 
-      {adding && (
-        <form className="bg-[#0A0A0A] p-6 md:p-8 rounded-xl border border-white/10 mb-8 space-y-4" onSubmit={addProperty}>
-          <h3 className="text-lg text-white font-heading font-bold uppercase tracking-wider">New Property Address</h3>
+      {showForm && (
+        <form className="bg-[#0A0A0A] p-6 md:p-8 rounded-xl border border-white/15 mb-8 space-y-4" onSubmit={saveProperty}>
+          <h3 className="text-lg text-white font-heading font-bold uppercase tracking-wider">
+            {editingProperty ? 'Edit Property Address' : 'New Property Address'}
+          </h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-bold text-[#a0a0a0] uppercase tracking-wider mb-1">Label</label>
-              <input className="w-full bg-[#111111] border border-white/10 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:ring-1 focus:ring-brand-gold" placeholder="e.g. Primary Residence, Rental #2" value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} required />
+              <label className="block text-xs font-bold text-[#CBD5E1] uppercase tracking-wider mb-1">Label</label>
+              <input className="w-full bg-[#111111] border border-white/15 rounded-lg p-2.5 text-sm text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold" placeholder="e.g. Primary Residence, Rental #2" value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} required />
             </div>
             <div>
-              <label className="block text-xs font-bold text-[#a0a0a0] uppercase tracking-wider mb-1">Street Address</label>
-              <input className="w-full bg-[#111111] border border-white/10 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:ring-1 focus:ring-brand-gold" placeholder="123 Broad St" value={form.address_line1} onChange={(e) => setForm({ ...form, address_line1: e.target.value })} required />
+              <label className="block text-xs font-bold text-[#CBD5E1] uppercase tracking-wider mb-1">Property Type</label>
+              <select className="w-full bg-[#111111] border border-white/15 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:border-brand-gold" value={form.property_type} onChange={(e) => setForm({ ...form, property_type: e.target.value })}>
+                <option value="residential">Primary Residence</option>
+                <option value="rental">Rental / Investment Unit</option>
+                <option value="commercial">Light Commercial</option>
+              </select>
             </div>
             <div>
-              <label className="block text-xs font-bold text-[#a0a0a0] uppercase tracking-wider mb-1">City</label>
-              <input className="w-full bg-[#111111] border border-white/10 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:ring-1 focus:ring-brand-gold" placeholder="Rome" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} />
+              <label className="block text-xs font-bold text-[#CBD5E1] uppercase tracking-wider mb-1">Street Address</label>
+              <input className="w-full bg-[#111111] border border-white/15 rounded-lg p-2.5 text-sm text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold" placeholder="123 Broad St" value={form.address_line1} onChange={(e) => setForm({ ...form, address_line1: e.target.value })} required />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-[#CBD5E1] uppercase tracking-wider mb-1">City</label>
+              <input className="w-full bg-[#111111] border border-white/15 rounded-lg p-2.5 text-sm text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold" placeholder="Rome" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} />
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-bold text-[#a0a0a0] uppercase tracking-wider mb-1">State</label>
-                <input className="w-full bg-[#111111] border border-white/10 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:ring-1 focus:ring-brand-gold" placeholder="GA" value={form.state} onChange={(e) => setForm({ ...form, state: e.target.value })} />
+                <label className="block text-xs font-bold text-[#CBD5E1] uppercase tracking-wider mb-1">State</label>
+                <input className="w-full bg-[#111111] border border-white/15 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:border-brand-gold" placeholder="GA" value={form.state} onChange={(e) => setForm({ ...form, state: e.target.value })} />
               </div>
               <div>
-                <label className="block text-xs font-bold text-[#a0a0a0] uppercase tracking-wider mb-1">ZIP</label>
-                <input className="w-full bg-[#111111] border border-white/10 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:ring-1 focus:ring-brand-gold" placeholder="30161" value={form.zip} onChange={(e) => setForm({ ...form, zip: e.target.value })} required />
+                <label className="block text-xs font-bold text-[#CBD5E1] uppercase tracking-wider mb-1">ZIP</label>
+                <input className="w-full bg-[#111111] border border-white/15 rounded-lg p-2.5 text-sm text-white font-number focus:outline-none focus:border-brand-gold" placeholder="30161" value={form.zip} onChange={(e) => setForm({ ...form, zip: e.target.value })} required />
               </div>
             </div>
           </div>
           <div className="flex justify-end pt-2">
             <button type="submit" disabled={submitting} className="bg-brand-gold text-[#0A0A0A] font-heading font-bold uppercase tracking-wider px-6 py-2.5 rounded-lg transition-colors text-xs disabled:opacity-50 cursor-pointer">
-              {submitting ? 'Saving...' : 'Save Property'}
+              {submitting ? 'Saving...' : editingProperty ? 'Update Property' : 'Save Property'}
             </button>
           </div>
         </form>
       )}
 
-      {properties.length === 0 && !adding ? (
+      {properties.length === 0 && !showForm ? (
         <div className="bg-[#0A0A0A] border border-white/10 rounded-xl p-12 text-center">
-          <p className="text-[#a0a0a0] text-sm mb-4">No properties added yet. Add one to start tracking equipment specs and maintenance logs.</p>
-          <button className="bg-brand-gold text-[#0A0A0A] font-heading font-bold uppercase tracking-wider px-5 py-2.5 rounded-lg transition-colors text-xs cursor-pointer" onClick={() => setAdding(true)}>
-            + Add Property
+          <p className="text-[#CBD5E1] text-sm mb-4">No properties added yet. Add one to start tracking equipment specs and maintenance logs.</p>
+          <button type="button" className="bg-brand-gold text-[#0A0A0A] font-heading font-bold uppercase tracking-wider px-5 py-2.5 rounded-lg transition-colors text-xs cursor-pointer inline-flex items-center gap-1.5" onClick={openAdd}>
+            <Plus className="w-4 h-4" />
+            <span>Add Property</span>
           </button>
         </div>
       ) : (
@@ -786,15 +929,20 @@ function PropertiesTab({ properties, userId, session, profile, onRefresh }) {
               <div>
                 <div className="flex justify-between items-start mb-3 border-b border-white/10 pb-3">
                   <h4 className="text-lg text-white font-heading font-bold uppercase tracking-wider">{p.label}</h4>
-                  <button className="text-red-400 hover:text-red-300 font-bold uppercase text-[11px] tracking-wider border border-red-900/50 hover:bg-red-900/20 px-2.5 py-1 rounded transition-colors cursor-pointer" onClick={() => deleteProperty(p.id)}>
-                    Remove
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button type="button" className="text-[#CBD5E1] hover:text-brand-gold p-1 cursor-pointer" onClick={() => openEdit(p)} title="Edit property" aria-label="Edit property">
+                      <Pencil className="w-4 h-4" />
+                    </button>
+                    <button type="button" className="text-red-400 hover:text-red-300 p-1 cursor-pointer" onClick={() => deleteProperty(p.id)} title="Remove property" aria-label="Remove property">
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
                 <p className="text-white font-bold text-sm mb-1">{p.address_line1}</p>
-                <p className="text-[#a0a0a0] text-xs mb-3">{p.city}, {p.state} {p.zip}</p>
+                <p className="text-[#CBD5E1] text-xs mb-3 font-number">{p.city}, {p.state} {p.zip}</p>
               </div>
-              <div className="flex gap-2 pt-2 border-t border-white/5">
-                {p.area && <span className="bg-[#161616] text-[#a0a0a0] px-2.5 py-0.5 rounded text-[11px] font-mono">{p.area}</span>}
+              <div className="flex gap-2 pt-2 border-t border-white/10">
+                {p.area && <span className="bg-[#161616] text-[#CBD5E1] px-2.5 py-0.5 rounded text-[11px] font-mono">{p.area}</span>}
                 <span className="bg-[#161616] text-brand-gold px-2.5 py-0.5 rounded text-[11px] font-mono uppercase">{p.property_type || 'Residential'}</span>
               </div>
             </div>
@@ -805,18 +953,33 @@ function PropertiesTab({ properties, userId, session, profile, onRefresh }) {
   );
 }
 
-function SettingsTab({ profile, userId, onRefresh }) {
+// ----------------------------------------------------------------------------
+// SETTINGS TAB (PROFILE + CHANGE PASSWORD)
+// ----------------------------------------------------------------------------
+function SettingsTab({ profile, userEmail, userId, onRefresh }) {
   const [form, setForm] = useState({
     first_name: profile?.first_name || '',
     last_name: profile?.last_name || '',
     phone: profile?.phone || '',
   });
   const [saved, setSaved] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [updatingPassword, setUpdatingPassword] = useState(false);
+
+  useEffect(() => {
+    setForm({
+      first_name: profile?.first_name || '',
+      last_name: profile?.last_name || '',
+      phone: profile?.phone || '',
+    });
+  }, [profile]);
 
   async function saveProfile(e) {
     e.preventDefault();
     const { error } = await supabase.from('customer_profiles').upsert({
       id: userId,
+      email: profile?.email || userEmail || '',
       first_name: form.first_name,
       last_name: form.last_name,
       phone: form.phone,
@@ -832,30 +995,104 @@ function SettingsTab({ profile, userId, onRefresh }) {
     }
   }
 
+  async function handleChangePassword(e) {
+    e.preventDefault();
+    if (newPassword.length < 8) {
+      toast.error('Password must be at least 8 characters long.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      toast.error('Passwords do not match.');
+      return;
+    }
+    setUpdatingPassword(true);
+    try {
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      if (error) throw error;
+      toast.success('Password updated successfully!');
+      setNewPassword('');
+      setConfirmPassword('');
+    } catch (err) {
+      toast.error(err.message || 'Unable to update password.');
+    } finally {
+      setUpdatingPassword(false);
+    }
+  }
+
   return (
-    <div>
-      <h2 className="text-2xl text-white font-heading font-bold uppercase tracking-wider mb-6 border-b border-white/10 pb-4">
-        Account Settings & Contact
+    <div className="space-y-8">
+      <h2 className="text-2xl text-white font-heading font-bold uppercase tracking-wider border-b border-white/10 pb-4">
+        Account Settings &amp; Security
       </h2>
-      <form className="max-w-2xl bg-[#0A0A0A] p-6 md:p-8 rounded-xl border border-white/10 space-y-6" onSubmit={saveProfile}>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+        <form className="bg-[#0A0A0A] p-6 md:p-8 rounded-xl border border-white/10 space-y-5" onSubmit={saveProfile}>
+          <h3 className="text-lg font-heading font-bold uppercase tracking-wider text-brand-gold">Contact Profile</h3>
           <div>
-            <label className="block text-xs font-bold text-[#a0a0a0] uppercase tracking-wider mb-1">First Name</label>
-            <input className="w-full bg-[#111111] border border-white/10 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:ring-1 focus:ring-brand-gold" value={form.first_name} onChange={(e) => setForm({ ...form, first_name: e.target.value })} />
+            <label className="block text-xs font-bold text-[#CBD5E1] uppercase tracking-wider mb-1">Account Email</label>
+            <input
+              className="w-full bg-[#161616] border border-white/10 rounded-lg p-2.5 text-sm text-[#9CA3AF] cursor-not-allowed"
+              value={profile?.email || userEmail || ''}
+              disabled
+            />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-bold text-[#CBD5E1] uppercase tracking-wider mb-1">First Name</label>
+              <input className="w-full bg-[#111111] border border-white/15 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:border-brand-gold" value={form.first_name} onChange={(e) => setForm({ ...form, first_name: e.target.value })} />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-[#CBD5E1] uppercase tracking-wider mb-1">Last Name</label>
+              <input className="w-full bg-[#111111] border border-white/15 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:border-brand-gold" value={form.last_name} onChange={(e) => setForm({ ...form, last_name: e.target.value })} />
+            </div>
           </div>
           <div>
-            <label className="block text-xs font-bold text-[#a0a0a0] uppercase tracking-wider mb-1">Last Name</label>
-            <input className="w-full bg-[#111111] border border-white/10 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:ring-1 focus:ring-brand-gold" value={form.last_name} onChange={(e) => setForm({ ...form, last_name: e.target.value })} />
+            <label className="block text-xs font-bold text-[#CBD5E1] uppercase tracking-wider mb-1">Phone Number</label>
+            <input className="w-full bg-[#111111] border border-white/15 rounded-lg p-2.5 text-sm text-white font-number placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold" type="tel" placeholder="(706) 555-0192" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
           </div>
-        </div>
-        <div>
-          <label className="block text-xs font-bold text-[#a0a0a0] uppercase tracking-wider mb-1">Phone Number</label>
-          <input className="w-full bg-[#111111] border border-white/10 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:ring-1 focus:ring-brand-gold" type="tel" placeholder="(706) 555-0192" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
-        </div>
-        <button type="submit" className="bg-brand-gold text-[#0A0A0A] hover:opacity-90 font-heading font-bold uppercase tracking-wider px-6 py-2.5 rounded-lg transition-colors text-xs cursor-pointer shadow-[0_0_15px_rgba(255,95,31,0.2)]">
-          {saved ? '✓ Saved' : 'Save Changes'}
-        </button>
-      </form>
+          <button type="submit" className="bg-brand-gold text-[#0A0A0A] hover:opacity-90 font-heading font-bold uppercase tracking-wider px-6 py-2.5 rounded-lg transition-colors text-xs cursor-pointer shadow-md">
+            {saved ? 'Saved!' : 'Save Changes'}
+          </button>
+        </form>
+
+        <form className="bg-[#0A0A0A] p-6 md:p-8 rounded-xl border border-white/10 space-y-5" onSubmit={handleChangePassword}>
+          <h3 className="text-lg font-heading font-bold uppercase tracking-wider text-brand-gold flex items-center gap-2">
+            <Lock className="w-4 h-4" />
+            <span>Change Password</span>
+          </h3>
+          <div>
+            <label className="block text-xs font-bold text-[#CBD5E1] uppercase tracking-wider mb-1">New Password</label>
+            <input
+              type="password"
+              minLength={8}
+              required
+              placeholder="At least 8 characters"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              className="w-full bg-[#111111] border border-white/15 rounded-lg p-2.5 text-sm text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-[#CBD5E1] uppercase tracking-wider mb-1">Confirm New Password</label>
+            <input
+              type="password"
+              minLength={8}
+              required
+              placeholder="Re-enter new password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              className="w-full bg-[#111111] border border-white/15 rounded-lg p-2.5 text-sm text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={updatingPassword}
+            className="border border-brand-gold text-brand-gold hover:bg-brand-gold hover:text-[#0A0A0A] font-heading font-bold uppercase tracking-wider px-6 py-2.5 rounded-lg transition-colors text-xs cursor-pointer disabled:opacity-50"
+          >
+            {updatingPassword ? 'Updating...' : 'Update Password'}
+          </button>
+        </form>
+      </div>
     </div>
   );
 }
