@@ -178,7 +178,9 @@ function Careers() {
 
       <section className="mb-20 reveal">
         <h2 className="text-3xl font-heading font-bold text-center uppercase tracking-widest text-white mb-3">Open Roles in the Next 180 Days</h2>
-        <p className="text-center text-sm text-[#CBD5E1] mb-8">Select any role below to jump to the application with that position pre-selected.</p>
+        <p className="text-center text-sm text-[#CBD5E1] max-w-2xl mx-auto mb-8">
+          We are actively reviewing qualified field technicians and accepting <strong className="text-brand-gold">talent-pool applications</strong> for all 6 expansion roles below. Select any card to pre-fill the application.
+        </p>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {OPEN_ROLES.map((role) => {
             const isSelected = formData.position === role.title;
@@ -293,7 +295,19 @@ function Careers() {
                   <input className={inputClasses} type="text" id="zip" name="zip" value={formData.zip} onChange={handleChange} placeholder="30165" required />
                 </div>
               </div>
-              <div className="flex justify-end mt-8">
+              <div className="bg-[#0A0A0A] border border-white/10 rounded-md p-4 mt-2 mb-4">
+                <label className="flex items-center gap-3 cursor-pointer text-white text-sm">
+                  <input
+                    type="checkbox"
+                    checked={formData.over18 === 'Yes'}
+                    onChange={(e) => setFormData((prev) => ({ ...prev, over18: e.target.checked ? 'Yes' : '' }))}
+                    required
+                    className="accent-[#C5A059] w-4 h-4 rounded shrink-0"
+                  />
+                  <span>I confirm I am 18 years of age or older.</span>
+                </label>
+              </div>
+              <div className="flex justify-end mt-6">
                 <button type="button" className={btnClasses} onClick={nextStep}>Next: Skills &rarr;</button>
               </div>
             </>

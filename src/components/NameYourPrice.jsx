@@ -151,6 +151,12 @@ function NameYourPrice({ hideTitle = false }) {
               onChange={(e) => setValue('price', parseInt(e.target.value))}
             />
             <div className="nyp-price-range"><span>${MIN_PRICE}</span><span>${MAX_PRICE}</span></div>
+            <div className="mt-3 pt-3 border-t border-white/10 text-[11px] text-[#CBD5E1] space-y-1 font-number">
+              <p className="text-brand-gold font-bold uppercase tracking-wider text-[10px]">Typical Job Ranges (Rome, GA):</p>
+              <p>&bull; Minor fixture, door or outlet fix: <strong className="text-white">$85–$175</strong></p>
+              <p>&bull; Drywall patch, plumbing leak or appliance repair: <strong className="text-white">$175–$450</strong></p>
+              <p>&bull; Deck repair, unit turnover or multi-task bundle: <strong className="text-white">$450–$1,800+</strong></p>
+            </div>
           </div>
 
           <div className="nyp-contact-row">

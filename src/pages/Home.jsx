@@ -1,28 +1,32 @@
 import { Link } from 'react-router-dom';
-import { CalendarCheck, Wrench, Siren, ClipboardCheck, ShieldCheck, CheckCircle2, FileCheck2, MapPin, HelpCircle, ArrowRight } from 'lucide-react';
+import {
+  CalendarCheck,
+  Wrench,
+  Siren,
+  ClipboardCheck,
+  ShieldCheck,
+  Award,
+  UserCheck,
+  MapPin,
+  HelpCircle,
+  ArrowRight,
+  SlidersHorizontal,
+} from 'lucide-react';
 import useScrollReveal from '../hooks/useScrollReveal';
 import usePageMeta from '../hooks/usePageMeta';
+import { SITE_CONFIG } from '../config/site';
 import logoSeal from '../assets/logo.png';
 import heroImage from '../assets/skyOverRome.jpg';
 import NameYourPrice from '../components/NameYourPrice';
 import TestimonialCarousel from '../components/TestimonialCarousel';
-
-const SERVICE_ZIPS = [
-  { zip: '30161', area: 'Rome (East & Downtown)' },
-  { zip: '30165', area: 'Rome (West & Horseleg Creek)' },
-  { zip: '30162', area: 'Rome (PO / Commercial)' },
-  { zip: '30105', area: 'Armuchee' },
-  { zip: '30124', area: 'Cave Spring' },
-  { zip: '30147', area: 'Lindale' },
-  { zip: '30172', area: 'Shannon' },
-  { zip: '30173', area: 'Silver Creek' },
-];
+import VaultShowcase from '../components/VaultShowcase';
+import BeforeAfterGallery from '../components/BeforeAfterGallery';
 
 function Home() {
   useScrollReveal();
   usePageMeta(
-    'Premium Property Solutions | Rome & Floyd County, GA',
-    'Nailed It Property Solutions keeps homes ready, repairs reliable, and property history protected in Rome & Floyd County, GA.'
+    'Property Maintenance & Home Repairs Rome, GA | Nailed It Property Solutions',
+    'Trusted residential repairs, appliance diagnostics, rental turnovers, and 24/7 emergency maintenance in Rome & Floyd County, GA. Free photo estimates.'
   );
 
   return (
@@ -49,94 +53,157 @@ function Home() {
           </div>
 
           <div className="flex flex-col sm:flex-row items-center gap-4">
-            <Link to="/contact" className="inline-block gold-gradient text-[#0A0A0A] font-body font-bold tracking-widest text-sm uppercase px-10 py-4 rounded-full hover:scale-105 transition-transform shadow-[0_10px_30px_rgba(197,160,89,0.25)]">
-              REQUEST A FREE QUOTE
+            <Link
+              to="/contact"
+              className="inline-block gold-gradient text-[#0A0A0A] font-body font-bold tracking-widest text-sm uppercase px-10 py-4 rounded-full hover:scale-105 transition-transform shadow-[0_10px_30px_rgba(197,160,89,0.25)]"
+            >
+              GET A FREE PHOTO ESTIMATE
             </Link>
-            <a href="#name-your-price" className="inline-block bg-[#111111]/90 hover:bg-[#1a1a1a] border border-brand-gold/60 text-brand-gold font-body font-bold tracking-widest text-sm uppercase px-8 py-4 rounded-full hover:scale-105 transition-transform">
-              NAME YOUR PRICE
-            </a>
+            <Link
+              to="/name-your-price"
+              className="inline-flex items-center gap-2 bg-[#111111]/90 hover:bg-[#1a1a1a] border border-brand-gold/60 text-brand-gold font-body font-bold tracking-widest text-xs uppercase px-7 py-4 rounded-full hover:scale-105 transition-transform"
+            >
+              <SlidersHorizontal className="w-4 h-4" />
+              <span>Have a Set Budget? Try Estimator</span>
+            </Link>
           </div>
+
+          <p className="mt-5 text-xs sm:text-sm text-[#e2e8f0] font-body bg-black/55 border border-white/15 px-4 py-2 rounded-full backdrop-blur-sm font-number">
+            {SITE_CONFIG.diagnosticPolicy}
+          </p>
         </div>
       </section>
 
       {/* MAIN BODY SECTION */}
       <section className="relative z-20 py-20 px-4 bg-[#0A0A0A]">
-        <div className="max-w-[1400px] mx-auto">
+        <div className="max-w-[1400px] mx-auto space-y-24">
 
-          <h2 className="text-center font-body font-bold text-sm uppercase tracking-[0.3em] mb-14 text-white">
-            COMPREHENSIVE PROPERTY CARE
-          </h2>
+          {/* 4 CORE SERVICE CARDS */}
+          <div>
+            <h2 className="text-center font-body font-bold text-sm uppercase tracking-[0.3em] mb-14 text-white">
+              COMPREHENSIVE PROPERTY CARE
+            </h2>
 
-          {/* 4 CARDS */}
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 mb-20">
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
+              <Link to="/maintenance-plans" className="bg-[#111111] rounded-lg p-10 flex flex-col items-center text-center shadow-2xl relative overflow-hidden group border border-white/10 hover:border-brand-gold/50 transition-colors">
+                <div className="absolute top-0 left-0 w-32 h-32 bg-brand-gold opacity-5 rounded-full blur-2xl group-hover:opacity-10 transition-opacity"></div>
+                <div className="w-14 h-14 rounded-full bg-brand-gold/10 border border-brand-gold/30 flex items-center justify-center text-brand-gold mb-6 group-hover:scale-110 transition-transform">
+                  <CalendarCheck className="w-7 h-7" />
+                </div>
+                <h3 className="text-white font-body font-bold text-sm uppercase tracking-widest leading-relaxed">PREVENTATIVE<br />MAINTENANCE</h3>
+                <p className="text-[#CBD5E1] text-xs mt-4 leading-relaxed">Scheduled inspections and seasonal tasks to catch issues before they become emergencies.</p>
+              </Link>
 
-            <Link to="/maintenance-plans" className="bg-[#111111] rounded-lg p-10 flex flex-col items-center text-center shadow-2xl relative overflow-hidden group border border-white/10 hover:border-brand-gold/50 transition-colors">
-              <div className="absolute top-0 left-0 w-32 h-32 bg-brand-gold opacity-5 rounded-full blur-2xl group-hover:opacity-10 transition-opacity"></div>
-              <div className="w-14 h-14 rounded-full bg-brand-gold/10 border border-brand-gold/30 flex items-center justify-center text-brand-gold mb-6 group-hover:scale-110 transition-transform">
-                <CalendarCheck className="w-7 h-7" />
-              </div>
-              <h3 className="text-white font-body font-bold text-sm uppercase tracking-widest leading-relaxed">PREVENTATIVE<br />MAINTENANCE</h3>
-              <p className="text-[#CBD5E1] text-xs mt-4 leading-relaxed">Scheduled inspections and seasonal tasks to catch issues before they become emergencies.</p>
-            </Link>
+              <Link to="/services/residential-repairs" className="bg-[#111111] rounded-lg p-10 flex flex-col items-center text-center shadow-2xl relative overflow-hidden group border border-white/10 hover:border-brand-gold/50 transition-colors">
+                <div className="absolute top-0 right-0 w-32 h-32 bg-brand-gold opacity-5 rounded-full blur-2xl group-hover:opacity-10 transition-opacity"></div>
+                <div className="w-14 h-14 rounded-full bg-brand-gold/10 border border-brand-gold/30 flex items-center justify-center text-brand-gold mb-6 group-hover:scale-110 transition-transform">
+                  <Wrench className="w-7 h-7" />
+                </div>
+                <h3 className="text-white font-body font-bold text-sm uppercase tracking-widest leading-relaxed">GENERAL<br />REPAIRS</h3>
+                <p className="text-[#CBD5E1] text-xs mt-4 leading-relaxed">Dependable solutions for plumbing, drywall, fixtures, hardware, and everyday home issues.</p>
+              </Link>
 
-            <Link to="/services/residential-repairs" className="bg-[#111111] rounded-lg p-10 flex flex-col items-center text-center shadow-2xl relative overflow-hidden group border border-white/10 hover:border-brand-gold/50 transition-colors">
-              <div className="absolute top-0 right-0 w-32 h-32 bg-brand-gold opacity-5 rounded-full blur-2xl group-hover:opacity-10 transition-opacity"></div>
-              <div className="w-14 h-14 rounded-full bg-brand-gold/10 border border-brand-gold/30 flex items-center justify-center text-brand-gold mb-6 group-hover:scale-110 transition-transform">
-                <Wrench className="w-7 h-7" />
-              </div>
-              <h3 className="text-white font-body font-bold text-sm uppercase tracking-widest leading-relaxed">GENERAL<br />REPAIRS</h3>
-              <p className="text-[#CBD5E1] text-xs mt-4 leading-relaxed">Dependable solutions for plumbing, drywall, fixtures, hardware, and everyday home issues.</p>
-            </Link>
+              <Link to="/services/emergency-maintenance" className="bg-[#111111] rounded-lg p-10 flex flex-col items-center text-center shadow-2xl relative overflow-hidden group border border-white/10 hover:border-brand-gold/50 transition-colors">
+                <div className="absolute bottom-0 left-0 w-32 h-32 bg-brand-gold opacity-5 rounded-full blur-2xl group-hover:opacity-10 transition-opacity"></div>
+                <div className="w-14 h-14 rounded-full bg-brand-gold/10 border border-brand-gold/30 flex items-center justify-center text-brand-gold mb-6 group-hover:scale-110 transition-transform">
+                  <Siren className="w-7 h-7" />
+                </div>
+                <h3 className="text-white font-body font-bold text-sm uppercase tracking-widest leading-relaxed">24/7 EMERGENCY<br />RESPONSE</h3>
+                <p className="text-[#CBD5E1] text-xs mt-4 leading-relaxed">Urgent support for leaks, broken entry points, and hazards to minimize property damage.</p>
+              </Link>
 
-            <Link to="/services/emergency-maintenance" className="bg-[#111111] rounded-lg p-10 flex flex-col items-center text-center shadow-2xl relative overflow-hidden group border border-white/10 hover:border-brand-gold/50 transition-colors">
-              <div className="absolute bottom-0 left-0 w-32 h-32 bg-brand-gold opacity-5 rounded-full blur-2xl group-hover:opacity-10 transition-opacity"></div>
-              <div className="w-14 h-14 rounded-full bg-brand-gold/10 border border-brand-gold/30 flex items-center justify-center text-brand-gold mb-6 group-hover:scale-110 transition-transform">
-                <Siren className="w-7 h-7" />
-              </div>
-              <h3 className="text-white font-body font-bold text-sm uppercase tracking-widest leading-relaxed">24/7 EMERGENCY<br />RESPONSE</h3>
-              <p className="text-[#CBD5E1] text-xs mt-4 leading-relaxed">Urgent support for leaks, broken entry points, and hazards to minimize property damage.</p>
-            </Link>
-
-            <Link to="/what-we-do" className="bg-[#111111] rounded-lg p-10 flex flex-col items-center text-center shadow-2xl relative overflow-hidden group border border-white/10 hover:border-brand-gold/50 transition-colors">
-              <div className="absolute bottom-0 right-0 w-32 h-32 bg-brand-gold opacity-5 rounded-full blur-2xl group-hover:opacity-10 transition-opacity"></div>
-              <div className="w-14 h-14 rounded-full bg-brand-gold/10 border border-brand-gold/30 flex items-center justify-center text-brand-gold mb-6 group-hover:scale-110 transition-transform">
-                <ClipboardCheck className="w-7 h-7" />
-              </div>
-              <h3 className="text-white font-body font-bold text-sm uppercase tracking-widest leading-relaxed">VERIFIED<br />SERVICE LOGS</h3>
-              <p className="text-[#CBD5E1] text-xs mt-4 leading-relaxed">Detailed records and condition reports to support sales, refinancing, and insurance.</p>
-            </Link>
-
-          </div>
-
-          {/* NAME YOUR PRICE TOOL (Public Estimator & Bidding) */}
-          <div className="mb-20">
-            <NameYourPrice />
-          </div>
-
-          {/* TRUST & PROCESS */}
-          <div className="text-center mb-24">
-            <h2 className="font-heading font-bold text-2xl md:text-3xl text-brand-gold mb-8 uppercase tracking-wider">Trust and Process</h2>
-
-            <div className="flex flex-col md:flex-row justify-center items-center gap-5 md:gap-8">
-              <div className="inline-flex items-center gap-3 px-7 py-3 rounded-full border border-brand-gold/70 bg-[#111111] shadow-[0_0_20px_rgba(197,160,89,0.12)]">
-                <CheckCircle2 className="w-5 h-5 text-brand-gold shrink-0" />
-                <span className="text-white font-body font-bold tracking-widest text-xs sm:text-sm uppercase">RELIABLE SERVICE</span>
-              </div>
-
-              <div className="inline-flex items-center gap-3 px-7 py-3 rounded-full border border-brand-gold/70 bg-[#111111] shadow-[0_0_20px_rgba(197,160,89,0.12)]">
-                <FileCheck2 className="w-5 h-5 text-brand-gold shrink-0" />
-                <span className="text-white font-body font-bold tracking-widest text-xs sm:text-sm uppercase">VERIFIED UPKEEP</span>
-              </div>
-
-              <Link to="/about" className="inline-flex items-center gap-3 px-7 py-3 rounded-full border border-brand-gold/70 bg-[#111111] hover:border-brand-gold shadow-[0_0_20px_rgba(197,160,89,0.12)] transition-colors">
-                <ShieldCheck className="w-5 h-5 text-brand-gold shrink-0" />
-                <span className="text-white font-body font-bold tracking-widest text-xs sm:text-sm uppercase">LICENSED &amp; INSURED</span>
+              <Link to="/what-we-do" className="bg-[#111111] rounded-lg p-10 flex flex-col items-center text-center shadow-2xl relative overflow-hidden group border border-white/10 hover:border-brand-gold/50 transition-colors">
+                <div className="absolute bottom-0 right-0 w-32 h-32 bg-brand-gold opacity-5 rounded-full blur-2xl group-hover:opacity-10 transition-opacity"></div>
+                <div className="w-14 h-14 rounded-full bg-brand-gold/10 border border-brand-gold/30 flex items-center justify-center text-brand-gold mb-6 group-hover:scale-110 transition-transform">
+                  <ClipboardCheck className="w-7 h-7" />
+                </div>
+                <h3 className="text-white font-body font-bold text-sm uppercase tracking-widest leading-relaxed">VERIFIED<br />SERVICE LOGS</h3>
+                <p className="text-[#CBD5E1] text-xs mt-4 leading-relaxed">Detailed records and condition reports to support sales, refinancing, and insurance.</p>
               </Link>
             </div>
           </div>
 
+          {/* WORKMANSHIP GUARANTEE & VERIFIED TRUST STRIP */}
+          <div className="bg-[#111111] border border-brand-gold/35 rounded-2xl p-8 md:p-10 shadow-xl">
+            <div className="text-center mb-8">
+              <h2 className="font-heading font-bold text-2xl md:text-3xl text-brand-gold uppercase tracking-wider">
+                Backed By Our Workmanship Guarantee
+              </h2>
+              <p className="text-sm text-[#CBD5E1] mt-2">
+                No ghosting, no surprise hourly clocks—just accountable local craftsmanship.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              <div className="bg-[#0A0A0A] border border-white/10 rounded-xl p-6 flex items-start gap-4">
+                <div className="w-11 h-11 rounded-lg bg-brand-gold/10 border border-brand-gold/30 flex items-center justify-center text-brand-gold shrink-0">
+                  <Award className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-white font-heading font-bold uppercase tracking-wide text-base font-number">
+                    {SITE_CONFIG.workmanshipGuarantee}
+                  </h3>
+                  <p className="text-xs text-[#CBD5E1] mt-1 leading-relaxed">
+                    Every completed repair is backed by our written labor guarantee—if something isn&apos;t right, we make it right.
+                  </p>
+                </div>
+              </div>
+
+              <div className="bg-[#0A0A0A] border border-white/10 rounded-xl p-6 flex items-start gap-4">
+                <div className="w-11 h-11 rounded-lg bg-brand-gold/10 border border-brand-gold/30 flex items-center justify-center text-brand-gold shrink-0">
+                  <ShieldCheck className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-white font-heading font-bold uppercase tracking-wide text-base">
+                    Insured &amp; COI Ready
+                  </h3>
+                  <p className="text-xs text-[#CBD5E1] mt-1 leading-relaxed">
+                    Active general liability coverage with Certificates of Insurance (COI) available on request for homeowners and landlords.
+                  </p>
+                </div>
+              </div>
+
+              <Link to="/about" className="bg-[#0A0A0A] border border-white/10 hover:border-brand-gold/50 transition-colors rounded-xl p-6 flex items-start gap-4">
+                <div className="w-11 h-11 rounded-lg bg-brand-gold/10 border border-brand-gold/30 flex items-center justify-center text-brand-gold shrink-0">
+                  <UserCheck className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-white font-heading font-bold uppercase tracking-wide text-base">
+                    Rome &amp; Floyd County Native
+                  </h3>
+                  <p className="text-xs text-[#CBD5E1] mt-1 leading-relaxed">
+                    Owner-operated by {SITE_CONFIG.ownerName} ({SITE_CONFIG.ownerTitle})—a familiar local tradesman who stands behind every job.
+                  </p>
+                </div>
+              </Link>
+            </div>
+          </div>
+
+          {/* SEE INSIDE THE VAULT */}
+          <VaultShowcase />
+
+          {/* BEFORE & AFTER PROJECT GALLERY */}
+          <BeforeAfterGallery showLinkToResidential />
+
+          {/* SECONDARY OPTION: BUDGET ESTIMATOR (NAME YOUR PRICE) */}
+          <div className="bg-[#111111]/60 border border-white/10 rounded-2xl p-6 sm:p-10">
+            <div className="text-center max-w-2xl mx-auto mb-4">
+              <span className="text-xs font-bold uppercase tracking-widest text-brand-gold bg-brand-gold/10 px-3 py-1 rounded-full border border-brand-gold/30">
+                Optional Budget Estimator
+              </span>
+              <h2 className="text-2xl md:text-3xl text-white font-heading font-bold uppercase tracking-wider mt-4 mb-2">
+                Have a Set Budget? Try Our Budget Estimator
+              </h2>
+              <p className="text-sm text-[#CBD5E1]">
+                Prefer to propose your target price first? Use the estimator below or{' '}
+                <Link to="/contact" className="text-brand-gold hover:underline font-semibold">request a free photo estimate</Link>.
+              </p>
+            </div>
+            <NameYourPrice hideTitle />
+          </div>
+
           {/* CUSTOMER REVIEWS SECTION */}
-          <div className="bg-[#111111] border border-white/10 rounded-xl py-14 px-6 mb-20">
+          <div className="bg-[#111111] border border-white/10 rounded-xl py-14 px-6">
             <div className="max-w-4xl mx-auto">
               <h2 className="text-2xl md:text-3xl text-white font-heading font-bold uppercase tracking-wider mb-3 text-center">
                 What Rome Homeowners &amp; Landlords Say
@@ -161,16 +228,16 @@ function Home() {
               </div>
               <div className="space-y-4 text-sm text-[#CBD5E1] mb-6">
                 <div>
-                  <h3 className="text-white font-bold uppercase tracking-wide text-xs mb-1">How does Name Your Price work?</h3>
-                  <p>Describe your repair, set your target budget, and attach photos. We review and confirm or send a transparent counter-offer—no pushy sales calls.</p>
+                  <h3 className="text-white font-bold uppercase tracking-wide text-xs mb-1">How do estimates and diagnostics work?</h3>
+                  <p>Online and photo estimates are free. When an in-person diagnostic is needed, there is a <span className="font-number font-semibold text-white">$100</span> onsite diagnostic fee that is credited <span className="font-number font-semibold text-white">100%</span> toward your completed repair.</p>
                 </div>
                 <div>
-                  <h3 className="text-white font-bold uppercase tracking-wide text-xs mb-1">What are Verified Service Logs?</h3>
+                  <h3 className="text-white font-bold uppercase tracking-wide text-xs mb-1">What are Verified Service Logs (The Vault)?</h3>
                   <p>Every job is logged in your Customer Portal with timestamps, technician notes, photos, and a scannable audit barcode for insurance, resale, or landlord records.</p>
                 </div>
                 <div>
-                  <h3 className="text-white font-bold uppercase tracking-wide text-xs mb-1">Do you charge for estimates?</h3>
-                  <p>Over-the-phone estimates are free. Onsite evaluations are <span className="font-number font-semibold text-white">$100</span>, credited in full toward your bill when we complete the work.</p>
+                  <h3 className="text-white font-bold uppercase tracking-wide text-xs mb-1">Do you work with landlords &amp; property managers?</h3>
+                  <p>Yes—we handle flat-rate make-ready turnovers, direct tenant scheduling, COI documentation, and multi-property labor blocks.</p>
                 </div>
               </div>
               <Link to="/faq" className="inline-flex items-center gap-2 text-brand-gold hover:text-white font-body font-bold text-xs uppercase tracking-widest transition-colors">
@@ -188,7 +255,7 @@ function Home() {
                 Locally operated out of Rome, Georgia with rapid dispatch across all Floyd County neighborhoods and ZIP codes:
               </p>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
-                {SERVICE_ZIPS.map((item) => (
+                {SITE_CONFIG.serviceZips.map((item) => (
                   <div key={item.zip} className="bg-[#0A0A0A] border border-white/10 rounded-lg p-3 text-center">
                     <span className="block text-brand-gold font-bold font-number text-sm">{item.zip}</span>
                     <span className="block text-[11px] text-[#CBD5E1] mt-0.5">{item.area}</span>

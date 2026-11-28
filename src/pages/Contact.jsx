@@ -4,9 +4,10 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { toast } from 'sonner';
-import { Phone, Mail, Clock, ShieldAlert } from 'lucide-react';
+import { Phone, Mail, Clock, ShieldAlert, Siren } from 'lucide-react';
 import useScrollToTop from '../hooks/useScrollToTop';
 import usePageMeta from '../hooks/usePageMeta';
+import { SITE_CONFIG } from '../config/site';
 import { supabase } from '../lib/supabase';
 import portrait from '../assets/charlesImg.jpg';
 import storeFront from '../assets/storeFront.webp';
@@ -36,9 +37,15 @@ function Contact() {
 
   useEffect(() => {
     const plan = searchParams.get('plan');
+    const interest = searchParams.get('interest');
+    if (interest === 'landlord') {
+      setValue('interest', "I'm a landlord looking for Portfolio Management");
+    }
     if (plan) {
-      setValue('interest', 'I want to sign up for a Maintenance Subscription');
-      setValue('message', `I am interested in enrolling in the ${plan}. Please contact me with next steps.`);
+      if (interest !== 'landlord') {
+        setValue('interest', 'I want to sign up for a Maintenance Subscription');
+      }
+      setValue('message', `I am interested in enrolling in ${plan}. Please contact me with next steps.`);
     }
   }, [searchParams, setValue]);
 
@@ -89,6 +96,33 @@ function Contact() {
           <p className="text-xl text-[#CBD5E1] leading-relaxed max-w-2xl mx-auto drop-shadow-md">
             Stop dealing with property stress. Drop us a line below, and we&apos;ll get back to you with real solutions and honest pricing.
           </p>
+        </div>
+      </section>
+
+      {/* 24/7 Emergency Call Banner */}
+      <section className="max-w-6xl mx-auto px-4 mb-12">
+        <div className="bg-red-950/45 border-2 border-brand-gold rounded-xl p-5 sm:p-6 flex flex-col md:flex-row items-center justify-between gap-4 shadow-xl">
+          <div className="flex items-start sm:items-center gap-4 text-left">
+            <div className="w-12 h-12 rounded-full bg-brand-gold text-[#0A0A0A] flex items-center justify-center shrink-0">
+              <Siren className="w-6 h-6" />
+            </div>
+            <div>
+              <p className="text-brand-gold font-body text-xs font-bold uppercase tracking-widest">24/7 Emergency Dispatch</p>
+              <h2 className="text-white font-heading font-bold text-lg sm:text-xl uppercase tracking-wide">
+                Urgent leak, broken lock, or hazard? Call <span className="font-number text-brand-gold">{SITE_CONFIG.phoneDisplay}</span> now
+              </h2>
+              <p className="text-xs text-[#e2e8f0] mt-0.5">
+                Direct emergency callback within <span className="font-number font-bold">15 minutes</span> &mdash; please call instead of using the contact form for active emergencies.
+              </p>
+            </div>
+          </div>
+          <a
+            href={SITE_CONFIG.phoneHref}
+            className="gold-gradient text-[#0A0A0A] font-number font-bold uppercase tracking-wider text-sm px-6 py-3.5 rounded-md shadow-lg hover:opacity-90 transition-opacity shrink-0 w-full md:w-auto text-center inline-flex items-center justify-center gap-2"
+          >
+            <Phone className="w-4 h-4" />
+            <span>Call {SITE_CONFIG.phoneDisplay}</span>
+          </a>
         </div>
       </section>
 
@@ -237,8 +271,7 @@ function Contact() {
                   className={`w-full bg-[#0A0A0A] border border-white/15 rounded-md px-4 py-3 text-white focus:outline-none focus:border-brand-gold transition-colors ${errors.interest ? 'border-red-500' : ''}`}
                 >
                   <option value="">Select an option...</option>
-                  <option value="I need something fixed right now (Emergency)">I need something fixed right now (Emergency)</option>
-                  <option value="I need a quote for a repair or project">I need a quote for a repair or project</option>
+                  <option value="I need a quote for a repair or project">I need a quote for a repair or project (Free Photo Estimate)</option>
                   <option value="I want to sign up for a Maintenance Subscription">I want to sign up for a Maintenance Subscription</option>
                   <option value="I'm a landlord looking for Portfolio Management">I&apos;m a landlord looking for Portfolio Management</option>
                   <option value="I just have a general question">I just have a general question</option>
@@ -263,8 +296,11 @@ function Contact() {
                 disabled={isSubmitting}
                 className="w-full gold-gradient text-[#0A0A0A] hover:opacity-90 font-heading font-bold uppercase tracking-wider px-8 py-4 rounded-md transition-all text-lg shadow-lg disabled:opacity-70 disabled:cursor-not-allowed cursor-pointer"
               >
-                {isSubmitting ? 'Sending...' : 'Submit Your Request'}
+                {isSubmitting ? 'Sending...' : 'Request Free Photo Estimate'}
               </button>
+              <p className="text-xs text-[#CBD5E1] text-center font-number">
+                {SITE_CONFIG.diagnosticPolicy}
+              </p>
             </form>
           </div>
         </div>

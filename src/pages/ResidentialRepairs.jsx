@@ -43,7 +43,7 @@ function ResidentialRepairs() {
 
           <h2 className="text-3xl text-white font-heading font-bold uppercase tracking-wider mb-6 border-b border-white/10 pb-4">What We Fix:</h2>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-12">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-10">
             <div className="flex items-start bg-[#0A0A0A] p-6 rounded-lg border border-white/10 hover:border-brand-gold/50 transition-colors">
               <div className="w-11 h-11 rounded-lg bg-brand-gold/10 border border-brand-gold/30 flex items-center justify-center text-brand-gold mr-4 shrink-0">
                 <Hammer className="w-5 h-5" />
@@ -82,9 +82,31 @@ function ResidentialRepairs() {
             </div>
           </div>
 
+          {/* Transparent Pricing Block */}
+          <div className="bg-[#0A0A0A] border border-brand-gold/40 rounded-xl p-6 mb-10">
+            <h3 className="text-xl text-brand-gold font-heading font-bold uppercase tracking-wider mb-2">Transparent Pricing</h3>
+            <p className="text-sm text-[#CBD5E1] mb-4 font-number">
+              Free online/photo estimates &bull; <strong className="text-white">$100 onsite diagnostic</strong> (100% credited toward your completed repair).
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-number">
+              <div className="bg-[#111111] border border-white/10 rounded-lg p-3">
+                <span className="block text-[#CBD5E1]">Door, Lock &amp; Hardware</span>
+                <span className="text-brand-gold font-bold text-base">From $95</span>
+              </div>
+              <div className="bg-[#111111] border border-white/10 rounded-lg p-3">
+                <span className="block text-[#CBD5E1]">Drywall Patch &amp; Paint</span>
+                <span className="text-brand-gold font-bold text-base">From $150</span>
+              </div>
+              <div className="bg-[#111111] border border-white/10 rounded-lg p-3">
+                <span className="block text-[#CBD5E1]">Deck &amp; Carpentry Repairs</span>
+                <span className="text-brand-gold font-bold text-base">From $225</span>
+              </div>
+            </div>
+          </div>
+
           <div className="text-center">
             <Link to="/contact" className="gold-gradient text-[#0A0A0A] hover:opacity-90 font-heading font-bold uppercase tracking-wider px-10 py-4 rounded-md transition-all text-lg shadow-lg hover:-translate-y-0.5 inline-block">
-              Request a Repair Estimate
+              Get a Free Photo Estimate
             </Link>
           </div>
         </div>

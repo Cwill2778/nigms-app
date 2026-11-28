@@ -21,31 +21,43 @@ const ROUTES = [
   },
   {
     route: '/services/residential-repairs',
-    title: 'Expert Residential Home Repairs in Rome, GA | Nailed It Property Solutions',
-    description: 'From drywall patching to deck repairs, get reliable, flat-rate residential repair services in Rome, GA.',
+    title: 'Handyman & Residential Repairs in Rome, GA | Nailed It Property Solutions',
+    description: 'From drywall patching to deck repairs, get reliable, flat-rate residential repair services in Rome, GA. Free photo estimates.',
     h1: 'Complete Residential Repairs for Rome Homeowners',
-    body: 'Carpentry, deck restoration, drywall and paint, doors and windows, and general handyman services with transparent flat-rate pricing.',
+    body: 'Carpentry, deck restoration, drywall and paint, doors and windows, and general handyman services with transparent flat-rate pricing. Free photo estimates; $100 onsite diagnostic credited 100% toward completed work.',
+    serviceType: 'Residential Home Repairs & Handyman Services',
   },
   {
     route: '/services/appliance-repair',
-    title: 'Local Appliance Repair Services | Rome, GA',
+    title: 'Appliance Repair Rome, GA | Nailed It Property Solutions',
     description: 'Fast and dependable appliance repair in Rome, GA. We fix refrigerators, ovens, washers, dryers, and more.',
     h1: 'Fast, Reliable Appliance Diagnostics and Repair',
-    body: 'Kitchen, laundry, and utility appliance diagnostics and repair across Rome and Floyd County, Georgia.',
+    body: 'Kitchen, laundry, and utility appliance diagnostics and repair across Rome and Floyd County, Georgia. $100 onsite diagnostic credited 100% toward completed repairs.',
+    serviceType: 'Appliance Diagnostics and Repair',
   },
   {
     route: '/services/emergency-maintenance',
-    title: '24/7 Emergency Property Maintenance | Rome, GA',
+    title: '24/7 Emergency Home Maintenance Rome, GA | Nailed It Property Solutions',
     description: 'Urgent property issue? Nailed It Property Solutions provides rapid 24/7 emergency repairs in Rome, GA.',
     h1: 'Rapid Response When Things Go Wrong',
     body: '24/7 emergency dispatch for active plumbing leaks, critical appliance failures, and compromised doors or locks. Call (706) 237-8184.',
+    serviceType: '24/7 Emergency Property Maintenance',
   },
   {
     route: '/maintenance-plans',
-    title: 'Maintenance Plans & Labor Blocks | Rome, GA | Nailed It Property Solutions',
+    title: 'Home Maintenance Plans Rome, GA | Nailed It Property Solutions',
     description: 'Explore flat-rate home maintenance subscriptions starting at $49/mo and discounted pre-purchased labor blocks in Rome & Floyd County, GA.',
     h1: 'Stop Chasing Repairs. Start Protecting Your Property.',
     body: 'Core Tier ($49/mo), Advanced Tier ($129/mo), Premier Tier ($199/mo), and 5-hr, 10-hr, and 20-hr Discounted Labor Blocks.',
+    serviceType: 'Preventative Home Maintenance Subscriptions',
+  },
+  {
+    route: '/landlords',
+    title: 'Landlord & Rental Turnover Maintenance Rome, GA | Nailed It Property Solutions',
+    description: 'Flat-rate rental turnovers, tenant repair dispatch, COI documentation, and multi-property maintenance plans for Rome & Floyd County landlords.',
+    h1: 'Portfolio Management Without the Headache',
+    body: 'Make-ready rental turnovers, direct tenant scheduling, Certificates of Insurance (COI), and verified condition logs via The Vault.',
+    serviceType: 'Landlord Maintenance & Rental Turnovers',
   },
   {
     route: '/name-your-price',
@@ -173,6 +185,27 @@ for (const page of ROUTES) {
       '<div id="root"></div>',
       `<div id="root"><main style="background:#0A0A0A;color:#FDFBF7;padding:48px 16px;font-family:sans-serif;max-width:960px;margin:0 auto;"><h1>${escapeHtml(page.h1)}</h1><p>${escapeHtml(page.body)}</p><p>Phone: (706) 237-8184 | Email: info@naileditpropertysolutions.com | Rome &amp; Floyd County, GA</p></main></div>`
     );
+
+  if (page.serviceType) {
+    const serviceSchema = JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'Service',
+      serviceType: page.serviceType,
+      provider: {
+        '@type': 'HomeAndConstructionBusiness',
+        name: 'Nailed It Property Solutions LLC',
+        telephone: '+1-706-237-8184',
+        url: BASE_URL,
+      },
+      areaServed: {
+        '@type': 'AdministrativeArea',
+        name: 'Rome and Floyd County, GA',
+      },
+      description: page.description,
+      url: canonical,
+    });
+    html = html.replace('</head>', `<script type="application/ld+json">${serviceSchema}</script>\n</head>`);
+  }
 
   if (page.route === '/') {
     fs.writeFileSync(templatePath, html, 'utf8');

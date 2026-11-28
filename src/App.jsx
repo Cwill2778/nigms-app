@@ -47,6 +47,7 @@ function App() {
 
             {/* Core Pages */}
             <Route path="maintenance-plans" element={<MaintenancePlans />} />
+            <Route path="landlords" element={<LandlordSolutions />} />
             <Route path="landlord-solutions" element={<LandlordSolutions />} />
             <Route path="what-we-do" element={<WhatWeDo />} />
             <Route path="about" element={<AboutUs />} />

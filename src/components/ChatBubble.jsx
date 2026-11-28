@@ -82,7 +82,7 @@ function ChatBubble() {
   }
 
   return (
-    <div className="fixed z-50 bottom-6 right-6 md:bottom-8 md:right-8 font-body flex flex-col items-end">
+    <div className="fixed z-50 bottom-20 right-4 md:bottom-8 md:right-8 font-body flex flex-col items-end">
       {open && (
         <div className="mb-6 w-[340px] max-w-[calc(100vw-32px)] bg-[#111111] border border-white/10 rounded-xl shadow-[0_12px_40px_rgba(0,0,0,0.8)] overflow-hidden flex flex-col animate-[pageFadeIn_0.2s_ease-out]">
           

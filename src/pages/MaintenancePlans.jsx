@@ -4,6 +4,7 @@ import { CheckCircle2, Clock } from 'lucide-react';
 import useScrollToTop from '../hooks/useScrollToTop';
 import usePageMeta from '../hooks/usePageMeta';
 import TestimonialCarousel from '../components/TestimonialCarousel';
+import VaultShowcase from '../components/VaultShowcase';
 import deckStain from '../assets/deckStainBeforeAndAfter.webp';
 
 function FAQAccordion({ question, answer }) {
@@ -195,6 +196,11 @@ function MaintenancePlans() {
               </div>
             ))}
           </div>
+        </div>
+
+        {/* See Inside The Vault */}
+        <div className="mb-24">
+          <VaultShowcase />
         </div>
 
         {/* Social Proof */}

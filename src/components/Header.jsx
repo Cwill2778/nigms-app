@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Phone, MapPin, LogOut, Menu, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { SITE_CONFIG } from '../config/site';
 import logo from '../assets/logo.png';
 
 function Header() {
@@ -30,34 +31,29 @@ function Header() {
   const toggleMenu = () => setMenuOpen(!menuOpen);
   const closeMenu = () => setMenuOpen(false);
 
-  const baseNavLinks = [
-    { name: 'Home', path: '/' },
+  const navLinks = [
     { name: 'Services', path: '/services' },
     { name: 'Plans', path: '/maintenance-plans' },
+    { name: 'For Landlords', path: '/landlords' },
     { name: 'About', path: '/about' },
-    { name: 'What We Do', path: '/what-we-do' },
     { name: 'Contact', path: '/contact' },
   ];
-
-  const navLinks = session
-    ? [...baseNavLinks, { name: 'Portal', path: '/dashboard' }]
-    : [...baseNavLinks, { name: 'Login', path: '/login' }];
 
   return (
     <header className="sticky top-0 z-50 shadow-2xl flex flex-col">
       {/* Top Gold Bar */}
       <div className="gold-gradient w-full py-1.5 px-4 text-center text-[#0A0A0A] font-body text-xs font-bold tracking-widest uppercase shadow-md z-20">
         <a
-          href="tel:+17062378184"
+          href={SITE_CONFIG.phoneHref}
           className="inline-flex items-center gap-1.5 hover:underline font-number"
         >
           <Phone className="w-3.5 h-3.5 shrink-0" strokeWidth={2.5} />
-          <span>Phone: (706) 237-8184</span>
+          <span>Phone: {SITE_CONFIG.phoneDisplay}</span>
         </a>
         <span className="hidden md:inline mx-4">|</span>
         <span className="hidden md:inline-flex items-center gap-1.5">
           <MapPin className="w-3.5 h-3.5 shrink-0" strokeWidth={2.5} />
-          <span>Serving Rome &amp; Floyd County, GA</span>
+          <span>Serving {SITE_CONFIG.serviceArea}</span>
         </span>
       </div>
 
@@ -76,8 +72,8 @@ function Header() {
               </Link>
             </div>
 
-            {/* Desktop Nav */}
-            <nav className="hidden lg:flex space-x-6 xl:space-x-9">
+            {/* Desktop Nav (5 core links) */}
+            <nav className="hidden lg:flex space-x-8 xl:space-x-10">
               {navLinks.map((link) => (
                 <Link
                   key={link.name}
@@ -89,24 +85,40 @@ function Header() {
               ))}
             </nav>
 
-            {/* Desktop CTA */}
-            <div className="hidden lg:flex items-center gap-3">
+            {/* Desktop Utility + Unified Primary CTA */}
+            <div className="hidden lg:flex items-center gap-4">
+              {session ? (
+                <>
+                  <Link
+                    to="/dashboard"
+                    className="text-[#CBD5E1] hover:text-brand-gold font-body font-semibold tracking-wider uppercase text-xs transition-colors"
+                  >
+                    Portal
+                  </Link>
+                  <button
+                    onClick={handleLogout}
+                    className="bg-[#1a1a1a] hover:bg-[#252525] border border-white/10 text-[#CBD5E1] hover:text-red-400 font-heading font-bold uppercase tracking-wider px-3 py-2 rounded-sm transition-colors text-xs cursor-pointer flex items-center gap-1.5"
+                    title="Sign Out"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>Sign Out</span>
+                  </button>
+                </>
+              ) : (
+                <Link
+                  to="/login"
+                  className="text-[#CBD5E1] hover:text-brand-gold font-body font-semibold tracking-wider uppercase text-xs transition-colors"
+                >
+                  Login
+                </Link>
+              )}
+
               <Link
-                to="/name-your-price"
+                to="/contact"
                 className="gold-gradient text-[#0A0A0A] px-5 py-2.5 font-body font-bold tracking-widest text-xs rounded-sm hover:opacity-90 transition-opacity shadow-lg whitespace-nowrap"
               >
-                REQUEST QUOTE
+                REQUEST ESTIMATE
               </Link>
-              {session && (
-                <button
-                  onClick={handleLogout}
-                  className="bg-[#1a1a1a] hover:bg-[#252525] border border-white/10 text-[#CBD5E1] hover:text-red-400 font-heading font-bold uppercase tracking-wider px-3.5 py-2.5 rounded-sm transition-colors text-xs cursor-pointer flex items-center gap-1.5"
-                  title="Sign Out"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span>Sign Out</span>
-                </button>
-              )}
             </div>
 
             {/* Mobile menu button */}
@@ -137,13 +149,20 @@ function Header() {
                 {link.name}
               </Link>
             ))}
-            <div className="pt-4 px-4 space-y-2">
+            <Link
+              to={session ? '/dashboard' : '/login'}
+              onClick={closeMenu}
+              className="block px-3 py-2.5 rounded-md text-xs font-body font-semibold tracking-widest text-[#CBD5E1] hover:text-brand-gold transition-colors uppercase"
+            >
+              {session ? 'Customer Portal' : 'Client Login'}
+            </Link>
+            <div className="pt-3 px-4 space-y-2">
               <Link
-                to="/name-your-price"
+                to="/contact"
                 onClick={closeMenu}
                 className="block gold-gradient text-[#0A0A0A] w-full px-6 py-3 font-body font-bold tracking-widest text-sm rounded-sm shadow-lg"
               >
-                REQUEST QUOTE
+                REQUEST ESTIMATE
               </Link>
               {session && (
                 <button

@@ -51,6 +51,28 @@ function EmergencyMaintenance() {
             </li>
           </ul>
 
+          {/* Transparent Pricing Block */}
+          <div className="bg-[#0A0A0A] border border-brand-gold/40 rounded-xl p-6 mb-10">
+            <h3 className="text-xl text-brand-gold font-heading font-bold uppercase tracking-wider mb-2">Transparent Emergency Pricing</h3>
+            <p className="text-sm text-[#CBD5E1] mb-4 font-number">
+              Upfront flat-rate stabilization quotes before work begins. Standard <strong className="text-white">$100 onsite diagnostic</strong> is credited 100% toward completed repairs (after-hours dispatch premium quoted clearly on call).
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-number">
+              <div className="bg-[#111111] border border-white/10 rounded-lg p-3">
+                <span className="block text-[#CBD5E1]">Leak Shutoff &amp; Stabilization</span>
+                <span className="text-brand-gold font-bold text-base">From $150</span>
+              </div>
+              <div className="bg-[#111111] border border-white/10 rounded-lg p-3">
+                <span className="block text-[#CBD5E1]">Door / Lock Securing</span>
+                <span className="text-brand-gold font-bold text-base">From $135</span>
+              </div>
+              <div className="bg-[#111111] border border-white/10 rounded-lg p-3">
+                <span className="block text-[#CBD5E1]">Board-Up &amp; Storm Tarping</span>
+                <span className="text-brand-gold font-bold text-base">From $195</span>
+              </div>
+            </div>
+          </div>
+
           <div className="text-center">
             <a href="tel:+17062378184" className="gold-gradient text-[#0A0A0A] hover:opacity-90 font-number font-bold uppercase tracking-wider px-10 py-5 rounded-md transition-all text-2xl shadow-lg hover:-translate-y-0.5 inline-flex items-center gap-3">
               <Phone className="w-6 h-6 shrink-0" />

@@ -64,6 +64,28 @@ function ApplianceRepair() {
             </div>
           </div>
 
+          {/* Transparent Pricing Block */}
+          <div className="bg-[#0A0A0A] border border-brand-gold/40 rounded-xl p-6 mb-10">
+            <h3 className="text-xl text-brand-gold font-heading font-bold uppercase tracking-wider mb-2">Transparent Pricing</h3>
+            <p className="text-sm text-[#CBD5E1] mb-4 font-number">
+              Free online/photo estimates &bull; <strong className="text-white">$100 onsite diagnostic</strong> (100% credited toward your completed repair).
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-number">
+              <div className="bg-[#111111] border border-white/10 rounded-lg p-3">
+                <span className="block text-[#CBD5E1]">Dryer Vent &amp; Thermal Fix</span>
+                <span className="text-brand-gold font-bold text-base">From $115</span>
+              </div>
+              <div className="bg-[#111111] border border-white/10 rounded-lg p-3">
+                <span className="block text-[#CBD5E1]">Washer / Dishwasher Drain</span>
+                <span className="text-brand-gold font-bold text-base">From $135</span>
+              </div>
+              <div className="bg-[#111111] border border-white/10 rounded-lg p-3">
+                <span className="block text-[#CBD5E1]">Oven / Fridge Diagnostics</span>
+                <span className="text-brand-gold font-bold text-base">From $145</span>
+              </div>
+            </div>
+          </div>
+
           <div className="text-center">
             <Link to="/contact" className="gold-gradient text-[#0A0A0A] hover:opacity-90 font-heading font-bold uppercase tracking-wider px-10 py-4 rounded-md transition-all text-lg shadow-lg hover:-translate-y-0.5 inline-block">
               Schedule an Appliance Diagnostic

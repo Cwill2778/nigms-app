@@ -2,6 +2,7 @@ import { Outlet } from 'react-router-dom';
 import Header from './Header';
 import Footer from './Footer';
 import ChatBubble from './ChatBubble';
+import MobileBottomBar from './MobileBottomBar';
 import useScrollToTop from '../hooks/useScrollToTop';
 import usePageTracker from '../hooks/usePageTracker';
 import useScrollDepthTracker from '../hooks/useScrollDepthTracker';
@@ -29,6 +30,7 @@ function Layout() {
       </main>
       <Footer />
       <ChatBubble />
+      <MobileBottomBar />
     </div>
   );
 }
