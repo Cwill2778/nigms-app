@@ -15,9 +15,9 @@ const TURNOVER_ITEMS = [
 ];
 
 const LABOR_PACKAGES = [
-  { name: '5-Hour Turnover Block', price: '$425', rate: '$85/hr', note: 'Great for single-unit punch lists' },
-  { name: '10-Hour Portfolio Block', price: '$800', rate: '$80/hr', note: 'Ideal for 2–5 rental doors' },
-  { name: '20-Hour Investor Block', price: '$1,500', rate: '$75/hr', note: 'Multi-unit turnovers & priority dispatch' },
+  { id: 'labor_5', name: '5-Hour Turnover Block', price: '$425', rate: '$85/hr', note: 'Great for single-unit punch lists' },
+  { id: 'labor_10', name: '10-Hour Portfolio Block', price: '$800', rate: '$80/hr', note: 'Ideal for 2–5 rental doors' },
+  { id: 'labor_20', name: '20-Hour Investor Block', price: '$1,500', rate: '$75/hr', note: 'Multi-unit turnovers & priority dispatch' },
 ];
 
 function LandlordSolutions() {
@@ -136,10 +136,10 @@ function LandlordSolutions() {
                   <p className="text-xs text-[#CBD5E1] mb-5">{pkg.note}</p>
                 </div>
                 <Link
-                  to={`/contact?interest=landlord&plan=${encodeURIComponent(pkg.name)}`}
+                  to={`/checkout?tier=${pkg.id}`}
                   className="text-center border border-brand-gold text-brand-gold hover:bg-brand-gold hover:text-[#0A0A0A] font-heading font-bold uppercase tracking-wider text-xs py-2.5 rounded transition-colors"
                 >
-                  Select Block
+                  Purchase Block
                 </Link>
               </div>
             ))}

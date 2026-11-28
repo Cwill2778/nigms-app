@@ -29,6 +29,7 @@ function FAQAccordion({ question, answer }) {
 
 const LABOR_BLOCKS = [
   {
+    id: 'labor_5',
     name: '5-Hour Punch-List Block',
     price: '$425',
     rate: '$85/hr (Save $15/hr)',
@@ -36,6 +37,7 @@ const LABOR_BLOCKS = [
     perks: ['Valid for 12 months', 'Priority scheduling', 'Verified service log entry'],
   },
   {
+    id: 'labor_10',
     name: '10-Hour Property Block',
     price: '$800',
     rate: '$80/hr (Save $20/hr)',
@@ -43,6 +45,7 @@ const LABOR_BLOCKS = [
     perks: ['Valid for 12 months', 'Split across multiple visits', 'Full photo audit & dossier'],
   },
   {
+    id: 'labor_20',
     name: '20-Hour Portfolio Block',
     price: '$1,500',
     rate: '$75/hr (Save $25/hr)',
@@ -99,7 +102,7 @@ function MaintenancePlans() {
               </ul>
             </div>
             <div className="mt-auto pt-6 text-center">
-              <Link to="/contact?plan=Core+Tier+($49/mo)" className="w-full border border-brand-gold text-brand-gold hover:bg-brand-gold hover:text-[#0A0A0A] font-heading font-bold uppercase tracking-wider px-6 py-3 rounded transition-colors inline-block text-sm">
+              <Link to="/checkout?tier=core" className="w-full border border-brand-gold text-brand-gold hover:bg-brand-gold hover:text-[#0A0A0A] font-heading font-bold uppercase tracking-wider px-6 py-3 rounded transition-colors inline-block text-sm">
                 Select Core Tier
               </Link>
             </div>
@@ -123,7 +126,7 @@ function MaintenancePlans() {
               </ul>
             </div>
             <div className="mt-auto pt-6 text-center">
-              <Link to="/contact?plan=Advanced+Tier+($129/mo)" className="w-full gold-gradient text-[#0A0A0A] hover:opacity-90 font-heading font-bold uppercase tracking-wider px-6 py-3 rounded transition-opacity inline-block text-sm shadow-lg">
+              <Link to="/checkout?tier=advanced" className="w-full gold-gradient text-[#0A0A0A] hover:opacity-90 font-heading font-bold uppercase tracking-wider px-6 py-3 rounded transition-opacity inline-block text-sm shadow-lg">
                 Select Advanced Tier
               </Link>
             </div>
@@ -146,7 +149,7 @@ function MaintenancePlans() {
               </ul>
             </div>
             <div className="mt-auto pt-6 text-center">
-              <Link to="/contact?plan=Premier+Tier+($199/mo)" className="w-full border border-brand-gold text-brand-gold hover:bg-brand-gold hover:text-[#0A0A0A] font-heading font-bold uppercase tracking-wider px-6 py-3 rounded transition-colors inline-block text-sm">
+              <Link to="/checkout?tier=premier" className="w-full border border-brand-gold text-brand-gold hover:bg-brand-gold hover:text-[#0A0A0A] font-heading font-bold uppercase tracking-wider px-6 py-3 rounded transition-colors inline-block text-sm">
                 Select Premier Tier
               </Link>
             </div>
@@ -188,10 +191,10 @@ function MaintenancePlans() {
                   ))}
                 </ul>
                 <Link
-                  to={`/contact?plan=${encodeURIComponent(`${block.name} (${block.price})`)}`}
+                  to={`/checkout?tier=${block.id}`}
                   className="w-full text-center border border-brand-gold text-brand-gold hover:bg-brand-gold hover:text-[#0A0A0A] font-heading font-bold uppercase tracking-wider px-5 py-3 rounded transition-colors text-xs"
                 >
-                  Reserve {block.name.split(' ')[0]} Block
+                  Purchase {block.name.split(' ')[0]} Block
                 </Link>
               </div>
             ))}
@@ -238,7 +241,7 @@ function MaintenancePlans() {
         </div>
 
         <div className="text-center">
-          <Link to="/contact?plan=Maintenance+Plan+Consultation" className="gold-gradient text-[#0A0A0A] hover:opacity-90 font-heading font-bold uppercase tracking-wider px-12 py-5 rounded-md transition-all text-xl shadow-lg hover:-translate-y-0.5 inline-block">
+          <Link to="/checkout?tier=advanced" className="gold-gradient text-[#0A0A0A] hover:opacity-90 font-heading font-bold uppercase tracking-wider px-12 py-5 rounded-md transition-all text-xl shadow-lg hover:-translate-y-0.5 inline-block">
             Sign Up for a Maintenance Plan
           </Link>
         </div>
