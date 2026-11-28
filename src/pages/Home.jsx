@@ -19,6 +19,7 @@ import logoSeal from '../assets/logo.png';
 import heroImage from '../assets/skyOverRome.jpg';
 import NameYourPrice from '../components/NameYourPrice';
 import TestimonialCarousel from '../components/TestimonialCarousel';
+import QuickReviewForm from '../components/QuickReviewForm';
 import VaultShowcase from '../components/VaultShowcase';
 import BeforeAfterGallery from '../components/BeforeAfterGallery';
 
@@ -202,19 +203,25 @@ function Home() {
             <NameYourPrice hideTitle />
           </div>
 
-          {/* CUSTOMER REVIEWS SECTION */}
-          <div className="bg-[#111111] border border-white/10 rounded-xl py-14 px-6">
-            <div className="max-w-4xl mx-auto">
-              <h2 className="text-2xl md:text-3xl text-white font-heading font-bold uppercase tracking-wider mb-3 text-center">
-                What Rome Homeowners &amp; Landlords Say
-              </h2>
-              <div className="h-1 w-16 bg-brand-gold mx-auto mb-10"></div>
-              <TestimonialCarousel />
-              <div className="text-center mt-8">
-                <Link to="/reviews" className="inline-flex items-center gap-2 text-brand-gold hover:text-white font-body font-bold text-xs uppercase tracking-widest transition-colors">
-                  <span>Read All Reviews or Leave Feedback</span>
-                  <ArrowRight className="w-4 h-4" />
-                </Link>
+          {/* CUSTOMER REVIEWS SECTION (2-Column: Testimonials Left + Leave Review Right) */}
+          <div className="bg-[#111111] border border-white/10 rounded-xl py-12 px-6 md:px-10">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+              <div className="lg:col-span-7">
+                <h2 className="text-2xl md:text-3xl text-white font-heading font-bold uppercase tracking-wider mb-3 text-center">
+                  What Rome Homeowners &amp; Landlords Say
+                </h2>
+                <div className="h-1 w-16 bg-brand-gold mx-auto mb-8"></div>
+                <TestimonialCarousel />
+                <div className="text-center mt-6">
+                  <Link to="/reviews" className="inline-flex items-center gap-2 text-brand-gold hover:text-white font-body font-bold text-xs uppercase tracking-widest transition-colors">
+                    <span>Read All Reviews</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </Link>
+                </div>
+              </div>
+
+              <div className="lg:col-span-5">
+                <QuickReviewForm />
               </div>
             </div>
           </div>
