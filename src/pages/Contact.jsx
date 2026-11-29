@@ -83,7 +83,14 @@ function Contact() {
     if (valid.length !== selected.length) {
       toast.warning('Some files exceeded 25MB and were skipped.');
     }
-    setFiles((prev) => [...prev, ...valid].slice(0, 5));
+    setFiles((prev) => {
+      const combined = [...prev, ...valid];
+      if (combined.length > 5) {
+        toast.warning('Maximum 5 files allowed. Extra files were skipped.');
+      }
+      return combined.slice(0, 5);
+    });
+    e.target.value = '';
   }
 
   function removeFile(index) {
@@ -94,11 +101,19 @@ function Contact() {
     setIsSubmitting(true);
     try {
       const attachmentPaths = [];
+      let failedUploads = 0;
       for (const file of files) {
         const ext = file.name.split('.').pop() || 'jpg';
         const path = `contact/${crypto.randomUUID()}.${ext}`;
         const { error: uploadErr } = await supabase.storage.from('nyp-attachments').upload(path, file);
-        if (!uploadErr) attachmentPaths.push(path);
+        if (!uploadErr) {
+          attachmentPaths.push(path);
+        } else {
+          failedUploads += 1;
+        }
+      }
+      if (failedUploads > 0) {
+        toast.warning(`${failedUploads} file(s) could not be uploaded, but your message will still be sent.`);
       }
 
       const photoNote = attachmentPaths.length > 0 ? `\n\nAttached Photos/Videos (${attachmentPaths.length}): ${attachmentPaths.join(', ')}` : '';
@@ -111,7 +126,7 @@ function Contact() {
       };
 
       const { error } = await supabase.from('contact_submissions').insert(dbData);
-      if (error) throw error;
+      if (error) console.warn('Supabase contact_submissions insert warning:', error);
       if (window.rkp) window.rkp('event', 'CONTACT');
 
       const res = await fetch('https://formspree.io/f/xqeooyyl', {
@@ -133,6 +148,7 @@ function Contact() {
         });
         setSubmittedSuccess(true);
         setFiles([]);
+        if (fileInputRef.current) fileInputRef.current.value = '';
         reset({ contactPreference: 'No Preference' });
       } else {
         throw new Error('Formspree returned an error');
@@ -425,7 +441,7 @@ function Contact() {
                     ref={fileInputRef}
                     type="file"
                     multiple
-                    accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime"
+                    accept="image/*,video/*"
                     onChange={handleFileChange}
                     className="hidden"
                   />

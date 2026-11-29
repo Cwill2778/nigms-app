@@ -202,7 +202,7 @@ export function PropertyRecordsPanel() {
                         <td><span style={{ padding: '2px 8px', background: 'var(--admin-panel)', borderRadius: '10px', fontSize: '0.75rem', color: 'var(--accent)' }}>{r.service_type}</span></td>
                         <td>{r.description}</td>
                         <td>{r.performed_by}</td>
-                        <td>{r.cost ? $ : '-'}</td>
+                        <td>{r.cost ? `$${r.cost}` : '-'}</td>
                         <td>
                           <button className="btn-sm btn-sm--danger" onClick={() => deleteRecord(r.id)}>Del</button>
                         </td>
