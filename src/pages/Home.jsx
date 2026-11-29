@@ -84,21 +84,21 @@ function Home() {
 
       {/* FULL-BLEED HERO SECTION */}
       <section
-        className="relative w-full min-h-[82vh] flex flex-col items-center justify-center bg-cover bg-center text-center px-4 py-16"
+        className="relative w-full min-h-[58vh] md:min-h-[64vh] flex flex-col items-center justify-center bg-cover bg-center text-center px-4 py-10 md:py-12"
         style={{ backgroundImage: `url(${heroImage})` }}
       >
         <div className="absolute inset-0 bg-black/65"></div>
 
         <div className="relative z-10 max-w-5xl mx-auto flex flex-col items-center">
-          <h1 className="text-4xl md:text-5xl lg:text-[4rem] text-brand-gold font-heading font-bold uppercase tracking-wide leading-tight mb-6 drop-shadow-2xl">
+          <h1 className="text-3xl md:text-4xl lg:text-[3.25rem] text-brand-gold font-heading font-bold uppercase tracking-wide leading-tight mb-4 drop-shadow-2xl">
             PREMIUM PROPERTY SOLUTIONS IN<br />ROME &amp; FLOYD COUNTY, GEORGIA
           </h1>
-          <p className="text-lg md:text-xl text-white font-body font-medium mb-10 tracking-wide drop-shadow-md">
+          <p className="text-base md:text-lg text-white font-body font-medium mb-6 tracking-wide drop-shadow-md">
             Keeping homes ready, repairs reliable, and property history protected.
           </p>
 
           {/* Circular Seal */}
-          <div className="w-32 h-32 md:w-40 md:h-40 rounded-full border-4 border-brand-gold p-1 bg-black/50 backdrop-blur-sm mb-10 flex items-center justify-center shadow-[0_0_30px_rgba(197,160,89,0.3)]">
+          <div className="w-24 h-24 md:w-28 md:h-28 rounded-full border-4 border-brand-gold p-1 bg-black/50 backdrop-blur-sm mb-7 flex items-center justify-center shadow-[0_0_30px_rgba(197,160,89,0.3)]">
             <img src={logoSeal} alt="Nailed It Seal" className="w-full h-full object-contain drop-shadow-lg" />
           </div>
 
