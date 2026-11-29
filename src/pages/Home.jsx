@@ -1,3 +1,4 @@
+import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import {
   CalendarCheck,
@@ -11,6 +12,8 @@ import {
   HelpCircle,
   ArrowRight,
   SlidersHorizontal,
+  Star,
+  X,
 } from 'lucide-react';
 import useScrollReveal from '../hooks/useScrollReveal';
 import usePageMeta from '../hooks/usePageMeta';
@@ -29,6 +32,35 @@ function Home() {
     'Property Maintenance & Home Repairs Rome, GA | Nailed It Property Solutions',
     'Trusted residential repairs, appliance diagnostics, rental turnovers, and 24/7 emergency maintenance in Rome & Floyd County, GA. Free photo estimates.'
   );
+
+  const reviewsSectionRef = useRef(null);
+  const [showReviewPrompt, setShowReviewPrompt] = useState(false);
+
+  useEffect(() => {
+    try {
+      const seen = localStorage.getItem('nips_review_prompt_seen');
+      if (!seen) {
+        const timer = setTimeout(() => setShowReviewPrompt(true), 1200);
+        return () => clearTimeout(timer);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  function dismissReviewPrompt() {
+    try {
+      localStorage.setItem('nips_review_prompt_seen', 'true');
+    } catch {
+      // Ignore storage errors
+    }
+    setShowReviewPrompt(false);
+  }
+
+  function handleGoToReview() {
+    dismissReviewPrompt();
+    reviewsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
 
   return (
     <div className="w-full bg-[#0A0A0A] text-white">
@@ -204,7 +236,7 @@ function Home() {
           </div>
 
           {/* CUSTOMER REVIEWS SECTION (2-Column: Testimonials Left + Leave Review Right) */}
-          <div className="bg-[#111111] border border-white/10 rounded-xl py-12 px-6 md:px-10">
+          <div id="homepage-reviews" ref={reviewsSectionRef} className="bg-[#111111] border border-white/10 rounded-xl py-12 px-6 md:px-10 scroll-mt-28">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
               <div className="lg:col-span-7">
                 <h2 className="text-2xl md:text-3xl text-white font-heading font-bold uppercase tracking-wider mb-3 text-center">
@@ -279,6 +311,56 @@ function Home() {
         </div>
       </section>
 
+      {/* ONE-TIME VISITOR REVIEW POPUP */}
+      {showReviewPrompt && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="review-prompt-title"
+        >
+          <div className="bg-[#111111] border-2 border-brand-gold rounded-2xl max-w-md w-full p-6 sm:p-8 shadow-2xl relative text-center space-y-5">
+            <button
+              type="button"
+              onClick={dismissReviewPrompt}
+              aria-label="Close popup"
+              className="absolute top-3.5 right-3.5 text-[#CBD5E1] hover:text-white p-1 cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <div className="w-14 h-14 rounded-full bg-brand-gold/15 border border-brand-gold flex items-center justify-center text-brand-gold mx-auto">
+              <Star className="w-7 h-7 fill-[#C5A059]" />
+            </div>
+
+            <div>
+              <h2 id="review-prompt-title" className="text-2xl text-white font-heading font-bold uppercase tracking-wider mb-2">
+                Here to Leave a Review?
+              </h2>
+              <p className="text-sm text-[#CBD5E1] leading-relaxed">
+                Have you worked with Nailed It Property Solutions recently? Share your experience on our site and Google Reviews!
+              </p>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-3 pt-1">
+              <button
+                type="button"
+                onClick={handleGoToReview}
+                className="flex-1 gold-gradient text-[#0A0A0A] font-heading font-bold uppercase tracking-wider text-xs py-3.5 px-4 rounded-md hover:opacity-90 transition-opacity cursor-pointer shadow-lg"
+              >
+                Yes, Leave a Review
+              </button>
+              <button
+                type="button"
+                onClick={dismissReviewPrompt}
+                className="flex-1 bg-[#1a1a1a] hover:bg-white/10 border border-white/15 text-[#CBD5E1] hover:text-white font-heading font-bold uppercase tracking-wider text-xs py-3.5 px-4 rounded-md transition-colors cursor-pointer"
+              >
+                No, Just Browsing
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
