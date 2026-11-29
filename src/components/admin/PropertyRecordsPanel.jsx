@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { ShieldCheck, Plus, Search } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 
 export function PropertyRecordsPanel() {
@@ -9,6 +10,9 @@ export function PropertyRecordsPanel() {
 
   const [activeTab, setActiveTab] = useState('logs');
   const [records, setRecords] = useState([]);
+  const [recentFeed, setRecentFeed] = useState([]);
+  const [feedSearch, setFeedSearch] = useState('');
+  const [loadingFeed, setLoadingFeed] = useState(true);
   const [equipment, setEquipment] = useState([]);
 
   const [showLogForm, setShowLogForm] = useState(false);
@@ -17,7 +21,7 @@ export function PropertyRecordsPanel() {
     service_date: new Date().toISOString().split('T')[0],
     description: '',
     cost: '',
-    performed_by: 'Nailed It Property Services',
+    performed_by: 'Nailed It Property Solutions',
   });
 
   const [showEqForm, setShowEqForm] = useState(false);
@@ -33,6 +37,7 @@ export function PropertyRecordsPanel() {
 
   useEffect(() => {
     fetchCustomers();
+    fetchRecentFeed();
   }, []);
 
   useEffect(() => {
@@ -56,6 +61,17 @@ export function PropertyRecordsPanel() {
     setCustomers(data || []);
   }
 
+  async function fetchRecentFeed() {
+    setLoadingFeed(true);
+    const { data } = await supabase
+      .from('property_records')
+      .select('*, customer_properties(address_line1, city)')
+      .order('service_date', { ascending: false })
+      .limit(30);
+    setRecentFeed(data || []);
+    setLoadingFeed(false);
+  }
+
   async function fetchProperties(customerId) {
     const { data } = await supabase.from('customer_properties').select('*').eq('customer_id', customerId);
     setProperties(data || []);
@@ -73,7 +89,7 @@ export function PropertyRecordsPanel() {
 
   async function handleAddLog(e) {
     e.preventDefault();
-    const costInCents = logForm.cost ? parseInt(parseFloat(logForm.cost) * 100) : null;
+    const costInCents = logForm.cost ? Math.round(parseFloat(logForm.cost) * 100) : null;
     const { error } = await supabase.from('property_records').insert({
       property_id: selectedPropertyId,
       service_type: logForm.service_type,
@@ -81,7 +97,7 @@ export function PropertyRecordsPanel() {
       description: logForm.description,
       cost: costInCents,
       performed_by: logForm.performed_by,
-      verified: true
+      verified: true,
     });
     if (error) {
       alert('Error saving record: ' + error.message);
@@ -89,6 +105,7 @@ export function PropertyRecordsPanel() {
       setShowLogForm(false);
       setLogForm({ ...logForm, description: '', cost: '' });
       fetchRecords(selectedPropertyId);
+      fetchRecentFeed();
     }
   }
 
@@ -112,7 +129,8 @@ export function PropertyRecordsPanel() {
   async function deleteRecord(id) {
     if (!confirm('Delete this record?')) return;
     await supabase.from('property_records').delete().eq('id', id);
-    fetchRecords(selectedPropertyId);
+    if (selectedPropertyId) fetchRecords(selectedPropertyId);
+    fetchRecentFeed();
   }
 
   async function deleteEquipment(id) {
@@ -121,69 +139,137 @@ export function PropertyRecordsPanel() {
     fetchEquipment(selectedPropertyId);
   }
 
+  const filteredFeed = recentFeed.filter((item) => {
+    if (!feedSearch.trim()) return true;
+    const q = feedSearch.toLowerCase();
+    return (
+      (item.description || '').toLowerCase().includes(q) ||
+      (item.service_type || '').toLowerCase().includes(q) ||
+      (item.performed_by || '').toLowerCase().includes(q) ||
+      (item.customer_properties?.address_line1 || '').toLowerCase().includes(q)
+    );
+  });
+
   return (
     <>
-      <h2>?? Property Records (Verified Upkeep)</h2>
-      
-      <div style={{ display: 'flex', gap: '16px', marginBottom: '24px', background: 'var(--bg-primary)', padding: '16px', borderRadius: '4px', border: '1px solid var(--border)' }}>
-        <div style={{ flex: 1 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '12px' }}>
+        <h2 style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: '10px' }}>
+          <ShieldCheck size={22} color="var(--admin-accent)" />
+          <span>Property Records (Verified Upkeep)</span>
+        </h2>
+        {selectedPropertyId && (
+          <button
+            className="cta-button"
+            style={{ padding: '8px 14px', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+            onClick={() => { setActiveTab('logs'); setShowLogForm(true); }}
+          >
+            <Plus size={14} />
+            <span>Log Service</span>
+          </button>
+        )}
+      </div>
+
+      <div style={{ display: 'flex', gap: '16px', marginBottom: '24px', background: 'var(--bg-primary)', padding: '16px', borderRadius: '4px', border: '1px solid var(--border)', flexWrap: 'wrap' }}>
+        <div style={{ flex: 1, minWidth: '220px' }}>
           <label>Select Customer</label>
           <select value={selectedCustomerId} onChange={(e) => setSelectedCustomerId(e.target.value)} style={{ width: '100%', padding: '8px', background: 'var(--admin-bg)', color: 'var(--text)', border: '1px solid var(--border)' }}>
-            <option value="">-- Choose Customer --</option>
-            {customers.map(c => <option key={c.id} value={c.id}>{c.first_name} {c.last_name} ({c.email})</option>)}
+            <option value="">-- All Customers (Recent Feed) --</option>
+            {customers.map((c) => <option key={c.id} value={c.id}>{c.first_name} {c.last_name} ({c.email})</option>)}
           </select>
         </div>
-        <div style={{ flex: 1 }}>
+        <div style={{ flex: 1, minWidth: '220px' }}>
           <label>Select Property</label>
           <select value={selectedPropertyId} onChange={(e) => setSelectedPropertyId(e.target.value)} disabled={!selectedCustomerId} style={{ width: '100%', padding: '8px', background: 'var(--admin-bg)', color: 'var(--text)', border: '1px solid var(--border)' }}>
             <option value="">-- Choose Property --</option>
-            {properties.map(p => <option key={p.id} value={p.id}>{p.address_line1}, {p.city}</option>)}
+            {properties.map((p) => <option key={p.id} value={p.id}>{p.address_line1}, {p.city}</option>)}
           </select>
         </div>
       </div>
+
+      {!selectedPropertyId && (
+        <div style={{ border: '1px solid var(--border)', borderRadius: '4px', padding: '20px', background: 'var(--bg-primary)' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '12px' }}>
+            <h3 style={{ margin: 0 }}>Recent Verified Service Feed</h3>
+            <div style={{ position: 'relative', minWidth: '240px' }}>
+              <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--admin-text-sub)' }} />
+              <input
+                type="text"
+                value={feedSearch}
+                onChange={(e) => setFeedSearch(e.target.value)}
+                placeholder="Search logs, address, tech..."
+                style={{ width: '100%', padding: '7px 10px 7px 30px', background: 'var(--admin-bg)', color: 'var(--admin-text)', border: '1px solid var(--admin-border)', borderRadius: '4px', fontSize: '0.82rem' }}
+              />
+            </div>
+          </div>
+
+          {loadingFeed ? (
+            <p className="empty-state">Loading recent Vault records...</p>
+          ) : filteredFeed.length === 0 ? (
+            <p className="empty-state">No service logs found. Select a customer and property above to add a record.</p>
+          ) : (
+            <div style={{ overflowX: 'auto' }}>
+              <table className="admin-table">
+                <thead><tr><th>Date</th><th>Property</th><th>Type</th><th>Description</th><th>Performed By</th><th>Cost</th></tr></thead>
+                <tbody>
+                  {filteredFeed.map((r) => (
+                    <tr key={r.id}>
+                      <td>{new Date(r.service_date).toLocaleDateString()}</td>
+                      <td>{r.customer_properties?.address_line1 || '—'}</td>
+                      <td><span style={{ padding: '2px 8px', background: 'var(--admin-panel)', borderRadius: '10px', fontSize: '0.75rem', color: 'var(--accent)' }}>{r.service_type}</span></td>
+                      <td>{r.description}</td>
+                      <td>{r.performed_by}</td>
+                      <td>{r.cost ? `$${(r.cost / 100).toFixed(2)}` : '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
 
       {selectedPropertyId && (
         <div style={{ border: '1px solid var(--border)', borderRadius: '4px', padding: '24px', background: 'var(--bg-primary)' }}>
           <div className="admin-subtabs" style={{ marginBottom: '16px' }}>
             <button className={activeTab === 'logs' ? 'admin-subtab admin-subtab--active' : 'admin-subtab'} onClick={() => setActiveTab('logs')}>Service Logs</button>
-            <button className={activeTab === 'equipment' ? 'admin-subtab admin-subtab--active' : 'admin-subtab'} onClick={() => setActiveTab('equipment')}>Equipment & Warranties</button>
+            <button className={activeTab === 'equipment' ? 'admin-subtab admin-subtab--active' : 'admin-subtab'} onClick={() => setActiveTab('equipment')}>Equipment &amp; Warranties</button>
           </div>
 
           {activeTab === 'logs' && (
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '16px' }}>
-                <h3>Maintenance & Repair Logs</h3>
+                <h3>Maintenance &amp; Repair Logs</h3>
                 <button className="btn-sm" onClick={() => setShowLogForm(!showLogForm)}>+ Add Record</button>
               </div>
 
               {showLogForm && (
                 <form onSubmit={handleAddLog} style={{ background: 'var(--admin-bg)', padding: '16px', borderRadius: '4px', marginBottom: '24px', border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                  <div style={{ display: 'flex', gap: '12px' }}>
-                    <div style={{ flex: 1 }}>
+                  <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+                    <div style={{ flex: 1, minWidth: '160px' }}>
                       <label>Service Type</label>
-                      <select value={logForm.service_type} onChange={e => setLogForm({...logForm, service_type: e.target.value})} style={{ width: '100%', padding: '8px' }}>
+                      <select value={logForm.service_type} onChange={(e) => setLogForm({ ...logForm, service_type: e.target.value })} style={{ width: '100%', padding: '8px' }}>
                         <option value="Routine Maintenance">Routine Maintenance</option>
                         <option value="Repair">Repair</option>
                         <option value="Inspection">Inspection</option>
                         <option value="Emergency">Emergency</option>
                       </select>
                     </div>
-                    <div style={{ flex: 1 }}>
+                    <div style={{ flex: 1, minWidth: '160px' }}>
                       <label>Date</label>
-                      <input type="date" value={logForm.service_date} onChange={e => setLogForm({...logForm, service_date: e.target.value})} required style={{ width: '100%', padding: '8px' }} />
+                      <input type="date" value={logForm.service_date} onChange={(e) => setLogForm({ ...logForm, service_date: e.target.value })} required style={{ width: '100%', padding: '8px' }} />
                     </div>
-                    <div style={{ flex: 1 }}>
+                    <div style={{ flex: 1, minWidth: '140px' }}>
                       <label>Cost ($)</label>
-                      <input type="number" step="0.01" value={logForm.cost} onChange={e => setLogForm({...logForm, cost: e.target.value})} placeholder="Optional" style={{ width: '100%', padding: '8px' }} />
+                      <input type="number" step="0.01" value={logForm.cost} onChange={(e) => setLogForm({ ...logForm, cost: e.target.value })} placeholder="Optional" style={{ width: '100%', padding: '8px' }} />
                     </div>
                   </div>
                   <div>
                     <label>Description of Work</label>
-                    <textarea value={logForm.description} onChange={e => setLogForm({...logForm, description: e.target.value})} required style={{ width: '100%', padding: '8px', minHeight: '80px' }} placeholder="What was done?"></textarea>
+                    <textarea value={logForm.description} onChange={(e) => setLogForm({ ...logForm, description: e.target.value })} required style={{ width: '100%', padding: '8px', minHeight: '80px' }} placeholder="What was done?"></textarea>
                   </div>
                   <div>
                     <label>Performed By</label>
-                    <input type="text" value={logForm.performed_by} onChange={e => setLogForm({...logForm, performed_by: e.target.value})} style={{ width: '100%', padding: '8px' }} />
+                    <input type="text" value={logForm.performed_by} onChange={(e) => setLogForm({ ...logForm, performed_by: e.target.value })} style={{ width: '100%', padding: '8px' }} />
                   </div>
                   <div>
                     <button type="submit" className="cta-button" style={{ padding: '8px 16px' }}>Save Record</button>
@@ -193,23 +279,25 @@ export function PropertyRecordsPanel() {
               )}
 
               {records.length === 0 ? <p style={{ color: 'var(--text-sub)' }}>No service logs found.</p> : (
-                <table className="admin-table">
-                  <thead><tr><th>Date</th><th>Type</th><th>Description</th><th>Performed By</th><th>Cost</th><th>Actions</th></tr></thead>
-                  <tbody>
-                    {records.map(r => (
-                      <tr key={r.id}>
-                        <td>{new Date(r.service_date).toLocaleDateString()}</td>
-                        <td><span style={{ padding: '2px 8px', background: 'var(--admin-panel)', borderRadius: '10px', fontSize: '0.75rem', color: 'var(--accent)' }}>{r.service_type}</span></td>
-                        <td>{r.description}</td>
-                        <td>{r.performed_by}</td>
-                        <td>{r.cost ? `$${r.cost}` : '-'}</td>
-                        <td>
-                          <button className="btn-sm btn-sm--danger" onClick={() => deleteRecord(r.id)}>Del</button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                <div style={{ overflowX: 'auto' }}>
+                  <table className="admin-table">
+                    <thead><tr><th>Date</th><th>Type</th><th>Description</th><th>Performed By</th><th>Cost</th><th>Actions</th></tr></thead>
+                    <tbody>
+                      {records.map((r) => (
+                        <tr key={r.id}>
+                          <td>{new Date(r.service_date).toLocaleDateString()}</td>
+                          <td><span style={{ padding: '2px 8px', background: 'var(--admin-panel)', borderRadius: '10px', fontSize: '0.75rem', color: 'var(--accent)' }}>{r.service_type}</span></td>
+                          <td>{r.description}</td>
+                          <td>{r.performed_by}</td>
+                          <td>{r.cost ? `$${(r.cost / 100).toFixed(2)}` : '—'}</td>
+                          <td>
+                            <button className="btn-sm btn-sm--danger" onClick={() => deleteRecord(r.id)}>Del</button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               )}
             </div>
           )}
@@ -217,43 +305,43 @@ export function PropertyRecordsPanel() {
           {activeTab === 'equipment' && (
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '16px' }}>
-                <h3>Equipment & Systems</h3>
+                <h3>Equipment &amp; Systems</h3>
                 <button className="btn-sm" onClick={() => setShowEqForm(!showEqForm)}>+ Add Equipment</button>
               </div>
 
               {showEqForm && (
                 <form onSubmit={handleAddEq} style={{ background: 'var(--admin-bg)', padding: '16px', borderRadius: '4px', marginBottom: '24px', border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                  <div style={{ display: 'flex', gap: '12px' }}>
-                    <div style={{ flex: 1 }}>
+                  <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+                    <div style={{ flex: 1, minWidth: '160px' }}>
                       <label>Type</label>
-                      <input type="text" value={eqForm.equipment_type} onChange={e => setEqForm({...eqForm, equipment_type: e.target.value})} required style={{ width: '100%', padding: '8px' }} placeholder="HVAC, Roof, etc." />
+                      <input type="text" value={eqForm.equipment_type} onChange={(e) => setEqForm({ ...eqForm, equipment_type: e.target.value })} required style={{ width: '100%', padding: '8px' }} placeholder="HVAC, Roof, etc." />
                     </div>
-                    <div style={{ flex: 1 }}>
+                    <div style={{ flex: 1, minWidth: '160px' }}>
                       <label>Brand</label>
-                      <input type="text" value={eqForm.brand} onChange={e => setEqForm({...eqForm, brand: e.target.value})} style={{ width: '100%', padding: '8px' }} />
+                      <input type="text" value={eqForm.brand} onChange={(e) => setEqForm({ ...eqForm, brand: e.target.value })} style={{ width: '100%', padding: '8px' }} />
                     </div>
-                    <div style={{ flex: 1 }}>
+                    <div style={{ flex: 1, minWidth: '160px' }}>
                       <label>Model Number</label>
-                      <input type="text" value={eqForm.model_number} onChange={e => setEqForm({...eqForm, model_number: e.target.value})} style={{ width: '100%', padding: '8px' }} />
+                      <input type="text" value={eqForm.model_number} onChange={(e) => setEqForm({ ...eqForm, model_number: e.target.value })} style={{ width: '100%', padding: '8px' }} />
                     </div>
                   </div>
-                  <div style={{ display: 'flex', gap: '12px' }}>
-                    <div style={{ flex: 1 }}>
+                  <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+                    <div style={{ flex: 1, minWidth: '160px' }}>
                       <label>Serial Number</label>
-                      <input type="text" value={eqForm.serial_number} onChange={e => setEqForm({...eqForm, serial_number: e.target.value})} style={{ width: '100%', padding: '8px' }} />
+                      <input type="text" value={eqForm.serial_number} onChange={(e) => setEqForm({ ...eqForm, serial_number: e.target.value })} style={{ width: '100%', padding: '8px' }} />
                     </div>
-                    <div style={{ flex: 1 }}>
+                    <div style={{ flex: 1, minWidth: '160px' }}>
                       <label>Install Date</label>
-                      <input type="date" value={eqForm.install_date} onChange={e => setEqForm({...eqForm, install_date: e.target.value})} style={{ width: '100%', padding: '8px' }} />
+                      <input type="date" value={eqForm.install_date} onChange={(e) => setEqForm({ ...eqForm, install_date: e.target.value })} style={{ width: '100%', padding: '8px' }} />
                     </div>
-                    <div style={{ flex: 1 }}>
+                    <div style={{ flex: 1, minWidth: '160px' }}>
                       <label>Warranty Exp</label>
-                      <input type="date" value={eqForm.warranty_expiration} onChange={e => setEqForm({...eqForm, warranty_expiration: e.target.value})} style={{ width: '100%', padding: '8px' }} />
+                      <input type="date" value={eqForm.warranty_expiration} onChange={(e) => setEqForm({ ...eqForm, warranty_expiration: e.target.value })} style={{ width: '100%', padding: '8px' }} />
                     </div>
                   </div>
                   <div>
                     <label>Notes</label>
-                    <textarea value={eqForm.notes} onChange={e => setEqForm({...eqForm, notes: e.target.value})} style={{ width: '100%', padding: '8px' }}></textarea>
+                    <textarea value={eqForm.notes} onChange={(e) => setEqForm({ ...eqForm, notes: e.target.value })} style={{ width: '100%', padding: '8px' }}></textarea>
                   </div>
                   <div>
                     <button type="submit" className="cta-button" style={{ padding: '8px 16px' }}>Save Equipment</button>
@@ -264,7 +352,7 @@ export function PropertyRecordsPanel() {
 
               {equipment.length === 0 ? <p style={{ color: 'var(--text-sub)' }}>No equipment logged.</p> : (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: '16px' }}>
-                  {equipment.map(e => (
+                  {equipment.map((e) => (
                     <div key={e.id} style={{ background: 'var(--admin-bg)', padding: '16px', borderRadius: '4px', border: '1px solid var(--border)', position: 'relative' }}>
                       <button className="btn-sm btn-sm--danger" onClick={() => deleteEquipment(e.id)} style={{ position: 'absolute', top: '8px', right: '8px', padding: '2px 6px', fontSize: '0.7rem' }}>Del</button>
                       <h4 style={{ margin: '0 0 8px 0', color: 'var(--accent)' }}>{e.equipment_type}</h4>

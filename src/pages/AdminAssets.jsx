@@ -7,13 +7,16 @@ const CONDITION_COLORS = { good: '#4caf50', fair: '#ff9800', poor: '#f44336', fa
 
 export function AssetsPanel() {
   const [assets, setAssets] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [properties, setProperties] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [view, setView] = useState('list');
   const [selected, setSelected] = useState(null);
   const [filterCategory, setFilterCategory] = useState('all');
   const [filterCondition, setFilterCondition] = useState('all');
+  const [dueOnly, setDueOnly] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const [docFile, setDocFile] = useState(null);
   const [form, setForm] = useState({
     property_id: '', customer_id: '', category: 'hvac', name: '', model: '',
     serial_number: '', condition: 'unknown', install_date: '', warranty_expiry: '',
@@ -26,11 +29,13 @@ export function AssetsPanel() {
   }, []);
 
   async function fetchAssets() {
+    setLoading(true);
     const { data } = await supabase
       .from('assets')
       .select('*, properties(address_line_1, zone, owner_id, customers:owner_id(first_name, last_name))')
       .order('next_service_due', { ascending: true, nullsFirst: false });
     setAssets(data || []);
+    setLoading(false);
   }
 
   async function fetchCustomers() {
@@ -52,6 +57,16 @@ export function AssetsPanel() {
       d.setMonth(d.getMonth() + parseInt(form.maintenance_interval_months));
       nextDue = d.toISOString().split('T')[0];
     }
+    let docNote = '';
+    if (docFile) {
+      const ext = docFile.name.split('.').pop() || 'pdf';
+      const path = `assets/${crypto.randomUUID()}.${ext}`;
+      const { error: upErr } = await supabase.storage.from('nyp-attachments').upload(path, docFile);
+      if (!upErr) {
+        const { data: urlData } = supabase.storage.from('nyp-attachments').getPublicUrl(path);
+        docNote = `\nDocument/Photo: ${urlData?.publicUrl || path}`;
+      }
+    }
     await supabase.from('assets').insert({
       property_id: form.property_id,
       category: form.category,
@@ -63,8 +78,9 @@ export function AssetsPanel() {
       warranty_expiry: form.warranty_expiry || null,
       maintenance_interval_months: parseInt(form.maintenance_interval_months) || 6,
       next_service_due: nextDue,
-      notes: form.notes || null,
+      notes: `${form.notes || ''}${docNote}`.trim() || null,
     });
+    setDocFile(null);
     fetchAssets();
     setView('list');
     resetForm();
@@ -116,6 +132,7 @@ export function AssetsPanel() {
   const filtered = assets.filter((a) => {
     if (filterCategory !== 'all' && a.category !== filterCategory) return false;
     if (filterCondition !== 'all' && a.condition !== filterCondition) return false;
+    if (dueOnly && !isOverdue(a.next_service_due) && !isDueSoon(a.next_service_due)) return false;
     if (searchTerm) {
       const term = searchTerm.toLowerCase();
       return a.name.toLowerCase().includes(term) || (a.properties?.address_line_1 || '').toLowerCase().includes(term);
@@ -174,6 +191,10 @@ export function AssetsPanel() {
             <div><label>Service Interval (months)</label><input type="number" value={form.maintenance_interval_months} onChange={(e) => setForm({ ...form, maintenance_interval_months: e.target.value })} /></div>
           </div>
           <div><label>Notes</label><textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Filter size, paint color, special instructions..." /></div>
+          <div>
+            <label>Data Plate Photo / Manual (Optional)</label>
+            <input type="file" accept="image/*,.pdf" onChange={(e) => setDocFile(e.target.files?.[0] || null)} />
+          </div>
           <button type="submit" className="cta-button" style={{ alignSelf: 'flex-start', padding: '10px 20px', fontSize: '0.8rem' }}>Add Asset</button>
         </form>
       </>
@@ -205,12 +226,23 @@ export function AssetsPanel() {
           <option value="all">All Conditions</option>
           {CONDITIONS.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
+        <button
+          type="button"
+          className={dueOnly ? 'cta-button' : 'btn-sm'}
+          style={{ padding: '8px 12px', fontSize: '0.78rem' }}
+          onClick={() => setDueOnly(!dueOnly)}
+        >
+          {dueOnly ? 'Showing Due / Overdue' : 'Filter Due Soon'}
+        </button>
       </div>
 
-      {filtered.length === 0 ? (
+      {loading ? (
+        <p className="empty-state">Loading assets...</p>
+      ) : filtered.length === 0 ? (
         <p className="empty-state">No assets found.</p>
       ) : (
-        <table className="admin-table">
+        <div style={{ overflowX: 'auto' }}>
+          <table className="admin-table">
           <thead><tr><th>Name</th><th>Category</th><th>Property</th><th>Condition</th><th>Next Service</th><th>Actions</th></tr></thead>
           <tbody>
             {filtered.map((a) => (
@@ -231,6 +263,7 @@ export function AssetsPanel() {
             ))}
           </tbody>
         </table>
+        </div>
       )}
     </>
   );

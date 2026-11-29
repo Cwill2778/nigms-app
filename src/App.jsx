@@ -65,10 +65,10 @@ function App() {
             <Route path="login" element={<Login />} />
             <Route path="signup" element={<Signup />} />
             <Route path="check-email" element={<CheckEmail />} />
-            <Route path="admin" element={<Admin />} />
             <Route path="checkout" element={<Checkout />} />
             <Route path="*" element={<NotFound />} />
           </Route>
+          <Route path="admin/*" element={<Admin />} />
         </Routes>
       </BrowserRouter>
     </HelmetProvider>

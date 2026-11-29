@@ -1,21 +1,24 @@
 import { useState, useEffect } from 'react';
+import { Calendar, List, Trash2 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 
 const STATUS_COLORS = { pending: '#ff8a00', scheduled: '#2196f3', in_progress: '#9c27b0', completed: '#4caf50', cancelled: '#999', on_hold: '#ff9800' };
 const PRIORITY_COLORS = { routine: '#4caf50', important: '#2196f3', urgent: '#ff9800', emergency: '#f44336' };
 const STATUSES = ['pending', 'scheduled', 'in_progress', 'completed', 'cancelled', 'on_hold'];
 const PRIORITIES = ['routine', 'important', 'urgent', 'emergency'];
-const SOURCES = ['admin_created', 'phone_call', 'tenant_portal', 'preventative_schedule', 'inspection', 'chat'];
 
 export function WorkOrdersPanel() {
   const [orders, setOrders] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [customers, setCustomers] = useState([]);
   const [properties, setProperties] = useState([]);
-  const [assets, setAssets] = useState([]);
+  const [technicians, setTechnicians] = useState(['Charles']);
   const [view, setView] = useState('list');
+  const [layoutMode, setLayoutMode] = useState('list'); // list | schedule
   const [selected, setSelected] = useState(null);
   const [filterStatus, setFilterStatus] = useState('all');
   const [filterPriority, setFilterPriority] = useState('all');
+  const [filterZone, setFilterZone] = useState('all');
   const [form, setForm] = useState({
     customer_id: '', property_id: '', asset_id: '', title: '', description: '',
     priority: 'routine', source: 'admin_created', assigned_technician: 'Charles',
@@ -26,14 +29,17 @@ export function WorkOrdersPanel() {
   useEffect(() => {
     fetchOrders();
     fetchCustomers();
+    fetchTechnicians();
   }, []);
 
   async function fetchOrders() {
+    setLoading(true);
     const { data } = await supabase
       .from('work_orders')
       .select('*, customers(first_name, last_name), properties(address_line_1, zone)')
       .order('created_at', { ascending: false });
     setOrders(data || []);
+    setLoading(false);
   }
 
   async function fetchCustomers() {
@@ -41,14 +47,20 @@ export function WorkOrdersPanel() {
     setCustomers(data || []);
   }
 
+  async function fetchTechnicians() {
+    const { data } = await supabase.from('admin_profiles').select('first_name, last_name').order('first_name');
+    if (data && data.length > 0) {
+      const names = data.map((t) => `${t.first_name}${t.last_name ? ' ' + t.last_name : ''}`);
+      if (!names.some((n) => n.toLowerCase().includes('charles'))) {
+        names.unshift('Charles');
+      }
+      setTechnicians(names);
+    }
+  }
+
   async function fetchProperties(customerId) {
     const { data } = await supabase.from('properties').select('id, address_line_1, zone').eq('owner_id', customerId);
     setProperties(data || []);
-  }
-
-  async function fetchAssets(propertyId) {
-    const { data } = await supabase.from('assets').select('id, name, category').eq('property_id', propertyId);
-    setAssets(data || []);
   }
 
   async function handleAdd(e) {
@@ -56,32 +68,37 @@ export function WorkOrdersPanel() {
     await supabase.from('work_orders').insert({
       ...form,
       estimated_hours: form.estimated_hours ? parseFloat(form.estimated_hours) : null,
-      estimated_cost: form.estimated_cost ? parseInt(form.estimated_cost * 100) : null,
+      estimated_cost: form.estimated_cost ? Math.round(parseFloat(form.estimated_cost) * 100) : null,
       scheduled_date: form.scheduled_date || null,
       scheduled_time: form.scheduled_time || null,
       asset_id: form.asset_id || null,
     });
     fetchOrders();
     setView('list');
-    setForm({ customer_id: '', property_id: '', asset_id: '', title: '', description: '', priority: 'routine', source: 'admin_created', assigned_technician: 'Charles', materials_needed: '', estimated_hours: '', estimated_cost: '', scheduled_date: '', scheduled_time: '' });
+    setForm({
+      customer_id: '', property_id: '', asset_id: '', title: '', description: '',
+      priority: 'routine', source: 'admin_created', assigned_technician: technicians[0] || 'Charles',
+      materials_needed: '', estimated_hours: '', estimated_cost: '',
+      scheduled_date: '', scheduled_time: '',
+    });
   }
 
-  async function updateStatus(id, newStatus) {
-    await supabase.from('work_orders').update({ status: newStatus }).eq('id', id);
+  async function updateField(id, updates) {
+    await supabase.from('work_orders').update(updates).eq('id', id);
     fetchOrders();
     if (selected && selected.id === id) {
-      setSelected({ ...selected, status: newStatus });
+      setSelected((prev) => ({ ...prev, ...updates }));
     }
   }
 
-  async function quickAssign(id, tech) {
-    await supabase.from('work_orders').update({ assigned_technician: tech }).eq('id', id);
+  async function handleDelete(id) {
+    if (!confirm('Delete this work order? This cannot be undone.')) return;
+    await supabase.from('work_orders').delete().eq('id', id);
     fetchOrders();
-  }
-
-  async function saveNotes(id, notes) {
-    await supabase.from('work_orders').update({ technician_notes: notes }).eq('id', id);
-    fetchOrders();
+    if (selected?.id === id) {
+      setSelected(null);
+      setView('list');
+    }
   }
 
   function openDetail(wo) {
@@ -89,48 +106,105 @@ export function WorkOrdersPanel() {
     setView('detail');
   }
 
+  const zones = Array.from(new Set(orders.map((o) => o.properties?.zone).filter(Boolean))).sort();
+
   const filtered = orders.filter((o) => {
     if (filterStatus !== 'all' && o.status !== filterStatus) return false;
     if (filterPriority !== 'all' && o.priority !== filterPriority) return false;
+    if (filterZone !== 'all' && o.properties?.zone !== filterZone) return false;
     return true;
   });
 
+  const scheduledOrders = [...filtered]
+    .filter((o) => o.scheduled_date)
+    .sort((a, b) => new Date(`${a.scheduled_date}T${a.scheduled_time || '09:00'}`) - new Date(`${b.scheduled_date}T${b.scheduled_time || '09:00'}`));
+
   return (
     <div style={{ position: 'relative', minHeight: '100%' }}>
-      {/* MAIN LIST */}
       <div style={{ width: '100%', display: 'flex', flexDirection: 'column' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '12px' }}>
           <h2 style={{ margin: 0 }}>Work Orders ({filtered.length})</h2>
-          <button className="cta-button" style={{ padding: '8px 16px', fontSize: '0.8rem' }} onClick={() => { setView('add'); setSelected(null); }}>+ New Order</button>
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+            <button
+              type="button"
+              className={layoutMode === 'list' ? 'cta-button' : 'btn-sm'}
+              style={{ padding: '7px 12px', fontSize: '0.75rem', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+              onClick={() => setLayoutMode('list')}
+            >
+              <List size={14} /> List
+            </button>
+            <button
+              type="button"
+              className={layoutMode === 'schedule' ? 'cta-button' : 'btn-sm'}
+              style={{ padding: '7px 12px', fontSize: '0.75rem', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+              onClick={() => setLayoutMode('schedule')}
+            >
+              <Calendar size={14} /> Schedule
+            </button>
+            <button className="cta-button" style={{ padding: '8px 16px', fontSize: '0.8rem' }} onClick={() => { setView('add'); setSelected(null); }}>+ New Order</button>
+          </div>
         </div>
 
-        <div style={{ display: 'flex', gap: '12px', marginBottom: '24px' }}>
+        <div style={{ display: 'flex', gap: '12px', marginBottom: '20px', flexWrap: 'wrap' }}>
           <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} style={{ padding: '8px', borderRadius: '4px', border: '1px solid var(--admin-border)', background: 'var(--admin-panel)', color: 'var(--admin-text)' }}>
             <option value="all">All Statuses</option>
-            {STATUSES.map(s => <option key={s} value={s}>{s.replace('_', ' ')}</option>)}
+            {STATUSES.map((s) => <option key={s} value={s}>{s.replace('_', ' ')}</option>)}
           </select>
           <select value={filterPriority} onChange={(e) => setFilterPriority(e.target.value)} style={{ padding: '8px', borderRadius: '4px', border: '1px solid var(--admin-border)', background: 'var(--admin-panel)', color: 'var(--admin-text)' }}>
             <option value="all">All Priorities</option>
-            {PRIORITIES.map(p => <option key={p} value={p}>{p}</option>)}
+            {PRIORITIES.map((p) => <option key={p} value={p}>{p}</option>)}
+          </select>
+          <select value={filterZone} onChange={(e) => setFilterZone(e.target.value)} style={{ padding: '8px', borderRadius: '4px', border: '1px solid var(--admin-border)', background: 'var(--admin-panel)', color: 'var(--admin-text)' }}>
+            <option value="all">All Zones</option>
+            {zones.map((z) => <option key={z} value={z}>{z}</option>)}
           </select>
         </div>
 
-        {filtered.length === 0 ? (
-          <p style={{ color: 'var(--admin-text-sub)' }}>No work orders found.</p>
+        {loading ? (
+          <p className="empty-state">Loading work orders...</p>
+        ) : layoutMode === 'schedule' ? (
+          scheduledOrders.length === 0 ? (
+            <p className="empty-state">No scheduled work orders match your filters. Add a Scheduled Date to a work order to see it on the schedule.</p>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              {scheduledOrders.map((wo) => (
+                <div key={wo.id} onClick={() => openDetail(wo)} style={{ background: 'var(--admin-panel)', padding: '14px 16px', borderRadius: '6px', border: '1px solid var(--admin-border)', borderLeft: `4px solid ${PRIORITY_COLORS[wo.priority] || 'var(--admin-border)'}`, cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+                  <div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--admin-accent)', fontWeight: 700, marginBottom: '4px' }}>
+                      {wo.scheduled_date} {wo.scheduled_time ? `· ${wo.scheduled_time}` : ''} {wo.properties?.zone ? `· ${wo.properties.zone}` : ''}
+                    </div>
+                    <h4 style={{ margin: '0 0 4px 0', fontSize: '0.95rem', color: 'var(--admin-text)' }}>{wo.title}</h4>
+                    <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--admin-text-sub)' }}>
+                      {wo.properties?.address_line_1 || 'No Property'} · {wo.customers?.first_name} {wo.customers?.last_name}
+                    </p>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <span style={{ fontSize: '0.75rem', color: 'var(--admin-text-sub)' }}>{wo.assigned_technician || 'Unassigned'}</span>
+                    <span style={{ fontSize: '0.7rem', padding: '2px 8px', borderRadius: '3px', background: STATUS_COLORS[wo.status] || '#555', color: '#fff', fontWeight: 'bold' }}>{wo.status.toUpperCase().replace('_', ' ')}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )
+        ) : filtered.length === 0 ? (
+          <p className="empty-state">No work orders found.</p>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
             {filtered.map((wo) => (
               <div key={wo.id} onClick={() => openDetail(wo)} style={{ background: selected?.id === wo.id ? 'var(--admin-accent-glow)' : 'var(--admin-panel)', padding: '16px', borderRadius: '6px', border: `1px solid ${selected?.id === wo.id ? 'var(--admin-accent)' : 'var(--admin-border)'}`, borderLeft: `4px solid ${PRIORITY_COLORS[wo.priority] || 'var(--admin-border)'}`, cursor: 'pointer' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px', gap: '8px' }}>
                   <h4 style={{ margin: 0, fontSize: '1rem', color: 'var(--admin-text)' }}>{wo.title}</h4>
-                  <span style={{ fontSize: '0.7rem', padding: '2px 6px', borderRadius: '3px', background: STATUS_COLORS[wo.status] || '#555', color: '#fff', fontWeight: 'bold' }}>{wo.status.toUpperCase().replace('_', ' ')}</span>
+                  <span style={{ fontSize: '0.7rem', padding: '2px 6px', borderRadius: '3px', background: STATUS_COLORS[wo.status] || '#555', color: '#fff', fontWeight: 'bold', whiteSpace: 'nowrap' }}>{wo.status.toUpperCase().replace('_', ' ')}</span>
                 </div>
                 <p style={{ margin: '0 0 8px 0', fontSize: '0.8rem', color: 'var(--admin-text-sub)' }}>
-                  {wo.properties?.address_line_1 || 'No Property'} | {wo.customers?.first_name} {wo.customers?.last_name}
+                  {wo.properties?.address_line_1 || 'No Property'} {wo.properties?.zone ? `(${wo.properties.zone})` : ''} | {wo.customers?.first_name} {wo.customers?.last_name}
                 </p>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.75rem' }}>
-                  <span style={{ color: 'var(--admin-accent)' }}>{wo.assigned_technician ? `👷 ${wo.assigned_technician}` : 'Unassigned'}</span>
-                  <span>{new Date(wo.created_at).toLocaleDateString()}</span>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.75rem', flexWrap: 'wrap', gap: '8px' }}>
+                  <span style={{ color: 'var(--admin-accent)' }}>
+                    {wo.assigned_technician ? `Tech: ${wo.assigned_technician}` : 'Unassigned'}
+                    {wo.estimated_hours ? ` · ${wo.estimated_hours} hrs` : ''}
+                  </span>
+                  <span>{wo.scheduled_date ? `Scheduled: ${wo.scheduled_date}` : new Date(wo.created_at).toLocaleDateString()}</span>
                 </div>
               </div>
             ))}
@@ -142,106 +216,157 @@ export function WorkOrdersPanel() {
       {view !== 'list' && (
         <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.8)', zIndex: 1000, display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '20px' }}>
           <div style={{ background: 'var(--admin-card)', border: '1px solid var(--admin-border)', borderRadius: '12px', padding: '32px', width: '100%', maxWidth: '900px', maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 20px 40px rgba(0,0,0,0.8)' }}>
-          
-          {view === 'add' && (
-            <>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
-                <h2 style={{ margin: 0 }}>Create Work Order</h2>
-                <button className="btn-sm" onClick={() => setView('list')}>Close</button>
-              </div>
-              <form className="admin-form" onSubmit={handleAdd} style={{ maxWidth: '100%' }}>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px' }}>
-                  <div>
-                    <label>Customer *</label>
-                    <select value={form.customer_id} onChange={(e) => { setForm({ ...form, customer_id: e.target.value, property_id: '', asset_id: '' }); fetchProperties(e.target.value); }} required>
-                      <option value="">Select Customer...</option>
-                      {customers.map(c => <option key={c.id} value={c.id}>{c.last_name}, {c.first_name}</option>)}
-                    </select>
-                  </div>
-                  <div>
-                    <label>Property *</label>
-                    <select value={form.property_id} onChange={(e) => { setForm({ ...form, property_id: e.target.value, asset_id: '' }); fetchAssets(e.target.value); }} required disabled={!form.customer_id}>
-                      <option value="">Select Property...</option>
-                      {properties.map(p => <option key={p.id} value={p.id}>{p.address_line_1} ({p.zone})</option>)}
-                    </select>
-                  </div>
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '16px', marginTop: '16px' }}>
-                  <div>
-                    <label>Task Title *</label>
-                    <input type="text" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required placeholder="e.g. Replace HVAC Filter" />
-                  </div>
-                  <div>
-                    <label>Priority</label>
-                    <select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })}>
-                      {PRIORITIES.map(p => <option key={p} value={p}>{p}</option>)}
-                    </select>
-                  </div>
-                </div>
-                <div style={{ marginTop: '16px' }}>
-                  <label>Description *</label>
-                  <textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} required rows={4} />
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px', marginTop: '16px' }}>
-                  <div>
-                    <label>Scheduled Date</label>
-                    <input type="date" value={form.scheduled_date} onChange={(e) => setForm({ ...form, scheduled_date: e.target.value })} />
-                  </div>
-                  <div>
-                    <label>Scheduled Time</label>
-                    <input type="time" value={form.scheduled_time} onChange={(e) => setForm({ ...form, scheduled_time: e.target.value })} />
-                  </div>
-                </div>
-                <button type="submit" className="cta-button" style={{ marginTop: '24px' }}>Create Work Order</button>
-              </form>
-            </>
-          )}
 
-          {view === 'detail' && selected && (
-            <>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '24px', borderBottom: '1px solid var(--admin-border)', paddingBottom: '16px' }}>
-                <div>
-                  <h2 style={{ margin: '0 0 8px 0' }}>{selected.title}</h2>
-                  <div style={{ display: 'flex', gap: '12px', fontSize: '0.8rem' }}>
-                    <span style={{ color: PRIORITY_COLORS[selected.priority] }}>🔥 {selected.priority.toUpperCase()}</span>
-                    <span>📍 {selected.properties?.address_line_1}</span>
-                    <span>👤 {selected.customers?.first_name} {selected.customers?.last_name}</span>
-                  </div>
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', alignItems: 'flex-end' }}>
+            {view === 'add' && (
+              <>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
+                  <h2 style={{ margin: 0 }}>Create Work Order</h2>
                   <button className="btn-sm" onClick={() => setView('list')}>Close</button>
-                  <select value={selected.status} onChange={(e) => updateStatus(selected.id, e.target.value)} style={{ padding: '6px 12px', background: STATUS_COLORS[selected.status] || '#555', color: '#fff', border: 'none', borderRadius: '4px', fontWeight: 'bold' }}>
-                    {STATUSES.map(s => <option key={s} value={s}>{s.replace('_', ' ').toUpperCase()}</option>)}
-                  </select>
                 </div>
-              </div>
+                <form className="admin-form" onSubmit={handleAdd} style={{ maxWidth: '100%' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px' }}>
+                    <div>
+                      <label>Customer *</label>
+                      <select value={form.customer_id} onChange={(e) => { setForm({ ...form, customer_id: e.target.value, property_id: '', asset_id: '' }); fetchProperties(e.target.value); }} required>
+                        <option value="">Select Customer...</option>
+                        {customers.map((c) => <option key={c.id} value={c.id}>{c.last_name}, {c.first_name}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label>Property *</label>
+                      <select value={form.property_id} onChange={(e) => setForm({ ...form, property_id: e.target.value, asset_id: '' })} required disabled={!form.customer_id}>
+                        <option value="">Select Property...</option>
+                        {properties.map((p) => <option key={p.id} value={p.id}>{p.address_line_1} ({p.zone})</option>)}
+                      </select>
+                    </div>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px', marginTop: '16px' }}>
+                    <div>
+                      <label>Task Title *</label>
+                      <input type="text" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required placeholder="e.g. Replace HVAC Filter" />
+                    </div>
+                    <div>
+                      <label>Priority</label>
+                      <select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })}>
+                        {PRIORITIES.map((p) => <option key={p} value={p}>{p}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label>Assigned Tech</label>
+                      <select value={form.assigned_technician} onChange={(e) => setForm({ ...form, assigned_technician: e.target.value })}>
+                        {technicians.map((t) => <option key={t} value={t}>{t}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label>Est. Hours</label>
+                      <input type="number" step="0.5" min="0" value={form.estimated_hours} onChange={(e) => setForm({ ...form, estimated_hours: e.target.value })} placeholder="e.g. 1.5" />
+                    </div>
+                  </div>
+                  <div style={{ marginTop: '16px' }}>
+                    <label>Description *</label>
+                    <textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} required rows={4} />
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px', marginTop: '16px' }}>
+                    <div>
+                      <label>Scheduled Date</label>
+                      <input type="date" value={form.scheduled_date} onChange={(e) => setForm({ ...form, scheduled_date: e.target.value })} />
+                    </div>
+                    <div>
+                      <label>Scheduled Time</label>
+                      <input type="time" value={form.scheduled_time} onChange={(e) => setForm({ ...form, scheduled_time: e.target.value })} />
+                    </div>
+                  </div>
+                  <button type="submit" className="cta-button" style={{ marginTop: '24px' }}>Create Work Order</button>
+                </form>
+              </>
+            )}
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '24px' }}>
-                <div>
-                  <h3 style={{ fontSize: '1rem', marginBottom: '12px', borderBottom: '1px solid var(--admin-border)', paddingBottom: '8px' }}>Details</h3>
-                  <p style={{ background: 'var(--admin-bg)', padding: '16px', borderRadius: '4px', fontSize: '0.9rem', lineHeight: 1.6 }}>{selected.description}</p>
-                  
-                  <h3 style={{ fontSize: '1rem', marginTop: '24px', marginBottom: '12px', borderBottom: '1px solid var(--admin-border)', paddingBottom: '8px' }}>Technician Notes</h3>
-                  <textarea 
-                    defaultValue={selected.technician_notes || ''} 
-                    onBlur={(e) => saveNotes(selected.id, e.target.value)}
-                    placeholder="Add private notes or updates here. (Saves automatically on click away)"
-                    style={{ width: '100%', height: '100px', padding: '12px', background: 'var(--admin-bg)', color: 'var(--admin-text)', border: '1px solid var(--admin-border)', borderRadius: '4px' }}
-                  />
+            {view === 'detail' && selected && (
+              <>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '24px', borderBottom: '1px solid var(--admin-border)', paddingBottom: '16px', gap: '12px', flexWrap: 'wrap' }}>
+                  <div>
+                    <h2 style={{ margin: '0 0 8px 0' }}>{selected.title}</h2>
+                    <div style={{ display: 'flex', gap: '12px', fontSize: '0.8rem', flexWrap: 'wrap' }}>
+                      <span style={{ color: PRIORITY_COLORS[selected.priority] }}>{selected.priority.toUpperCase()}</span>
+                      <span>{selected.properties?.address_line_1 || 'No Property'}</span>
+                      <span>{selected.customers?.first_name} {selected.customers?.last_name}</span>
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                    <select value={selected.status} onChange={(e) => updateField(selected.id, { status: e.target.value })} style={{ padding: '6px 12px', background: STATUS_COLORS[selected.status] || '#555', color: '#fff', border: 'none', borderRadius: '4px', fontWeight: 'bold' }}>
+                      {STATUSES.map((s) => <option key={s} value={s}>{s.replace('_', ' ').toUpperCase()}</option>)}
+                    </select>
+                    <button className="btn-sm btn-sm--danger" onClick={() => handleDelete(selected.id)} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                      <Trash2 size={13} /> Delete
+                    </button>
+                    <button className="btn-sm" onClick={() => setView('list')}>Close</button>
+                  </div>
                 </div>
-                <div style={{ background: 'var(--admin-bg)', padding: '16px', borderRadius: '4px' }}>
-                  <h4 style={{ margin: '0 0 16px 0', fontSize: '0.9rem', color: 'var(--admin-text-sub)' }}>Metadata</h4>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', fontSize: '0.85rem' }}>
-                    <div><strong>Assigned Tech:</strong> {selected.assigned_technician || 'None'}</div>
-                    <div><strong>Scheduled:</strong> {selected.scheduled_date ? `${selected.scheduled_date} ${selected.scheduled_time || ''}` : 'Not scheduled'}</div>
-                    <div><strong>Source:</strong> {selected.source.replace('_', ' ')}</div>
-                    <div><strong>Est. Hours:</strong> {selected.estimated_hours || 'N/A'}</div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '24px' }}>
+                  <div>
+                    <h3 style={{ fontSize: '1rem', marginBottom: '12px', borderBottom: '1px solid var(--admin-border)', paddingBottom: '8px' }}>Details</h3>
+                    <p style={{ background: 'var(--admin-bg)', padding: '16px', borderRadius: '4px', fontSize: '0.9rem', lineHeight: 1.6 }}>{selected.description}</p>
+
+                    <h3 style={{ fontSize: '1rem', marginTop: '24px', marginBottom: '12px', borderBottom: '1px solid var(--admin-border)', paddingBottom: '8px' }}>Technician Notes</h3>
+                    <textarea
+                      defaultValue={selected.technician_notes || ''}
+                      onBlur={(e) => updateField(selected.id, { technician_notes: e.target.value })}
+                      placeholder="Add private notes or updates here. (Saves automatically on click away)"
+                      style={{ width: '100%', height: '100px', padding: '12px', background: 'var(--admin-bg)', color: 'var(--admin-text)', border: '1px solid var(--admin-border)', borderRadius: '4px' }}
+                    />
+                  </div>
+                  <div style={{ background: 'var(--admin-bg)', padding: '16px', borderRadius: '4px', display: 'flex', flexDirection: 'column', gap: '12px', fontSize: '0.85rem' }}>
+                    <h4 style={{ margin: 0, fontSize: '0.9rem', color: 'var(--admin-text-sub)' }}>Assignment &amp; Schedule</h4>
+                    <div>
+                      <label style={{ display: 'block', marginBottom: '4px', fontSize: '0.75rem', color: 'var(--admin-text-sub)' }}>Assigned Tech</label>
+                      <select
+                        value={selected.assigned_technician || ''}
+                        onChange={(e) => updateField(selected.id, { assigned_technician: e.target.value })}
+                        style={{ width: '100%', padding: '7px', background: 'var(--admin-panel)', color: 'var(--admin-text)', border: '1px solid var(--admin-border)', borderRadius: '4px' }}
+                      >
+                        <option value="">Unassigned</option>
+                        {technicians.map((t) => <option key={t} value={t}>{t}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', marginBottom: '4px', fontSize: '0.75rem', color: 'var(--admin-text-sub)' }}>Est. Hours</label>
+                      <input
+                        type="number"
+                        step="0.5"
+                        min="0"
+                        defaultValue={selected.estimated_hours ?? ''}
+                        onBlur={(e) => updateField(selected.id, { estimated_hours: e.target.value ? parseFloat(e.target.value) : null })}
+                        placeholder="e.g. 1.5"
+                        style={{ width: '100%', padding: '7px', background: 'var(--admin-panel)', color: 'var(--admin-text)', border: '1px solid var(--admin-border)', borderRadius: '4px' }}
+                      />
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                      <div>
+                        <label style={{ display: 'block', marginBottom: '4px', fontSize: '0.75rem', color: 'var(--admin-text-sub)' }}>Scheduled Date</label>
+                        <input
+                          type="date"
+                          value={selected.scheduled_date || ''}
+                          onChange={(e) => updateField(selected.id, { scheduled_date: e.target.value || null })}
+                          style={{ width: '100%', padding: '7px', background: 'var(--admin-panel)', color: 'var(--admin-text)', border: '1px solid var(--admin-border)', borderRadius: '4px' }}
+                        />
+                      </div>
+                      <div>
+                        <label style={{ display: 'block', marginBottom: '4px', fontSize: '0.75rem', color: 'var(--admin-text-sub)' }}>Scheduled Time</label>
+                        <input
+                          type="time"
+                          value={selected.scheduled_time || ''}
+                          onChange={(e) => updateField(selected.id, { scheduled_time: e.target.value || null })}
+                          style={{ width: '100%', padding: '7px', background: 'var(--admin-panel)', color: 'var(--admin-text)', border: '1px solid var(--admin-border)', borderRadius: '4px' }}
+                        />
+                      </div>
+                    </div>
+                    <div><strong>Source:</strong> {selected.source?.replace('_', ' ')}</div>
                     <div><strong>Created:</strong> {new Date(selected.created_at).toLocaleString()}</div>
                   </div>
                 </div>
-              </div>
-            </>
-          )}
+              </>
+            )}
 
           </div>
         </div>

@@ -1,4 +1,9 @@
 import { useState, useEffect } from 'react';
+import { useLocation, useNavigate, Link } from 'react-router-dom';
+import {
+  LayoutDashboard, Inbox, Wrench, Users, ShieldCheck, Box, CreditCard,
+  UserCog, FileText, Settings as SettingsIcon, ExternalLink, Search, X, Trash2, Edit3, Plus, UserPlus
+} from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { subscribeToPush, registerServiceWorker } from '../lib/pushNotifications';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, LineChart, Line, CartesianGrid, Legend } from 'recharts';
@@ -7,16 +12,56 @@ import { AssetsPanel } from './AdminAssets';
 import { PropertyRecordsPanel } from '../components/admin/PropertyRecordsPanel';
 import './Admin.css';
 
+const NAV_GROUPS = [
+  {
+    label: 'Operations',
+    items: [
+      { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+      { id: 'inbox', label: 'Inbox', icon: Inbox },
+      { id: 'dispatch', label: 'Dispatch', icon: Wrench },
+    ],
+  },
+  {
+    label: 'Clients & Property',
+    items: [
+      { id: 'crm', label: 'CRM', icon: Users },
+      { id: 'records', label: 'Records', icon: ShieldCheck },
+      { id: 'assets', label: 'Assets', icon: Box },
+    ],
+  },
+  {
+    label: 'Business',
+    items: [
+      { id: 'billing', label: 'Billing', icon: CreditCard },
+      { id: 'team', label: 'Team', icon: UserCog },
+      { id: 'content', label: 'Content', icon: FileText },
+      { id: 'settings', label: 'Settings', icon: SettingsIcon },
+    ],
+  },
+];
+
+const VALID_TABS = new Set(['dashboard', 'inbox', 'dispatch', 'crm', 'records', 'assets', 'billing', 'team', 'content', 'settings']);
+
 function Admin() {
+  const location = useLocation();
+  const navigate = useNavigate();
   const [session, setSession] = useState(null);
   const [adminProfile, setAdminProfile] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState('dashboard');
+  const [globalSearch, setGlobalSearch] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [pushEnabled, setPushEnabled] = useState(false);
   const [newLeadCount, setNewLeadCount] = useState(0);
+
+  const pathSegments = location.pathname.replace(/^\/admin\/?/, '').split('/').filter(Boolean);
+  const tab = VALID_TABS.has(pathSegments[0]) ? pathSegments[0] : 'dashboard';
+  const subtab = pathSegments[1] || '';
+
+  function goToTab(nextTab, nextSubtab = '') {
+    navigate(nextSubtab ? `/admin/${nextTab}/${nextSubtab}` : `/admin/${nextTab}`);
+  }
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
@@ -142,52 +187,109 @@ function Admin() {
         </div>
         
         <div style={{ flex: 1, padding: '16px 0', overflowY: 'auto' }}>
-          {['dashboard', 'inbox', 'crm', 'records', 'assets', 'dispatch', 'billing', 'team', 'content', 'settings'].map((t) => (
-            <button
-              key={t}
-              onClick={() => setTab(t)}
-              style={{
-                display: 'block',
-                width: '100%',
-                textAlign: 'left',
-                padding: '12px 24px',
-                background: tab === t ? 'var(--admin-accent-glow)' : 'transparent',
-                border: 'none',
-                borderLeft: tab === t ? '4px solid var(--admin-accent)' : '4px solid transparent',
-                borderRadius: '0',
-                color: tab === t ? 'var(--admin-text)' : 'var(--admin-text-sub)',
-                boxShadow: 'none',
-                fontFamily: 'var(--heading)',
-                fontSize: '0.9rem',
-                textTransform: 'uppercase',
-                letterSpacing: '1px',
-                cursor: 'pointer',
-                marginBottom: '4px',
-                transition: 'all 0.2s',
-              }}
-            >
-              {t}
-            </button>
+          {NAV_GROUPS.map((group) => (
+            <div key={group.label} style={{ marginBottom: '16px' }}>
+              <div style={{ padding: '4px 24px 6px', fontSize: '0.68rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '1.2px', color: 'var(--admin-text-sub)', opacity: 0.7 }}>
+                {group.label}
+              </div>
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                const active = tab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    onClick={() => goToTab(item.id)}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '10px',
+                      width: '100%',
+                      textAlign: 'left',
+                      padding: '10px 24px',
+                      background: active ? 'var(--admin-accent-glow)' : 'transparent',
+                      border: 'none',
+                      borderLeft: active ? '4px solid var(--admin-accent)' : '4px solid transparent',
+                      borderRadius: '0',
+                      color: active ? 'var(--admin-text)' : 'var(--admin-text-sub)',
+                      boxShadow: 'none',
+                      fontFamily: 'var(--heading)',
+                      fontSize: '0.85rem',
+                      textTransform: 'uppercase',
+                      letterSpacing: '1px',
+                      cursor: 'pointer',
+                      marginBottom: '2px',
+                      transition: 'all 0.2s',
+                    }}
+                  >
+                    <Icon size={15} />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
           ))}
         </div>
-        <div style={{ padding: '24px', borderTop: '1px solid var(--admin-border)' }}>
+        <div style={{ padding: '20px 24px', borderTop: '1px solid var(--admin-border)' }}>
           <button className="btn-sm btn-sm--danger" onClick={handleLogout} style={{ width: '100%' }}>Logout</button>
         </div>
       </div>
 
       {/* MAIN CONTENT AREA */}
-      <div style={{ flex: 1, padding: '32px', overflowY: 'auto', background: 'var(--admin-bg)' }}>
-        <div className="admin-panel" style={{ minHeight: 'calc(100vh - 64px)', margin: '0 auto', maxWidth: '1400px' }}>
-          {tab === 'dashboard' && <DashboardPanel />}
-          {tab === 'inbox' && <InboxPanel adminProfile={adminProfile} />}
-          {tab === 'crm' && <CustomersPanel />}
-          {tab === 'records' && <PropertyRecordsPanel />}
-          {tab === 'assets' && <AssetsPanel />}
-          {tab === 'dispatch' && <WorkOrdersPanel />}
-          {tab === 'billing' && <BillingPanel />}
-          {tab === 'team' && <TeamPanel />}
-          {tab === 'content' && <ContentPanel />}
-          {tab === 'settings' && <SettingsPanel />}
+      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', background: 'var(--admin-bg)' }}>
+        {/* Slim Top Utility Bar */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '16px', padding: '12px 32px', borderBottom: '1px solid var(--admin-border)', background: 'var(--admin-panel)', flexWrap: 'wrap' }}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (globalSearch.trim()) goToTab('crm');
+            }}
+            style={{ position: 'relative', flex: '1 1 260px', maxWidth: '420px' }}
+          >
+            <Search size={14} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--admin-text-sub)' }} />
+            <input
+              type="text"
+              value={globalSearch}
+              onChange={(e) => setGlobalSearch(e.target.value)}
+              placeholder="Search customers, leads, or jump to CRM..."
+              style={{ width: '100%', padding: '7px 12px 7px 34px', background: 'var(--admin-bg)', color: 'var(--admin-text)', border: '1px solid var(--admin-border)', borderRadius: '4px', fontSize: '0.82rem' }}
+            />
+          </form>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+            {newLeadCount > 0 && (
+              <button
+                type="button"
+                className="btn-sm"
+                onClick={() => { setNewLeadCount(0); goToTab('inbox', 'quotes'); }}
+                style={{ background: 'var(--admin-accent)', color: '#111', fontWeight: 700 }}
+              >
+                {newLeadCount} New {newLeadCount === 1 ? 'Lead' : 'Leads'}
+              </button>
+            )}
+            <Link
+              to="/"
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', color: 'var(--admin-accent)', textDecoration: 'none', fontWeight: 600 }}
+            >
+              <span>View Site</span>
+              <ExternalLink size={14} />
+            </Link>
+          </div>
+        </div>
+
+        <div style={{ flex: 1, padding: '28px 32px', overflowY: 'auto', minWidth: 0 }}>
+          <div className="admin-panel" style={{ minHeight: 'calc(100vh - 120px)', margin: '0 auto', maxWidth: '1400px', minWidth: 0 }}>
+            {tab === 'dashboard' && <DashboardPanel adminProfile={adminProfile} onNavigate={goToTab} />}
+            {tab === 'inbox' && <InboxPanel adminProfile={adminProfile} subtab={subtab} onSubtab={(s) => goToTab('inbox', s)} />}
+            {tab === 'crm' && <CustomersPanel initialSearch={globalSearch} />}
+            {tab === 'records' && <PropertyRecordsPanel />}
+            {tab === 'assets' && <AssetsPanel />}
+            {tab === 'dispatch' && <WorkOrdersPanel />}
+            {tab === 'billing' && <BillingPanel />}
+            {tab === 'team' && <TeamPanel />}
+            {tab === 'content' && <ContentPanel subtab={subtab} onSubtab={(s) => goToTab('content', s)} />}
+            {tab === 'settings' && <SettingsPanel />}
+          </div>
         </div>
       </div>
     </div>
@@ -196,12 +298,14 @@ function Admin() {
 }
 
 // Dashboard — compact analytics + chat side by side
-function DashboardPanel() {
+function DashboardPanel({ adminProfile, onNavigate }) {
+  const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState({ total: 0, today: 0, uniqueVisitors: 0, newLeads: 0 });
   const [recentLeads, setRecentLeads] = useState([]);
 
   useEffect(() => {
     async function fetchQuickStats() {
+      setLoading(true);
       const { data: visits } = await supabase.from('page_visits').select('*');
       const today = new Date().toISOString().split('T')[0];
       const todayVisits = (visits || []).filter((v) => v.created_at.startsWith(today));
@@ -218,152 +322,252 @@ function DashboardPanel() {
         newLeads,
       });
       setRecentLeads(leads || []);
+      setLoading(false);
     }
     fetchQuickStats();
   }, []);
 
   return (
-    <div className="dashboard-layout">
+    <div className="dashboard-layout" style={{ minWidth: 0 }}>
       {/* Left Column — Analytics Summary */}
-      <div className="dashboard-left">
+      <div className="dashboard-left" style={{ minWidth: 0 }}>
         <div className="stats-grid stats-grid--compact">
           <div className="stat-card stat-card--mini">
-            <p className="stat-number">{stats.total}</p>
+            <p className="stat-number">{loading ? '—' : stats.total}</p>
             <p className="stat-label">Page Views</p>
           </div>
           <div className="stat-card stat-card--mini">
-            <p className="stat-number">{stats.today}</p>
+            <p className="stat-number">{loading ? '—' : stats.today}</p>
             <p className="stat-label">Today</p>
           </div>
           <div className="stat-card stat-card--mini">
-            <p className="stat-number">{stats.uniqueVisitors}</p>
+            <p className="stat-number">{loading ? '—' : stats.uniqueVisitors}</p>
             <p className="stat-label">Visitors</p>
           </div>
           <div className="stat-card stat-card--mini">
-            <p className="stat-number">{stats.newLeads}</p>
-            <p className="stat-label">New Leads</p>
+            <p className="stat-number">{loading ? '—' : stats.newLeads}</p>
+            <p className="stat-label">{stats.newLeads === 1 ? 'New Lead' : 'New Leads'}</p>
           </div>
         </div>
 
         <div className="dashboard-section">
-          <h3>Recent Leads</h3>
-          {recentLeads.length === 0 ? (
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+            <h3 style={{ margin: 0 }}>Recent Leads</h3>
+            <button type="button" className="btn-sm" onClick={() => onNavigate?.('inbox', 'quotes')}>View All Quotes</button>
+          </div>
+          {loading ? (
+            <p className="empty-state">Loading recent leads...</p>
+          ) : recentLeads.length === 0 ? (
             <p className="empty-state">No leads yet.</p>
           ) : (
-            <table className="admin-table admin-table--compact">
-              <thead><tr><th>Name</th><th>Price</th><th>Status</th><th>Date</th></tr></thead>
-              <tbody>
-                {recentLeads.map((s) => (
-                  <tr key={s.id}>
-                    <td>{s.customer_name}</td>
-                    <td style={{ fontWeight: 600, color: 'var(--accent)' }}>${(s.offered_price / 100).toFixed(0)}</td>
-                    <td><span className={`status-badge status-badge--${s.status}`}>{s.status}</span></td>
-                    <td>{new Date(s.created_at).toLocaleDateString()}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div style={{ overflowX: 'auto' }}>
+              <table className="admin-table admin-table--compact">
+                <thead><tr><th>Name</th><th>Price</th><th>Status</th><th>Date</th></tr></thead>
+                <tbody>
+                  {recentLeads.map((s) => (
+                    <tr key={s.id} onClick={() => onNavigate?.('inbox', 'quotes')} style={{ cursor: 'pointer' }}>
+                      <td>{s.customer_name}</td>
+                      <td style={{ fontWeight: 600, color: 'var(--accent)' }}>${(s.offered_price / 100).toFixed(0)}</td>
+                      <td><span className={`status-badge status-badge--${s.status}`}>{s.status}</span></td>
+                      <td>{new Date(s.created_at).toLocaleDateString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </div>
       </div>
 
       {/* Right Column — Live Chat */}
-      <div className="dashboard-right">
-        <h3>💬 Live Chat</h3>
-        <ChatPanel />
+      <div className="dashboard-right" style={{ minWidth: 0, overflow: 'hidden' }}>
+        <h3>Live Chat</h3>
+        <ChatPanel adminProfile={adminProfile} />
       </div>
     </div>
   );
 }
 
 // Inbox Panel — Unified Communications (Chat + Contacts + Quotes)
-function InboxPanel({ adminProfile }) {
-  const [inboxTab, setInboxTab] = useState('chat');
+function InboxPanel({ adminProfile, subtab, onSubtab }) {
+  const inboxTab = ['chat', 'quotes', 'contacts'].includes(subtab) ? subtab : 'chat';
 
   return (
     <>
-      <h2>📩 Inbox</h2>
+      <h2>Inbox</h2>
       <div className="admin-subtabs">
-        {['chat', 'quotes', 'contact forms'].map((t) => (
-          <button key={t} className={`admin-subtab${inboxTab === t ? ' admin-subtab--active' : ''}`} onClick={() => setInboxTab(t)}>
-            {t}
+        {[
+          { id: 'chat', label: 'Chat' },
+          { id: 'quotes', label: 'Quotes' },
+          { id: 'contacts', label: 'Contact Forms' },
+        ].map((t) => (
+          <button
+            key={t.id}
+            className={`admin-subtab${inboxTab === t.id ? ' admin-subtab--active' : ''}`}
+            onClick={() => onSubtab?.(t.id)}
+          >
+            {t.label}
           </button>
         ))}
       </div>
-      <div style={{ marginTop: '16px' }}>
+      <div style={{ marginTop: '16px', minWidth: 0 }}>
         {inboxTab === 'chat' && <ChatPanel adminProfile={adminProfile} />}
         {inboxTab === 'quotes' && <QuotesPanel />}
-        {inboxTab === 'contact forms' && <ContactsPanel />}
+        {inboxTab === 'contacts' && <ContactsPanel />}
       </div>
     </>
   );
 }
 
-// Billing Panel — Subscription & Invoice Management
+// Billing Panel — Stripe Catalog Sync (Core, Advanced, Premier, Labor Packs)
 function BillingPanel() {
   const [customers, setCustomers] = useState([]);
+  const [laborBlocks, setLaborBlocks] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [filterTier, setFilterTier] = useState('all');
 
   useEffect(() => {
-    async function fetch() {
-      const { data } = await supabase.from('customers').select('*').neq('subscription_tier', 'none').order('last_name');
-      setCustomers(data || []);
-    }
-    fetch();
+    fetchBilling();
   }, []);
 
-  const tierPrices = { essential: 99, proactive: 199, comprehensive: 399 };
-  const filtered = filterTier === 'all' ? customers : customers.filter((c) => c.subscription_tier === filterTier);
-  const mrr = customers.reduce((sum, c) => sum + (tierPrices[c.subscription_tier] || 0), 0);
+  async function fetchBilling() {
+    setLoading(true);
+    const [{ data: custData }, { data: blockData }] = await Promise.all([
+      supabase.from('customers').select('*').neq('subscription_tier', 'none').order('last_name'),
+      supabase.from('labor_block_purchases').select('*, customers(first_name, last_name, email)').order('created_at', { ascending: false }),
+    ]);
+    setCustomers(custData || []);
+    setLaborBlocks(blockData || []);
+    setLoading(false);
+  }
+
+  async function deductHours(block, delta) {
+    const nextUsed = Math.max(0, Math.min(block.total_hours, (block.used_hours || 0) + delta));
+    await supabase.from('labor_block_purchases').update({ used_hours: nextUsed }).eq('id', block.id);
+    fetchBilling();
+  }
+
+  const tierMeta = {
+    core: { label: 'Core ($49/mo)', price: 49, hours: 0 },
+    advanced: { label: 'Advanced ($129/mo)', price: 129, hours: 5 },
+    premier: { label: 'Premier ($199/mo)', price: 199, hours: 8 },
+    // Legacy fallbacks if old rows exist in DB
+    essential: { label: 'Core / Legacy ($49/mo)', price: 49, hours: 0 },
+    proactive: { label: 'Premier / Legacy ($199/mo)', price: 199, hours: 8 },
+  };
+
+  const normalizeTier = (t) => {
+    if (t === 'essential') return 'core';
+    if (t === 'proactive') return 'premier';
+    return t;
+  };
+
+  const filtered = filterTier === 'all' ? customers : customers.filter((c) => normalizeTier(c.subscription_tier) === filterTier);
+  const mrr = customers.reduce((sum, c) => sum + (tierMeta[c.subscription_tier]?.price || 0), 0);
 
   return (
     <>
-      <h2>💰 Billing &amp; Subscriptions</h2>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '12px' }}>
+        <h2 style={{ margin: 0 }}>Billing &amp; Subscriptions</h2>
+        <a
+          href="https://dashboard.stripe.com"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="btn-sm"
+          style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', textDecoration: 'none' }}
+        >
+          <span>Open Stripe Dashboard</span>
+          <ExternalLink size={13} />
+        </a>
+      </div>
+
       <div className="stats-grid stats-grid--compact" style={{ marginBottom: '20px' }}>
         <div className="stat-card stat-card--mini">
-          <p className="stat-number">${mrr.toLocaleString()}</p>
+          <p className="stat-number">{loading ? '—' : `$${mrr.toLocaleString()}`}</p>
           <p className="stat-label">Monthly Revenue</p>
         </div>
         <div className="stat-card stat-card--mini">
-          <p className="stat-number">{customers.length}</p>
-          <p className="stat-label">Subscribers</p>
+          <p className="stat-number">{loading ? '—' : customers.filter((c) => normalizeTier(c.subscription_tier) === 'core').length}</p>
+          <p className="stat-label">Core ($49)</p>
         </div>
         <div className="stat-card stat-card--mini">
-          <p className="stat-number">{customers.filter((c) => c.subscription_tier === 'essential').length}</p>
-          <p className="stat-label">Essential</p>
+          <p className="stat-number">{loading ? '—' : customers.filter((c) => normalizeTier(c.subscription_tier) === 'advanced').length}</p>
+          <p className="stat-label">Advanced ($129)</p>
         </div>
         <div className="stat-card stat-card--mini">
-          <p className="stat-number">{customers.filter((c) => c.subscription_tier === 'proactive').length}</p>
-          <p className="stat-label">Proactive</p>
+          <p className="stat-number">{loading ? '—' : customers.filter((c) => normalizeTier(c.subscription_tier) === 'premier').length}</p>
+          <p className="stat-label">Premier ($199)</p>
         </div>
       </div>
 
       <div className="customers-filters" style={{ marginBottom: '16px' }}>
         <select value={filterTier} onChange={(e) => setFilterTier(e.target.value)} className="customers-filter-select">
           <option value="all">All Tiers</option>
-          <option value="essential">Essential ($99/mo)</option>
-          <option value="proactive">Proactive ($199/mo)</option>
-          <option value="comprehensive">Comprehensive ($399/mo)</option>
+          <option value="core">Core ($49/mo · 0 hrs)</option>
+          <option value="advanced">Advanced ($129/mo · 5 banked hrs)</option>
+          <option value="premier">Premier ($199/mo · 8 banked hrs + 25% off)</option>
         </select>
       </div>
 
-      {filtered.length === 0 ? (
+      {loading ? (
+        <p className="empty-state">Loading billing records...</p>
+      ) : filtered.length === 0 ? (
         <p className="empty-state">No active subscribers.</p>
       ) : (
-        <table className="admin-table">
-          <thead><tr><th>Name</th><th>Tier</th><th>Monthly</th><th>Since</th><th>Status</th></tr></thead>
-          <tbody>
-            {filtered.map((c) => (
-              <tr key={c.id}>
-                <td style={{ fontWeight: 600 }}>{c.first_name} {c.last_name}</td>
-                <td><span className="customer-badge" style={{ background: 'var(--accent)' }}>{c.subscription_tier}</span></td>
-                <td style={{ fontWeight: 600, color: 'var(--accent)' }}>${tierPrices[c.subscription_tier]}</td>
-                <td>{c.subscription_start ? new Date(c.subscription_start).toLocaleDateString() : '—'}</td>
-                <td><span className="customer-badge" style={{ background: c.status === 'active' ? '#4caf50' : '#999' }}>{c.status}</span></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div style={{ overflowX: 'auto', marginBottom: '32px' }}>
+          <table className="admin-table">
+            <thead><tr><th>Name</th><th>Tier</th><th>Monthly</th><th>Banked Hrs</th><th>Since</th><th>Status</th></tr></thead>
+            <tbody>
+              {filtered.map((c) => {
+                const meta = tierMeta[c.subscription_tier] || { label: c.subscription_tier, price: 0, hours: 0 };
+                const sinceDate = c.subscription_start || c.created_at;
+                return (
+                  <tr key={c.id}>
+                    <td style={{ fontWeight: 600 }}>{c.first_name} {c.last_name}</td>
+                    <td><span className="customer-badge" style={{ background: 'var(--accent)' }}>{meta.label}</span></td>
+                    <td style={{ fontWeight: 600, color: 'var(--accent)' }}>${meta.price}</td>
+                    <td>{meta.hours} hrs/mo</td>
+                    <td>{sinceDate ? new Date(sinceDate).toLocaleDateString() : '—'}</td>
+                    <td><span className="customer-badge" style={{ background: c.status === 'active' ? '#4caf50' : '#999' }}>{c.status}</span></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <h3 style={{ marginBottom: '12px' }}>Discounted Labor Packs (5-Hr $425 · 10-Hr $800 · 20-Hr $1,500)</h3>
+      {loading ? (
+        <p className="empty-state">Loading labor packs...</p>
+      ) : laborBlocks.length === 0 ? (
+        <p className="empty-state">No prepaid labor packs purchased yet.</p>
+      ) : (
+        <div style={{ overflowX: 'auto' }}>
+          <table className="admin-table">
+            <thead><tr><th>Customer</th><th>Pack</th><th>Remaining Hrs</th><th>Paid</th><th>Status</th><th>Adjust</th></tr></thead>
+            <tbody>
+              {laborBlocks.map((b) => {
+                const remaining = Math.max(0, (b.total_hours || 0) - (b.used_hours || 0));
+                return (
+                  <tr key={b.id}>
+                    <td style={{ fontWeight: 600 }}>{b.customers ? `${b.customers.first_name} ${b.customers.last_name}` : 'Customer'}</td>
+                    <td>{b.block_name}</td>
+                    <td style={{ fontWeight: 700, color: 'var(--accent)' }}>{remaining} / {b.total_hours} hrs</td>
+                    <td>${((b.amount_cents || 0) / 100).toFixed(0)}</td>
+                    <td><span className="customer-badge" style={{ background: b.status === 'active' ? '#4caf50' : '#999' }}>{b.status}</span></td>
+                    <td>
+                      <div style={{ display: 'flex', gap: '6px' }}>
+                        <button type="button" className="btn-sm" onClick={() => deductHours(b, 0.5)}>-0.5h</button>
+                        <button type="button" className="btn-sm" onClick={() => deductHours(b, -0.5)}>+0.5h</button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
     </>
   );
@@ -372,54 +576,77 @@ function BillingPanel() {
 // Team Panel — Internal Operations & Role Management
 function TeamPanel() {
   const [admins, setAdmins] = useState([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    async function fetch() {
-      const { data } = await supabase.from('admin_profiles').select('*').order('first_name');
-      setAdmins(data || []);
-    }
-    fetch();
+    fetchAdmins();
   }, []);
+
+  async function fetchAdmins() {
+    setLoading(true);
+    const { data } = await supabase.from('admin_profiles').select('*').order('first_name');
+    setAdmins(data || []);
+    setLoading(false);
+  }
+
+  async function updateRole(id, role) {
+    await supabase.from('admin_profiles').update({ role }).eq('id', id);
+    fetchAdmins();
+  }
 
   return (
     <>
-      <h2>👥 Team &amp; Operations</h2>
+      <h2>Team &amp; Operations</h2>
       <p style={{ fontSize: '0.85rem', color: 'var(--text-sub)', marginBottom: '20px' }}>
         Manage team members and role-based access.
       </p>
 
-      {admins.length === 0 ? (
-        <p className="empty-state">No team members found. Make sure admin_profiles table is populated.</p>
+      {loading ? (
+        <p className="empty-state">Loading team directory...</p>
+      ) : admins.length === 0 ? (
+        <p className="empty-state">No team members found yet.</p>
       ) : (
-        <table className="admin-table">
-          <thead><tr><th>Name</th><th>Employee ID</th><th>Email</th><th>Role</th><th>Added</th></tr></thead>
-          <tbody>
-            {admins.map((a) => (
-              <tr key={a.id}>
-                <td style={{ fontWeight: 600 }}>{a.first_name} {a.last_name}</td>
-                <td><code style={{ fontSize: '0.75rem', background: 'rgba(255,138,0,0.1)', padding: '2px 6px', borderRadius: '3px' }}>{a.employee_id}</code></td>
-                <td>{a.email}</td>
-                <td><span className="customer-badge" style={{ background: a.role === 'admin' ? '#2196f3' : '#4caf50' }}>{a.role || 'admin'}</span></td>
-                <td>{new Date(a.created_at).toLocaleDateString()}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div style={{ overflowX: 'auto' }}>
+          <table className="admin-table">
+            <thead><tr><th>Name</th><th>Employee ID</th><th>Email</th><th>Role</th><th>Added</th></tr></thead>
+            <tbody>
+              {admins.map((a) => (
+                <tr key={a.id}>
+                  <td style={{ fontWeight: 600 }}>{a.first_name} {a.last_name}</td>
+                  <td><code style={{ fontSize: '0.75rem', background: 'rgba(255,138,0,0.1)', padding: '2px 6px', borderRadius: '3px' }}>{a.employee_id}</code></td>
+                  <td>{a.email}</td>
+                  <td>
+                    <select
+                      value={a.role || 'admin'}
+                      onChange={(e) => updateRole(a.id, e.target.value)}
+                      style={{ padding: '4px 8px', background: 'var(--admin-panel)', color: 'var(--admin-text)', border: '1px solid var(--admin-border)', borderRadius: '4px', fontSize: '0.78rem' }}
+                    >
+                      <option value="admin">Admin</option>
+                      <option value="dispatcher">Dispatcher</option>
+                      <option value="technician">Technician</option>
+                    </select>
+                  </td>
+                  <td>{new Date(a.created_at).toLocaleDateString()}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </>
   );
 }
 
 // Content Panel — Reviews & FAQ nested
-function ContentPanel() {
-  const [contentTab, setContentTab] = useState('reviews');
+function ContentPanel({ subtab, onSubtab }) {
+  const contentTab = ['reviews', 'faq'].includes(subtab) ? subtab : 'reviews';
 
   return (
     <>
-      <h2>📝 Content Management</h2>
+      <h2>Content Management</h2>
       <div className="admin-subtabs">
         {['reviews', 'faq'].map((t) => (
-          <button key={t} className={`admin-subtab${contentTab === t ? ' admin-subtab--active' : ''}`} onClick={() => setContentTab(t)}>
+          <button key={t} className={`admin-subtab${contentTab === t ? ' admin-subtab--active' : ''}`} onClick={() => onSubtab?.(t)}>
             {t}
           </button>
         ))}
@@ -432,16 +659,25 @@ function ContentPanel() {
   );
 }
 
+function formatPhone(raw) {
+  if (!raw) return '—';
+  const digits = String(raw).replace(/\D/g, '');
+  if (digits.length === 10) return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
+  return raw;
+}
+
 // Customers Panel — full CRUD for customers + properties
-function CustomersPanel() {
+function CustomersPanel({ initialSearch = '' }) {
   const [customers, setCustomers] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [properties, setProperties] = useState([]);
   const [view, setView] = useState('list'); // list, detail, add, edit
   const [selected, setSelected] = useState(null);
   const [filterRole, setFilterRole] = useState('all');
   const [filterStatus, setFilterStatus] = useState('all');
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchTerm, setSearchTerm] = useState(initialSearch);
   const [showPropertyForm, setShowPropertyForm] = useState(false);
+  const [editingPropertyId, setEditingPropertyId] = useState(null);
   const [form, setForm] = useState({
     first_name: '', last_name: '', email: '', phone: '', secondary_phone: '',
     role: 'homeowner', status: 'lead', subscription_tier: 'none', notes: '',
@@ -452,11 +688,17 @@ function CustomersPanel() {
     unit_count: '1', year_built: '', notes: '', status: 'active',
   });
 
+  useEffect(() => {
+    if (initialSearch !== undefined) setSearchTerm(initialSearch);
+  }, [initialSearch]);
+
   useEffect(() => { fetchCustomers(); }, []);
 
   async function fetchCustomers() {
+    setLoading(true);
     const { data } = await supabase.from('customers').select('*').order('created_at', { ascending: false });
     setCustomers(data || []);
+    setLoading(false);
   }
 
   async function fetchProperties(customerId) {
@@ -521,18 +763,47 @@ function CustomersPanel() {
     setSelected(null);
   }
 
-  async function handleAddProperty(e) {
+  async function handleSaveProperty(e) {
     e.preventDefault();
     if (!propertyForm.address_line_1 || !propertyForm.city || !propertyForm.state || !propertyForm.zip_code) {
       alert('Please fill out all required fields.');
       return;
     }
-    const { error } = await supabase.from('properties').insert({ ...propertyForm, owner_id: selected.id });
-    if (!error) {
-      fetchProperties(selected.id);
-      setShowPropertyForm(false);
-      resetPropertyForm();
+    if (editingPropertyId) {
+      const { error } = await supabase.from('properties').update(propertyForm).eq('id', editingPropertyId);
+      if (!error) {
+        fetchProperties(selected.id);
+        setShowPropertyForm(false);
+        setEditingPropertyId(null);
+        resetPropertyForm();
+      }
+    } else {
+      const { error } = await supabase.from('properties').insert({ ...propertyForm, owner_id: selected.id });
+      if (!error) {
+        fetchProperties(selected.id);
+        setShowPropertyForm(false);
+        resetPropertyForm();
+      }
     }
+  }
+
+  function openEditProperty(p) {
+    setEditingPropertyId(p.id);
+    setPropertyForm({
+      address_line_1: p.address_line_1 || '',
+      address_line_2: p.address_line_2 || '',
+      city: p.city || 'Rome',
+      state: p.state || 'GA',
+      zip_code: p.zip_code || '',
+      zone: p.zone || 'North Rome',
+      gate_code: p.gate_code || '',
+      square_footage: p.square_footage || '',
+      unit_count: p.unit_count || '1',
+      year_built: p.year_built || '',
+      notes: p.notes || '',
+      status: p.status || 'active',
+    });
+    setShowPropertyForm(true);
   }
 
   async function handleDeleteProperty(propId) {
@@ -563,7 +834,15 @@ function CustomersPanel() {
 
   const roleColors = { homeowner: 'var(--accent)', landlord: '#4caf50', tenant: '#2196f3' };
   const statusColors = { lead: '#ff9800', active: '#4caf50', inactive: '#9e9e9e', past: '#f44336' };
-  const tierLabels = { none: 'None', essential: 'Essential', proactive: 'Proactive', comprehensive: 'Comprehensive' };
+  const tierLabels = {
+    none: 'None',
+    core: 'Core ($49/mo)',
+    advanced: 'Advanced ($129/mo)',
+    premier: 'Premier ($199/mo)',
+    essential: 'Core / Legacy',
+    proactive: 'Premier / Legacy',
+    comprehensive: 'Comprehensive',
+  };
 
   const filtered = customers.filter((c) => {
     if (filterRole !== 'all' && c.role !== filterRole) return false;
@@ -607,9 +886,12 @@ function CustomersPanel() {
           </select>
         </div>
 
-        {filtered.length === 0 ? (
+        {loading ? (
+          <p className="empty-state">Loading customers...</p>
+        ) : filtered.length === 0 ? (
           <p className="empty-state">No customers found.</p>
         ) : (
+          <div style={{ overflowX: 'auto' }}>
           <table className="admin-table">
             <thead>
               <tr>
@@ -642,6 +924,7 @@ function CustomersPanel() {
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </div>
 
@@ -703,9 +986,9 @@ function CustomersPanel() {
                     <label>Subscription</label>
                     <select value={form.subscription_tier} onChange={(e) => setForm({ ...form, subscription_tier: e.target.value })}>
                       <option value="none">None</option>
-                      <option value="essential">Essential ($99/mo)</option>
-                      <option value="proactive">Proactive ($199/mo)</option>
-                      <option value="comprehensive">Comprehensive ($399/mo)</option>
+                      <option value="core">Core ($49/mo)</option>
+                      <option value="advanced">Advanced ($129/mo)</option>
+                      <option value="premier">Premier ($199/mo)</option>
                     </select>
                   </div>
                 </div>
@@ -735,6 +1018,7 @@ function CustomersPanel() {
                 </div>
                 <div style={{ display: 'flex', gap: '6px' }}>
                   <button className="btn-sm" onClick={() => openEdit(selected)}>Edit</button>
+                  <button className="btn-sm btn-sm--danger" onClick={() => handleDeleteCustomer(selected.id)}>Delete</button>
                   <button className="btn-sm" onClick={() => { setView('list'); setSelected(null); }}>Close</button>
                 </div>
               </div>
@@ -743,8 +1027,8 @@ function CustomersPanel() {
                 <div>
                   <div className="customer-detail-grid" style={{ marginBottom: '24px' }}>
                     <div className="detail-field"><span className="detail-label">Email</span><a href={`mailto:${selected.email}`}>{selected.email}</a></div>
-                    <div className="detail-field"><span className="detail-label">Phone</span>{selected.phone ? <a href={`tel:${selected.phone}`}>{selected.phone}</a> : '—'}</div>
-                    <div className="detail-field"><span className="detail-label">Secondary</span>{selected.secondary_phone || '—'}</div>
+                    <div className="detail-field"><span className="detail-label">Phone</span>{selected.phone ? <a href={`tel:${selected.phone}`}>{formatPhone(selected.phone)}</a> : '—'}</div>
+                    <div className="detail-field"><span className="detail-label">Secondary</span>{selected.secondary_phone ? formatPhone(selected.secondary_phone) : '—'}</div>
                     <div className="detail-field"><span className="detail-label">Subscription</span>{tierLabels[selected.subscription_tier]}</div>
                     <div className="detail-field"><span className="detail-label">Customer Since</span>{new Date(selected.created_at).toLocaleDateString()}</div>
                   </div>
@@ -759,12 +1043,12 @@ function CustomersPanel() {
                 <div className="customer-properties">
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
                     <h3 style={{ margin: 0 }}>Properties ({properties.length})</h3>
-                    {!showPropertyForm && <button className="btn-sm" onClick={() => setShowPropertyForm(true)}>+ Add Property</button>}
+                    {!showPropertyForm && <button className="btn-sm" onClick={() => { setEditingPropertyId(null); resetPropertyForm(); setShowPropertyForm(true); }}>+ Add Property</button>}
                   </div>
 
                   {showPropertyForm && (
-                    <form className="admin-form" onSubmit={handleAddProperty} style={{ marginBottom: '24px', padding: '16px', background: 'var(--bg-primary)', borderRadius: '4px', border: '1px solid var(--border)' }}>
-                      <h4 style={{ marginBottom: '12px' }}>New Property</h4>
+                    <form className="admin-form" onSubmit={handleSaveProperty} style={{ marginBottom: '24px', padding: '16px', background: 'var(--bg-primary)', borderRadius: '4px', border: '1px solid var(--border)' }}>
+                      <h4 style={{ marginBottom: '12px' }}>{editingPropertyId ? 'Edit Property' : 'New Property'}</h4>
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                         <div>
                           <label>Address Line 1 *</label>
@@ -806,8 +1090,8 @@ function CustomersPanel() {
                         </div>
                       </div>
                       <div style={{ display: 'flex', gap: '12px', marginTop: '16px' }}>
-                        <button type="submit" className="cta-button" style={{ padding: '8px 16px', fontSize: '0.8rem' }}>Save Property</button>
-                        <button type="button" className="btn-sm" onClick={() => { setShowPropertyForm(false); resetPropertyForm(); }}>Cancel</button>
+                        <button type="submit" className="cta-button" style={{ padding: '8px 16px', fontSize: '0.8rem' }}>{editingPropertyId ? 'Update Property' : 'Save Property'}</button>
+                        <button type="button" className="btn-sm" onClick={() => { setShowPropertyForm(false); setEditingPropertyId(null); resetPropertyForm(); }}>Cancel</button>
                       </div>
                     </form>
                   )}
@@ -815,9 +1099,12 @@ function CustomersPanel() {
                   <div style={{ display: 'grid', gap: '12px' }}>
                     {properties.map((p) => (
                       <div key={p.id} style={{ background: 'var(--bg-primary)', padding: '16px', borderRadius: '4px', border: '1px solid var(--border)' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                          <p style={{ margin: '0 0 4px 0', fontWeight: 600 }}>🏠 {p.address_line_1}</p>
-                          <button className="btn-sm btn-sm--danger" onClick={() => handleDeleteProperty(p.id)} style={{ padding: '2px 6px', fontSize: '0.7rem' }}>Delete</button>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
+                          <p style={{ margin: '0 0 4px 0', fontWeight: 600 }}>{p.address_line_1}</p>
+                          <div style={{ display: 'flex', gap: '6px' }}>
+                            <button className="btn-sm" onClick={() => openEditProperty(p)} style={{ padding: '2px 8px', fontSize: '0.7rem' }}>Edit</button>
+                            <button className="btn-sm btn-sm--danger" onClick={() => handleDeleteProperty(p.id)} style={{ padding: '2px 6px', fontSize: '0.7rem' }}>Delete</button>
+                          </div>
                         </div>
                         <p style={{ margin: '0 0 8px 0', fontSize: '0.8rem', color: 'var(--text-sub)' }}>{p.city}, {p.state} {p.zip_code}</p>
                         <div style={{ display: 'flex', gap: '12px', fontSize: '0.75rem' }}>
@@ -1457,13 +1744,17 @@ function formatTime(seconds) {
 // Reviews Panel
 function ReviewsPanel() {
   const [reviews, setReviews] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [editingId, setEditingId] = useState(null);
   const [newReview, setNewReview] = useState({ name: '', stars: 5, text: '', date: '' });
 
   useEffect(() => { fetchReviews(); }, []);
 
   async function fetchReviews() {
+    setLoading(true);
     const { data } = await supabase.from('reviews').select('*').order('created_at', { ascending: false });
     setReviews(data || []);
+    setLoading(false);
   }
 
   async function togglePublish(id, published) {
@@ -1478,45 +1769,72 @@ function ReviewsPanel() {
     }
   }
 
-  async function addReview(e) {
+  async function saveReview(e) {
     e.preventDefault();
-    await supabase.from('reviews').insert({ ...newReview, published: false });
+    if (editingId) {
+      await supabase.from('reviews').update(newReview).eq('id', editingId);
+      setEditingId(null);
+    } else {
+      await supabase.from('reviews').insert({ ...newReview, published: false });
+    }
     setNewReview({ name: '', stars: 5, text: '', date: '' });
     fetchReviews();
   }
 
+  function startEdit(r) {
+    setEditingId(r.id);
+    setNewReview({ name: r.name || '', stars: r.stars || 5, text: r.text || '', date: r.date || '' });
+  }
+
   return (
     <>
-      <h2>Add Review</h2>
-      <form className="admin-form" onSubmit={addReview}>
-        <input placeholder="Name" value={newReview.name} onChange={(e) => setNewReview({ ...newReview, name: e.target.value })} />
+      <h2>{editingId ? 'Edit Review' : 'Add Review'}</h2>
+      <form className="admin-form" onSubmit={saveReview}>
+        <input placeholder="Name" value={newReview.name} onChange={(e) => setNewReview({ ...newReview, name: e.target.value })} required />
         <select value={newReview.stars} onChange={(e) => setNewReview({ ...newReview, stars: parseInt(e.target.value) })}>
           <option value={5}>5 Stars</option><option value={4}>4 Stars</option><option value={3}>3 Stars</option>
         </select>
-        <textarea placeholder="Review text" value={newReview.text} onChange={(e) => setNewReview({ ...newReview, text: e.target.value })} />
+        <textarea placeholder="Review text" value={newReview.text} onChange={(e) => setNewReview({ ...newReview, text: e.target.value })} required />
         <input placeholder="Date (e.g. June 2026)" value={newReview.date} onChange={(e) => setNewReview({ ...newReview, date: e.target.value })} />
-        <button type="submit" className="cta-button">Add Review</button>
+        <div style={{ display: 'flex', gap: '8px' }}>
+          <button type="submit" className="cta-button">{editingId ? 'Update Review' : 'Add Review'}</button>
+          {editingId && (
+            <button type="button" className="btn-sm" onClick={() => { setEditingId(null); setNewReview({ name: '', stars: 5, text: '', date: '' }); }}>Cancel</button>
+          )}
+        </div>
       </form>
 
       <h2>All Reviews ({reviews.length})</h2>
-      <table className="admin-table">
-        <thead><tr><th>Name</th><th>Stars</th><th>Status</th><th>Actions</th></tr></thead>
-        <tbody>
-          {reviews.map((r) => (
-            <tr key={r.id}>
-              <td>{r.name}</td>
-              <td>{'★'.repeat(r.stars)}</td>
-              <td>{r.published ? '✅ Published' : '⏸ Draft'}</td>
-              <td>
-                <button className="btn-sm" onClick={() => togglePublish(r.id, r.published)}>
-                  {r.published ? 'Unpublish' : 'Publish'}
-                </button>
-                <button className="btn-sm btn-sm--danger" onClick={() => deleteReview(r.id)}>Delete</button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {loading ? (
+        <p className="empty-state">Loading reviews...</p>
+      ) : (
+        <div style={{ overflowX: 'auto' }}>
+          <table className="admin-table">
+            <thead><tr><th>Name</th><th>Review Preview</th><th>Stars</th><th>Status</th><th>Actions</th></tr></thead>
+            <tbody>
+              {reviews.map((r) => (
+                <tr key={r.id}>
+                  <td style={{ fontWeight: 600 }}>{r.name}</td>
+                  <td style={{ maxWidth: '320px', fontSize: '0.82rem', color: 'var(--admin-text-sub)' }}>
+                    {r.text ? `${r.text.slice(0, 90)}${r.text.length > 90 ? '…' : ''}` : '—'}
+                  </td>
+                  <td>{'★'.repeat(r.stars)}</td>
+                  <td>{r.published ? 'Published' : 'Draft'}</td>
+                  <td>
+                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                      <button className="btn-sm" onClick={() => startEdit(r)}>Edit</button>
+                      <button className="btn-sm" onClick={() => togglePublish(r.id, r.published)}>
+                        {r.published ? 'Unpublish' : 'Publish'}
+                      </button>
+                      <button className="btn-sm btn-sm--danger" onClick={() => deleteReview(r.id)}>Delete</button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </>
   );
 }
@@ -1589,6 +1907,8 @@ function ContactsPanel() {
   const [contacts, setContacts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedContact, setSelectedContact] = useState(null);
+  const [signedAttachments, setSignedAttachments] = useState([]);
+  const [converting, setConverting] = useState(false);
 
   useEffect(() => {
     fetchContacts();
@@ -1605,7 +1925,32 @@ function ContactsPanel() {
     };
   }, []);
 
+  useEffect(() => {
+    async function loadAttachments() {
+      if (!selectedContact?.message) {
+        setSignedAttachments([]);
+        return;
+      }
+      const matches = selectedContact.message.match(/contact\/[A-Za-z0-9._-]+/g) || [];
+      const uniquePaths = Array.from(new Set(matches));
+      if (uniquePaths.length === 0) {
+        setSignedAttachments([]);
+        return;
+      }
+      const { data: signed } = await supabase.storage.from('nyp-attachments').createSignedUrls(uniquePaths, 3600);
+      const resolved = uniquePaths.map((p, idx) => {
+        const signedUrl = signed?.[idx]?.signedUrl;
+        if (signedUrl) return { path: p, url: signedUrl };
+        const { data: pub } = supabase.storage.from('nyp-attachments').getPublicUrl(p);
+        return { path: p, url: pub?.publicUrl || '' };
+      });
+      setSignedAttachments(resolved.filter((item) => item.url));
+    }
+    loadAttachments();
+  }, [selectedContact]);
+
   async function fetchContacts() {
+    setLoading(true);
     try {
       const { data, error } = await supabase
         .from('contact_submissions')
@@ -1625,13 +1970,71 @@ function ContactsPanel() {
   async function toggleRead(id, currentStatus) {
     await supabase.from('contact_submissions').update({ read: !currentStatus }).eq('id', id);
     fetchContacts();
+    if (selectedContact?.id === id) {
+      setSelectedContact({ ...selectedContact, read: !currentStatus });
+    }
+  }
+
+  async function deleteContact(id) {
+    if (!confirm('Delete this contact submission?')) return;
+    await supabase.from('contact_submissions').delete().eq('id', id);
+    if (selectedContact?.id === id) setSelectedContact(null);
+    fetchContacts();
+  }
+
+  async function convertToWorkOrder(c) {
+    setConverting(true);
+    try {
+      const parts = (c.name || 'Customer').trim().split(/\s+/);
+      const firstName = parts[0] || 'Customer';
+      const lastName = parts.slice(1).join(' ') || 'Lead';
+      const emailVal = c.email && c.email !== 'Not provided' ? c.email : `${c.phone?.replace(/\D/g, '') || Date.now()}@lead.local`;
+
+      let customerId = null;
+      const { data: existing } = await supabase.from('customers').select('id').eq('email', emailVal).limit(1);
+      if (existing && existing.length > 0) {
+        customerId = existing[0].id;
+      } else {
+        const { data: created } = await supabase
+          .from('customers')
+          .insert({
+            first_name: firstName,
+            last_name: lastName,
+            email: emailVal,
+            phone: c.phone || null,
+            role: 'homeowner',
+            status: 'lead',
+            subscription_tier: 'none',
+          })
+          .select('id')
+          .single();
+        customerId = created?.id || null;
+      }
+
+      await supabase.from('work_orders').insert({
+        customer_id: customerId,
+        title: `Estimate Request: ${c.name}`,
+        description: c.message || c.interest || 'Contact form estimate request',
+        priority: 'routine',
+        source: 'phone_call',
+        assigned_technician: 'Charles',
+      });
+
+      if (!c.read) {
+        await supabase.from('contact_submissions').update({ read: true }).eq('id', c.id);
+      }
+      alert('Converted to Customer + Work Order in Dispatch!');
+      fetchContacts();
+    } finally {
+      setConverting(false);
+    }
   }
 
   return (
-    <>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+    <div style={{ minWidth: 0 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '8px' }}>
         <h2 style={{ margin: 0 }}>Contact Submissions ({contacts.length})</h2>
-        <button className="btn-sm" onClick={fetchContacts}>🔄 Refresh</button>
+        <button className="btn-sm" onClick={fetchContacts}>Refresh</button>
       </div>
 
       {loading ? (
@@ -1639,77 +2042,123 @@ function ContactsPanel() {
       ) : contacts.length === 0 ? (
         <p className="empty-state">No contact submissions found. When visitors fill out the contact form, submissions will appear here in real time.</p>
       ) : (
-        <table className="admin-table">
-          <thead>
-            <tr>
-              <th>Status</th>
-              <th>Name</th>
-              <th>Contact Info</th>
-              <th>Interest</th>
-              <th>Date</th>
-              <th>Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            {contacts.map((c) => (
-              <tr key={c.id} style={{ background: c.read ? 'transparent' : 'rgba(255, 138, 0, 0.05)' }}>
-                <td>
-                  <span className={`status-badge status-badge--${c.read ? 'closed' : 'new'}`} style={{ fontSize: '0.7rem' }}>
-                    {c.read ? 'Read' : 'New'}
-                  </span>
-                </td>
-                <td style={{ fontWeight: c.read ? 'normal' : 'bold' }}>{c.name}</td>
-                <td>
-                  <div>{c.email}</div>
-                  {c.phone && <div style={{ fontSize: '0.75rem', color: 'var(--admin-text-sub)' }}>{c.phone}</div>}
-                </td>
-                <td><span className="customer-badge">{c.interest || 'General'}</span></td>
-                <td>{new Date(c.created_at).toLocaleDateString()}</td>
-                <td>
-                  <div style={{ display: 'flex', gap: '8px' }}>
-                    <button
-                      className="btn-sm"
-                      onClick={() => setSelectedContact(selectedContact?.id === c.id ? null : c)}
-                      style={{ fontSize: '0.75rem', padding: '4px 8px' }}
-                    >
-                      {selectedContact?.id === c.id ? 'Hide' : 'View'}
-                    </button>
-                    <button
-                      className="btn-sm"
-                      onClick={() => toggleRead(c.id, c.read)}
-                      style={{ fontSize: '0.75rem', padding: '4px 8px', opacity: 0.8 }}
-                    >
-                      {c.read ? 'Mark Unread' : 'Mark Read'}
-                    </button>
-                  </div>
-                </td>
+        <div style={{ overflowX: 'auto', width: '100%' }}>
+          <table className="admin-table">
+            <thead>
+              <tr>
+                <th>Status</th>
+                <th>Name</th>
+                <th>Contact</th>
+                <th>Interest</th>
+                <th>Date</th>
+                <th>Actions</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {contacts.map((c) => (
+                <tr key={c.id} style={{ background: c.read ? 'transparent' : 'rgba(255, 138, 0, 0.05)' }}>
+                  <td>
+                    <span className={`status-badge status-badge--${c.read ? 'closed' : 'new'}`} style={{ fontSize: '0.7rem' }}>
+                      {c.read ? 'Read' : 'New'}
+                    </span>
+                  </td>
+                  <td style={{ fontWeight: c.read ? 'normal' : 'bold' }}>{c.name}</td>
+                  <td>
+                    {c.email && c.email !== 'Not provided' && <div style={{ fontSize: '0.8rem' }}>{c.email}</div>}
+                    {c.phone && <div style={{ fontSize: '0.78rem', color: 'var(--admin-text-sub)' }}>{formatPhone(c.phone)}</div>}
+                  </td>
+                  <td><span className="customer-badge">{c.interest || 'General'}</span></td>
+                  <td>{new Date(c.created_at).toLocaleDateString()}</td>
+                  <td>
+                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                      <button
+                        className="btn-sm"
+                        onClick={() => setSelectedContact(selectedContact?.id === c.id ? null : c)}
+                        style={{ fontSize: '0.75rem', padding: '4px 8px' }}
+                      >
+                        {selectedContact?.id === c.id ? 'Hide' : 'View'}
+                      </button>
+                      <button
+                        className="btn-sm"
+                        onClick={() => toggleRead(c.id, c.read)}
+                        style={{ fontSize: '0.75rem', padding: '4px 8px', opacity: 0.85 }}
+                      >
+                        {c.read ? 'Mark Unread' : 'Mark Read'}
+                      </button>
+                      <button
+                        className="btn-sm btn-sm--danger"
+                        onClick={() => deleteContact(c.id)}
+                        style={{ fontSize: '0.75rem', padding: '4px 8px' }}
+                        aria-label="Delete submission"
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
 
       {selectedContact && (
-        <div style={{ marginTop: '20px', padding: '20px', background: 'var(--admin-panel)', border: '1px solid var(--admin-accent)', borderRadius: '4px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-            <h3 style={{ margin: 0, color: 'var(--admin-accent)' }}>Contact Message from {selectedContact.name}</h3>
-            <button className="btn-sm" onClick={() => setSelectedContact(null)}>✕ Close</button>
+        <div style={{ marginTop: '20px', padding: '20px', background: 'var(--admin-panel)', border: '1px solid var(--admin-accent)', borderRadius: '6px', minWidth: 0 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '10px' }}>
+            <h3 style={{ margin: 0, color: 'var(--admin-accent)' }}>Message from {selectedContact.name}</h3>
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+              <button
+                type="button"
+                className="cta-button"
+                disabled={converting}
+                onClick={() => convertToWorkOrder(selectedContact)}
+                style={{ padding: '6px 12px', fontSize: '0.75rem', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+              >
+                <UserPlus size={13} />
+                <span>{converting ? 'Converting...' : 'Convert to Work Order'}</span>
+              </button>
+              <button
+                className="btn-sm"
+                onClick={() => setSelectedContact(null)}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+              >
+                <X size={14} />
+                <span>Close</span>
+              </button>
+            </div>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px', marginBottom: '16px', fontSize: '0.85rem' }}>
-            <div><strong>Email:</strong> <a href={`mailto:${selectedContact.email}`} style={{ color: 'var(--admin-accent)' }}>{selectedContact.email}</a></div>
-            <div><strong>Phone:</strong> {selectedContact.phone ? <a href={`tel:${selectedContact.phone}`} style={{ color: 'var(--admin-accent)' }}>{selectedContact.phone}</a> : 'Not provided'}</div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px', marginBottom: '16px', fontSize: '0.85rem' }}>
+            <div><strong>Email:</strong> {selectedContact.email && selectedContact.email !== 'Not provided' ? <a href={`mailto:${selectedContact.email}`} style={{ color: 'var(--admin-accent)' }}>{selectedContact.email}</a> : 'Not provided'}</div>
+            <div><strong>Phone:</strong> {selectedContact.phone ? <a href={`tel:${selectedContact.phone}`} style={{ color: 'var(--admin-accent)' }}>{formatPhone(selectedContact.phone)}</a> : 'Not provided'}</div>
             <div><strong>Interest:</strong> {selectedContact.interest || 'General'}</div>
             <div><strong>Received:</strong> {new Date(selectedContact.created_at).toLocaleString()}</div>
           </div>
           <div>
-            <strong>Message / Address Details:</strong>
-            <pre style={{ whiteSpace: 'pre-wrap', background: 'var(--admin-bg)', padding: '12px', borderRadius: '4px', border: '1px solid var(--admin-border)', fontSize: '0.85rem', color: 'var(--admin-text)', marginTop: '6px' }}>
+            <strong>Message Details:</strong>
+            <pre style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', background: 'var(--admin-bg)', padding: '12px', borderRadius: '4px', border: '1px solid var(--admin-border)', fontSize: '0.85rem', color: 'var(--admin-text)', marginTop: '6px' }}>
               {selectedContact.message || 'No message content provided.'}
             </pre>
           </div>
+          {signedAttachments.length > 0 && (
+            <div style={{ marginTop: '16px' }}>
+              <strong>Attached Photos / Videos ({signedAttachments.length}):</strong>
+              <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', marginTop: '8px' }}>
+                {signedAttachments.map((att) => {
+                  const isVideo = /\.(mp4|mov|webm|quicktime)$/i.test(att.path);
+                  return isVideo ? (
+                    <video key={att.path} src={att.url} controls style={{ maxWidth: '280px', maxHeight: '180px', borderRadius: '4px', border: '1px solid var(--admin-border)' }} />
+                  ) : (
+                    <a key={att.path} href={att.url} target="_blank" rel="noopener noreferrer" title="Open full size">
+                      <img src={att.url} alt="Contact attachment" style={{ maxWidth: '180px', maxHeight: '140px', borderRadius: '4px', border: '1px solid var(--admin-border)', objectFit: 'cover' }} />
+                    </a>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       )}
-    </>
+    </div>
   );
 }
 
@@ -1759,6 +2208,7 @@ function CareersPanel() {
 // Settings Panel
 function SettingsPanel() {
   const [promo, setPromo] = useState({ enabled: false, text: '' });
+  const [savedMsg, setSavedMsg] = useState('');
 
   useEffect(() => {
     supabase.from('site_settings').select('*').eq('key', 'promo_banner').single().then(({ data }) => {
@@ -1768,20 +2218,40 @@ function SettingsPanel() {
 
   async function savePromo() {
     await supabase.from('site_settings').upsert({ key: 'promo_banner', value: promo, updated_at: new Date().toISOString() });
-    alert('Promo settings saved!');
+    setSavedMsg('Settings saved!');
+    setTimeout(() => setSavedMsg(''), 3000);
   }
 
   return (
     <>
-      <h2>Promo Banner</h2>
-      <div className="admin-form">
-        <label>
-          <input type="checkbox" checked={promo.enabled} onChange={(e) => setPromo({ ...promo, enabled: e.target.checked })} />
-          {' '}Banner Enabled
+      <h2>Site &amp; Operations Settings</h2>
+      <div className="admin-form" style={{ maxWidth: '640px' }}>
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: '10px', cursor: 'pointer', marginBottom: '8px' }}>
+          <input
+            type="checkbox"
+            checked={promo.enabled}
+            onChange={(e) => setPromo({ ...promo, enabled: e.target.checked })}
+            style={{ width: '16px', height: '16px', margin: 0, cursor: 'pointer' }}
+          />
+          <span>Promo Banner Enabled</span>
         </label>
         <label>Banner Text</label>
-        <textarea value={promo.text} onChange={(e) => setPromo({ ...promo, text: e.target.value })} />
-        <button className="cta-button" onClick={savePromo}>Save Settings</button>
+        <textarea value={promo.text} onChange={(e) => setPromo({ ...promo, text: e.target.value })} placeholder="Enter announcement banner text..." />
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <button className="cta-button" onClick={savePromo}>Save Settings</button>
+          {savedMsg && <span style={{ color: '#4caf50', fontSize: '0.85rem', fontWeight: 600 }}>{savedMsg}</span>}
+        </div>
+      </div>
+
+      <div style={{ marginTop: '32px', padding: '20px', background: 'var(--admin-panel)', border: '1px solid var(--admin-border)', borderRadius: '6px', maxWidth: '640px' }}>
+        <h3 style={{ margin: '0 0 12px 0' }}>Active Business Configuration</h3>
+        <div style={{ display: 'grid', gap: '8px', fontSize: '0.85rem', color: 'var(--admin-text-sub)' }}>
+          <div><strong style={{ color: 'var(--admin-text)' }}>Service Area:</strong> Rome &amp; Floyd County, GA</div>
+          <div><strong style={{ color: 'var(--admin-text)' }}>Dispatch Phone:</strong> (706) 237-8184</div>
+          <div><strong style={{ color: 'var(--admin-text)' }}>Public Email:</strong> info@naileditpropertysolutions.com</div>
+          <div><strong style={{ color: 'var(--admin-text)' }}>Business Hours:</strong> Mon–Fri 7:00 a.m.–7:00 p.m. · Sat–Sun 12:00 p.m.–5:00 p.m.</div>
+          <div><strong style={{ color: 'var(--admin-text)' }}>Stripe Tiers:</strong> Core ($49/mo), Advanced ($129/mo), Premier ($199/mo), Labor Packs ($425–$1,500), Diagnostic ($100)</div>
+        </div>
       </div>
     </>
   );
@@ -1792,6 +2262,8 @@ function ChatPanel({ adminProfile }) {
   const [conversations, setConversations] = useState([]);
   const [activeConvo, setActiveConvo] = useState(null);
   const [messages, setMessages] = useState([]);
+  const [loadingMessages, setLoadingMessages] = useState(false);
+  const [chatError, setChatError] = useState('');
   const [reply, setReply] = useState('');
   
   // Customer Lookup State
@@ -1822,12 +2294,14 @@ function ChatPanel({ adminProfile }) {
   }, [activeConvo]);
 
   async function fetchConversations() {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('chat_conversations')
       .select('*')
       .order('updated_at', { ascending: false });
-    
-    // Sort active chats first, then by latest update
+    if (error) {
+      setChatError(error.message);
+      return;
+    }
     const sorted = [...(data || [])].sort((a, b) => {
       if (a.status === 'active' && b.status !== 'active') return -1;
       if (a.status !== 'active' && b.status === 'active') return 1;
@@ -1838,14 +2312,21 @@ function ChatPanel({ adminProfile }) {
 
   async function openConvo(id) {
     setActiveConvo(id);
-    const { data } = await supabase
+    setChatError('');
+    setLoadingMessages(true);
+    const { data, error } = await supabase
       .from('chat_messages')
       .select('*')
       .eq('conversation_id', id)
       .order('created_at');
-    setMessages(data || []);
+    if (error) {
+      setChatError(`Could not load messages: ${error.message}`);
+      setMessages([]);
+    } else {
+      setMessages(data || []);
+    }
+    setLoadingMessages(false);
     
-    // Auto-fill lookup email if visitor provided it
     const convo = conversations.find(c => c.id === id);
     if (convo && convo.visitor_email) {
       setLookupEmail(convo.visitor_email);
@@ -1860,25 +2341,30 @@ function ChatPanel({ adminProfile }) {
     e.preventDefault();
     if (!reply.trim() || !activeConvo) return;
 
-    const agentName = adminProfile?.first_name || 'Support';
+    const agentName = adminProfile?.first_name || 'Charles';
     const messageContent = `[Agent ${agentName}]: ${reply.trim()}`;
 
-    await supabase.from('chat_messages').insert({
+    const { error } = await supabase.from('chat_messages').insert({
       conversation_id: activeConvo,
       sender: 'admin',
       message: messageContent,
     });
+    if (error) {
+      setChatError(`Failed to send reply: ${error.message}`);
+      return;
+    }
 
     await supabase.from('chat_conversations').update({ updated_at: new Date().toISOString() }).eq('id', activeConvo);
-
     setReply('');
   }
 
-  async function closeConvo(id) {
-    await supabase.from('chat_conversations').update({ status: 'closed' }).eq('id', id);
+  async function toggleConvoStatus(id, currentStatus) {
+    const nextStatus = currentStatus === 'closed' ? 'active' : 'closed';
+    await supabase.from('chat_conversations').update({ status: nextStatus }).eq('id', id);
     fetchConversations();
-    if (activeConvo === id) { setActiveConvo(null); setMessages([]); }
   }
+
+  const activeConversationObj = conversations.find((c) => c.id === activeConvo);
 
   async function handleLookup(emailOverride) {
     const emailToSearch = typeof emailOverride === 'string' ? emailOverride : lookupEmail;
@@ -1894,8 +2380,8 @@ function ChatPanel({ adminProfile }) {
   }
 
   return (
-    <div style={{ display: 'flex', gap: '20px', minHeight: '400px' }}>
-      <div style={{ width: '250px', borderRight: '1px solid var(--admin-border)', paddingRight: '16px' }}>
+    <div style={{ display: 'flex', gap: '16px', minHeight: '400px', minWidth: 0, flexWrap: 'wrap' }}>
+      <div style={{ width: '210px', flexShrink: 0, borderRight: '1px solid var(--admin-border)', paddingRight: '12px' }}>
         <h3 style={{ marginBottom: '12px' }}>Conversations</h3>
         {conversations.length === 0 && <p style={{ fontSize: '0.8rem' }}>No conversations yet.</p>}
         {conversations.map((c) => (
@@ -1919,23 +2405,33 @@ function ChatPanel({ adminProfile }) {
             <strong>{c.visitor_name || 'Visitor'}</strong>
             <br />
             <span style={{ fontSize: '0.7rem', color: 'var(--admin-text-sub)' }}>
-              {c.status === 'closed' ? '🔒 Closed' : '🟢 Active'}
+              {c.status === 'closed' ? 'Closed' : 'Active'}
             </span>
           </button>
         ))}
       </div>
-      <div style={{ flex: 1, display: 'flex', gap: '20px' }}>
+      <div style={{ flex: 1, minWidth: 0, display: 'flex', gap: '16px', flexWrap: 'wrap' }}>
         {!activeConvo ? (
           <p style={{ fontSize: '0.85rem', color: 'var(--admin-text-sub)' }}>Select a conversation to view messages.</p>
         ) : (
           <>
-            <div style={{ flex: 2, display: 'flex', flexDirection: 'column' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '12px' }}>
-                <h3>Messages</h3>
-                <button className="btn-sm btn-sm--danger" onClick={() => closeConvo(activeConvo)}>Close Chat</button>
+            <div style={{ flex: '2 1 280px', minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', gap: '8px', flexWrap: 'wrap' }}>
+                <h3 style={{ margin: 0 }}>Messages</h3>
+                <button
+                  className={`btn-sm ${activeConversationObj?.status === 'closed' ? '' : 'btn-sm--danger'}`}
+                  onClick={() => toggleConvoStatus(activeConvo, activeConversationObj?.status)}
+                >
+                  {activeConversationObj?.status === 'closed' ? 'Reopen Chat' : 'Close Chat'}
+                </button>
               </div>
-              <div style={{ flex: 1, maxHeight: '280px', overflowY: 'auto', marginBottom: '12px', padding: '8px', background: 'var(--admin-panel)', borderRadius: '2px', border: '1px solid var(--admin-border)' }}>
-                {messages.map((m) => {
+              {chatError && <p style={{ color: '#f44336', fontSize: '0.8rem', marginBottom: '8px' }}>{chatError}</p>}
+              <div style={{ flex: 1, minHeight: '220px', maxHeight: '300px', overflowY: 'auto', marginBottom: '12px', padding: '10px', background: 'var(--admin-panel)', borderRadius: '2px', border: '1px solid var(--admin-border)' }}>
+                {loadingMessages ? (
+                  <p style={{ fontSize: '0.82rem', color: 'var(--admin-text-sub)' }}>Loading messages...</p>
+                ) : messages.length === 0 ? (
+                  <p style={{ fontSize: '0.82rem', color: 'var(--admin-text-sub)' }}>No messages in this conversation yet.</p>
+                ) : messages.map((m) => {
                   let displayMsg = m.message;
                   let agentLabel = null;
                   if (m.sender === 'admin') {
@@ -1966,18 +2462,18 @@ function ChatPanel({ adminProfile }) {
                   );
                 })}
               </div>
-              <form onSubmit={sendReply} style={{ display: 'flex', gap: '8px' }}>
+              <form onSubmit={sendReply} style={{ display: 'flex', gap: '8px', minWidth: 0 }}>
                 <input
                   value={reply}
                   onChange={(e) => setReply(e.target.value)}
                   placeholder="Type a reply..."
-                  style={{ flex: 1, padding: '10px 12px', border: '1px solid var(--admin-border)', borderRadius: '2px', background: 'var(--admin-panel)', color: 'var(--admin-text)', fontSize: '0.85rem' }}
+                  style={{ flex: 1, minWidth: 0, width: '100%', padding: '10px 12px', border: '1px solid var(--admin-border)', borderRadius: '2px', background: 'var(--admin-panel)', color: 'var(--admin-text)', fontSize: '0.85rem' }}
                 />
-                <button type="submit" className="cta-button" style={{ padding: '10px 16px', fontSize: '0.8rem' }}>Send</button>
+                <button type="submit" className="cta-button" style={{ padding: '10px 14px', fontSize: '0.8rem', flexShrink: 0 }}>Send</button>
               </form>
             </div>
 
-            <div style={{ flex: 1, borderLeft: '1px solid var(--admin-border)', paddingLeft: '16px' }}>
+            <div style={{ flex: '1 1 200px', minWidth: 0, borderLeft: '1px solid var(--admin-border)', paddingLeft: '14px' }}>
               <h3 style={{ marginBottom: '12px' }}>Customer Lookup</h3>
               <form onSubmit={(e) => { e.preventDefault(); handleLookup(); }} style={{ display: 'flex', gap: '8px', marginBottom: '16px' }}>
                 <input
@@ -2020,9 +2516,12 @@ function ChatPanel({ adminProfile }) {
 
 function QuotesPanel() {
   const [submissions, setSubmissions] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [selected, setSelected] = useState(null);
   const [adminNotes, setAdminNotes] = useState('');
   const [counterPrice, setCounterPrice] = useState('');
+  const [converting, setConverting] = useState(false);
 
   useEffect(() => { 
     fetchSubmissions(); 
@@ -2031,22 +2530,80 @@ function QuotesPanel() {
         fetchSubmissions();
       })
       .subscribe();
-    return () => { supabase.removeChannel(channel); }
+    return () => { supabase.removeChannel(channel); };
   }, []);
 
   async function fetchSubmissions() {
+    setLoading(true);
+    setLoadError('');
     try {
       const { data, error } = await supabase
         .from('name_your_price')
         .select('*')
         .order('created_at', { ascending: false });
       if (error) {
-        console.error('Error fetching name_your_price quotes:', error);
+        setLoadError(error.message);
       } else {
         setSubmissions(data || []);
       }
     } catch (err) {
-      console.error('Exception fetching quotes:', err);
+      setLoadError(err?.message || 'Error loading quotes');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function deleteQuote(id) {
+    if (!confirm('Delete this quote submission?')) return;
+    await supabase.from('name_your_price').delete().eq('id', id);
+    if (selected === id) setSelected(null);
+    fetchSubmissions();
+  }
+
+  async function convertQuoteToWorkOrder(s) {
+    setConverting(true);
+    try {
+      const parts = (s.customer_name || 'Customer').trim().split(/\s+/);
+      const firstName = parts[0] || 'Customer';
+      const lastName = parts.slice(1).join(' ') || 'Lead';
+      const emailVal = s.customer_email || `${(s.customer_phone || String(Date.now())).replace(/\D/g, '')}@lead.local`;
+
+      let customerId = null;
+      const { data: existing } = await supabase.from('customers').select('id').eq('email', emailVal).limit(1);
+      if (existing && existing.length > 0) {
+        customerId = existing[0].id;
+      } else {
+        const { data: created } = await supabase
+          .from('customers')
+          .insert({
+            first_name: firstName,
+            last_name: lastName,
+            email: emailVal,
+            phone: s.customer_phone || null,
+            role: 'homeowner',
+            status: 'lead',
+            subscription_tier: 'none',
+          })
+          .select('id')
+          .single();
+        customerId = created?.id || null;
+      }
+
+      await supabase.from('work_orders').insert({
+        customer_id: customerId,
+        title: `Budget Quote ($${(s.offered_price / 100).toFixed(0)}): ${s.customer_name}`,
+        description: s.description || 'Name Your Price quote conversion',
+        priority: 'routine',
+        source: 'admin_created',
+        assigned_technician: 'Charles',
+        estimated_cost: s.offered_price || null,
+      });
+
+      await supabase.from('name_your_price').update({ status: 'accepted', updated_at: new Date().toISOString() }).eq('id', s.id);
+      alert('Converted to Customer + Work Order in Dispatch!');
+      fetchSubmissions();
+    } finally {
+      setConverting(false);
     }
   }
 
@@ -2144,6 +2701,9 @@ function QuotesPanel() {
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                 <button className="cta-button" style={{ padding: '10px 16px', fontSize: '0.8rem' }} onClick={() => updateStatus(s.id, 'accepted')}>Accept Price</button>
                 <button className="cta-button" style={{ padding: '10px 16px', fontSize: '0.8rem', background: '#ff9800' }} onClick={() => updateStatus(s.id, 'countered')}>Send Counter</button>
+                <button className="cta-button" style={{ padding: '10px 16px', fontSize: '0.8rem', background: '#2563eb' }} disabled={converting} onClick={() => convertQuoteToWorkOrder(s)}>
+                  {converting ? 'Converting...' : 'Convert to Work Order'}
+                </button>
                 <button className="btn-sm btn-sm--danger" onClick={() => updateStatus(s.id, 'declined')}>Decline</button>
               </div>
             </div>
@@ -2157,26 +2717,37 @@ function QuotesPanel() {
 
   return (
     <>
-      <h2>Name Your Price Submissions {newCount > 0 && <span style={{ background: 'var(--accent)', color: '#1a1a1d', padding: '2px 8px', borderRadius: '10px', fontSize: '0.8rem', marginLeft: '8px' }}>{newCount} new</span>}</h2>
-      {submissions.length === 0 ? (
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '8px' }}>
+        <h2 style={{ margin: 0 }}>Name Your Price Submissions {newCount > 0 && <span style={{ background: 'var(--accent)', color: '#1a1a1d', padding: '2px 8px', borderRadius: '10px', fontSize: '0.8rem', marginLeft: '8px' }}>{newCount} new</span>}</h2>
+        <button className="btn-sm" onClick={fetchSubmissions}>Refresh</button>
+      </div>
+      {loadError && <p style={{ color: '#f44336', fontSize: '0.85rem', marginBottom: '12px' }}>Error loading quotes: {loadError}</p>}
+      {loading ? (
+        <p className="empty-state">Loading quote submissions...</p>
+      ) : submissions.length === 0 ? (
         <p style={{ fontSize: '0.85rem', color: 'var(--text-sub)' }}>No submissions yet.</p>
       ) : (
-        <table className="admin-table">
-          <thead><tr><th>Name</th><th>Price</th><th>Status</th><th>Date</th><th>Actions</th></tr></thead>
-          <tbody>
-            {submissions.map((s) => (
-              <tr key={s.id}>
-                <td>{s.customer_name}</td>
-                <td style={{ fontWeight: 600, color: 'var(--accent)' }}>${(s.offered_price / 100).toFixed(0)}</td>
-                <td><span style={{ background: statusColors[s.status] || 'var(--border)', color: '#fff', padding: '2px 8px', borderRadius: '3px', fontSize: '0.7rem' }}>{s.status}</span></td>
-                <td>{new Date(s.created_at).toLocaleDateString()}</td>
-                <td>
-                  <button className="btn-sm" onClick={() => { setSelected(s.id); if (s.status === 'new') markViewed(s.id); }}>View</button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div style={{ overflowX: 'auto' }}>
+          <table className="admin-table">
+            <thead><tr><th>Name</th><th>Price</th><th>Status</th><th>Date</th><th>Actions</th></tr></thead>
+            <tbody>
+              {submissions.map((s) => (
+                <tr key={s.id}>
+                  <td>{s.customer_name}</td>
+                  <td style={{ fontWeight: 600, color: 'var(--accent)' }}>${(s.offered_price / 100).toFixed(0)}</td>
+                  <td><span style={{ background: statusColors[s.status] || 'var(--border)', color: '#fff', padding: '2px 8px', borderRadius: '3px', fontSize: '0.7rem' }}>{s.status}</span></td>
+                  <td>{new Date(s.created_at).toLocaleDateString()}</td>
+                  <td>
+                    <div style={{ display: 'flex', gap: '6px' }}>
+                      <button className="btn-sm" onClick={() => { setSelected(s.id); if (s.status === 'new') markViewed(s.id); }}>View</button>
+                      <button className="btn-sm btn-sm--danger" onClick={() => deleteQuote(s.id)} aria-label="Delete quote"><Trash2 size={12} /></button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </>
   );
