@@ -66,11 +66,12 @@ serve(async (req) => {
             { onConflict: "stripe_subscription_id" }
           );
         } else if (customerId && session.mode === "payment" && session.metadata?.block_hours) {
+          const purchasedHrs = Number(session.metadata.block_hours);
           await supabaseAdmin.from("labor_block_purchases").upsert(
             {
               customer_id: customerId,
               block_name: session.metadata.block_name || `${session.metadata.block_hours}-Hour Labor Block`,
-              total_hours: Number(session.metadata.block_hours),
+              total_hours: purchasedHrs,
               used_hours: 0,
               amount_cents: session.amount_total || 0,
               stripe_session_id: session.id,
@@ -78,6 +79,35 @@ serve(async (req) => {
             },
             { onConflict: "stripe_session_id" }
           );
+
+          // Credit immutable labor_hour_transactions ledger if customer exists in CRM customers table
+          const custEmail = session.customer_details?.email || session.customer_email;
+          if (custEmail && purchasedHrs > 0) {
+            const { data: crmCust } = await supabaseAdmin
+              .from("customers")
+              .select("id, account_number")
+              .ilike("email", custEmail)
+              .maybeSingle();
+            if (crmCust?.id) {
+              const { data: lastTx } = await supabaseAdmin
+                .from("labor_hour_transactions")
+                .select("running_balance")
+                .eq("customer_id", crmCust.id)
+                .order("created_at", { ascending: false })
+                .limit(1)
+                .maybeSingle();
+              const prevBal = Number(lastTx?.running_balance || 0);
+              await supabaseAdmin.from("labor_hour_transactions").insert({
+                customer_id: crmCust.id,
+                account_number: crmCust.account_number,
+                transaction_type: "pack_purchase",
+                hours_delta: purchasedHrs,
+                cost_amount: (session.amount_total || 0) / 100,
+                running_balance: prevBal + purchasedHrs,
+                description: `Stripe Purchase: ${session.metadata.block_name || `${purchasedHrs}-Hour Labor Block`}`,
+              });
+            }
+          }
         }
 
         const planInfo = PLAN_LABELS[planId];

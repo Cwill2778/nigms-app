@@ -3,8 +3,9 @@ import { useLocation, useNavigate, Link } from 'react-router-dom';
 import {
   LayoutDashboard, Inbox, Wrench, Users, ShieldCheck, Box, CreditCard,
   UserCog, FileText, Settings as SettingsIcon, ExternalLink, Search, X, Trash2, Edit3, Plus, UserPlus, Radio, BarChart2,
-  Eye, EyeOff, Bell
+  Eye, EyeOff, Bell, Copy
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { supabase } from '../lib/supabase';
 import { subscribeToPush, registerServiceWorker } from '../lib/pushNotifications';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, LineChart, Line, CartesianGrid, Legend } from 'recharts';
@@ -13,6 +14,8 @@ import { AssetsPanel } from './AdminAssets';
 import { PropertyRecordsPanel } from '../components/admin/PropertyRecordsPanel';
 import { LiveOpsPanel } from '../components/admin/LiveOpsPanel';
 import { AnalyticsPanel as SiteAnalyticsPanel } from '../components/admin/AnalyticsPanel';
+import { CustomerInvoicesTab } from '../components/admin/CustomerInvoicesTab';
+import { CustomerLaborLedgerTab } from '../components/admin/CustomerLaborLedgerTab';
 import './Admin.css';
 
 const NAV_GROUPS = [
@@ -432,7 +435,7 @@ function Admin() {
             {tab === 'dashboard' && <DashboardPanel adminProfile={adminProfile} onNavigate={goToTab} />}
             {tab === 'analytics' && <SiteAnalyticsPanel />}
             {tab === 'inbox' && <InboxPanel adminProfile={adminProfile} subtab={subtab} onSubtab={(s) => goToTab('inbox', s)} />}
-            {tab === 'crm' && <CustomersPanel initialSearch={globalSearch} />}
+            {tab === 'crm' && <CustomersPanel initialSearch={globalSearch} currentAdmin={adminProfile} />}
             {tab === 'records' && <PropertyRecordsPanel />}
             {tab === 'assets' && <AssetsPanel />}
             {tab === 'dispatch' && <WorkOrdersPanel />}
@@ -880,12 +883,13 @@ function formatPhone(raw) {
   return raw;
 }
 
-// Customers Panel — full CRUD for customers + properties
-function CustomersPanel({ initialSearch = '' }) {
+// Customers Panel — full CRUD for customers + properties + invoices + labor ledger
+function CustomersPanel({ initialSearch = '', currentAdmin }) {
   const [customers, setCustomers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [properties, setProperties] = useState([]);
   const [view, setView] = useState('list'); // list, detail, add, edit
+  const [detailTab, setDetailTab] = useState('overview'); // overview, invoices, ledger
   const [selected, setSelected] = useState(null);
   const [filterRole, setFilterRole] = useState('all');
   const [filterStatus, setFilterStatus] = useState('all');
@@ -894,6 +898,7 @@ function CustomersPanel({ initialSearch = '' }) {
   const [editingPropertyId, setEditingPropertyId] = useState(null);
   const [form, setForm] = useState({
     first_name: '', last_name: '', email: '', phone: '', secondary_phone: '',
+    mailing_address: '', mailing_city: 'Rome', mailing_state: 'GA', mailing_zip: '',
     role: 'homeowner', status: 'lead', subscription_tier: 'none', notes: '',
   });
   const [propertyForm, setPropertyForm] = useState({
@@ -926,47 +931,57 @@ function CustomersPanel({ initialSearch = '' }) {
       alert('Please fill out First Name, Last Name, and Email.');
       return;
     }
-    const { error } = await supabase.from('customers').insert({
+    const { data: inserted, error } = await supabase.from('customers').insert({
       first_name: form.first_name,
       last_name: form.last_name,
       email: form.email,
       phone: form.phone || null,
       secondary_phone: form.secondary_phone || null,
+      mailing_address: form.mailing_address || null,
+      mailing_city: form.mailing_city || 'Rome',
+      mailing_state: form.mailing_state || 'GA',
+      mailing_zip: form.mailing_zip || null,
       role: form.role,
       status: form.status,
       subscription_tier: form.subscription_tier,
       notes: form.notes || null,
-    });
-    if (error) { alert('Error inserting customer: ' + error.message); return; }
-    if (!error) {
-      fetchCustomers();
-      setView('list');
-      resetForm();
-    }
+    }).select().single();
+    if (error) { toast.error('Error inserting customer: ' + error.message); return; }
+    toast.success(`Customer created (${inserted?.account_number || 'Account assigned'})`);
+    fetchCustomers();
+    setView('list');
+    resetForm();
   }
 
   async function handleEditCustomer(e) {
     e.preventDefault();
     if (!form.first_name || !form.last_name || !form.email) {
-      alert('Please fill out First Name, Last Name, and Email.');
+      toast.error('Please fill out First Name, Last Name, and Email.');
       return;
     }
-    const { error } = await supabase.from('customers').update({
+    const { data: updated, error } = await supabase.from('customers').update({
       first_name: form.first_name,
       last_name: form.last_name,
       email: form.email,
       phone: form.phone || null,
       secondary_phone: form.secondary_phone || null,
+      mailing_address: form.mailing_address || null,
+      mailing_city: form.mailing_city || 'Rome',
+      mailing_state: form.mailing_state || 'GA',
+      mailing_zip: form.mailing_zip || null,
       role: form.role,
       status: form.status,
       subscription_tier: form.subscription_tier,
       notes: form.notes || null,
-    }).eq('id', selected.id);
-    if (!error) {
-      fetchCustomers();
-      setView('detail');
-      setSelected({ ...selected, ...form });
+    }).eq('id', selected.id).select().single();
+    if (error) {
+      toast.error('Error updating customer: ' + error.message);
+      return;
     }
+    toast.success('Client information updated.');
+    fetchCustomers();
+    setView('detail');
+    setSelected(updated || { ...selected, ...form });
   }
 
   async function handleDeleteCustomer(id) {
@@ -1027,7 +1042,11 @@ function CustomersPanel({ initialSearch = '' }) {
   }
 
   function resetForm() {
-    setForm({ first_name: '', last_name: '', email: '', phone: '', secondary_phone: '', role: 'homeowner', status: 'lead', subscription_tier: 'none', notes: '' });
+    setForm({
+      first_name: '', last_name: '', email: '', phone: '', secondary_phone: '',
+      mailing_address: '', mailing_city: 'Rome', mailing_state: 'GA', mailing_zip: '',
+      role: 'homeowner', status: 'lead', subscription_tier: 'none', notes: '',
+    });
   }
 
   function resetPropertyForm() {
@@ -1036,13 +1055,20 @@ function CustomersPanel({ initialSearch = '' }) {
 
   function openDetail(customer) {
     setSelected(customer);
+    setDetailTab('overview');
     setView('detail');
     fetchProperties(customer.id);
   }
 
   function openEdit(customer) {
     setSelected(customer);
-    setForm(customer);
+    setForm({
+      ...customer,
+      mailing_address: customer.mailing_address || '',
+      mailing_city: customer.mailing_city || 'Rome',
+      mailing_state: customer.mailing_state || 'GA',
+      mailing_zip: customer.mailing_zip || '',
+    });
     setView('edit');
   }
 
@@ -1063,7 +1089,11 @@ function CustomersPanel({ initialSearch = '' }) {
     if (filterStatus !== 'all' && c.status !== filterStatus) return false;
     if (searchTerm) {
       const q = searchTerm.toLowerCase();
-      return (c.first_name + ' ' + c.last_name).toLowerCase().includes(q) || c.email.toLowerCase().includes(q);
+      return (
+        (c.first_name + ' ' + c.last_name).toLowerCase().includes(q) ||
+        (c.email || '').toLowerCase().includes(q) ||
+        (c.account_number || '').toLowerCase().includes(q)
+      );
     }
     return true;
   });
@@ -1082,7 +1112,7 @@ function CustomersPanel({ initialSearch = '' }) {
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search by name or email..."
+            placeholder="Search by name, email, or account #..."
             className="customers-search"
           />
           <select value={filterRole} onChange={(e) => setFilterRole(e.target.value)} className="customers-filter-select">
@@ -1119,7 +1149,13 @@ function CustomersPanel({ initialSearch = '' }) {
               {filtered.map((c) => (
                 <tr key={c.id} style={{ background: selected?.id === c.id ? 'var(--admin-accent-glow)' : 'transparent' }}>
                   <td>
-                    <strong>{c.first_name} {c.last_name}</strong><br />
+                    <strong>{c.first_name} {c.last_name}</strong>
+                    {c.account_number && (
+                      <code style={{ marginLeft: '8px', fontSize: '0.7rem', padding: '1px 6px', borderRadius: '3px', background: 'rgba(255,138,0,0.12)', color: 'var(--admin-accent)' }}>
+                        {c.account_number}
+                      </code>
+                    )}
+                    <br />
                     <span style={{ fontSize: '0.75rem', color: 'var(--text-sub)' }}>{c.email}</span>
                   </td>
                   {view === 'list' && (
@@ -1178,6 +1214,24 @@ function CustomersPanel({ initialSearch = '' }) {
                     <input type="tel" value={form.secondary_phone} onChange={(e) => setForm({ ...form, secondary_phone: e.target.value })} />
                   </div>
                 </div>
+                <div>
+                  <label>Mailing Street Address (for #10 Window Mailers)</label>
+                  <input type="text" placeholder="123 Broad St" value={form.mailing_address} onChange={(e) => setForm({ ...form, mailing_address: e.target.value })} />
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: '12px' }}>
+                  <div>
+                    <label>Mailing City</label>
+                    <input type="text" value={form.mailing_city} onChange={(e) => setForm({ ...form, mailing_city: e.target.value })} />
+                  </div>
+                  <div>
+                    <label>State</label>
+                    <input type="text" value={form.mailing_state} onChange={(e) => setForm({ ...form, mailing_state: e.target.value })} />
+                  </div>
+                  <div>
+                    <label>ZIP</label>
+                    <input type="text" value={form.mailing_zip} onChange={(e) => setForm({ ...form, mailing_zip: e.target.value })} />
+                  </div>
+                </div>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '12px' }}>
                   <div>
                     <label>Role *</label>
@@ -1219,9 +1273,25 @@ function CustomersPanel({ initialSearch = '' }) {
 
           {view === 'detail' && selected && (
             <>
-              <div className="customer-detail-header" style={{ marginBottom: '24px' }}>
+              <div className="customer-detail-header" style={{ marginBottom: '16px' }}>
                 <div>
-                  <h2 style={{ margin: 0 }}>{selected.first_name} {selected.last_name}</h2>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                    <h2 style={{ margin: 0 }}>{selected.first_name} {selected.last_name}</h2>
+                    {selected.account_number && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(selected.account_number);
+                          toast.success(`Copied ${selected.account_number}`);
+                        }}
+                        title="Copy Account Number"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '3px 8px', borderRadius: '4px', background: 'rgba(255,138,0,0.14)', border: '1px solid var(--admin-accent)', color: 'var(--admin-accent)', fontSize: '0.75rem', fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        <code>{selected.account_number}</code>
+                        <Copy size={12} />
+                      </button>
+                    )}
+                  </div>
                   <div style={{ display: 'flex', gap: '8px', marginTop: '8px', flexWrap: 'wrap' }}>
                     <span className="customer-badge" style={{ background: roleColors[selected.role] }}>{selected.role}</span>
                     <span className="customer-badge" style={{ background: statusColors[selected.status] }}>{selected.status}</span>
@@ -1237,12 +1307,40 @@ function CustomersPanel({ initialSearch = '' }) {
                 </div>
               </div>
 
+              <div className="admin-subtabs no-print" style={{ marginBottom: '20px' }}>
+                {[
+                  { id: 'overview', label: 'Overview & Properties' },
+                  { id: 'invoices', label: 'Invoices & Materials' },
+                  { id: 'ledger', label: 'Labor Hours Ledger' },
+                ].map((dt) => (
+                  <button
+                    key={dt.id}
+                    type="button"
+                    className={`admin-subtab${detailTab === dt.id ? ' admin-subtab--active' : ''}`}
+                    onClick={() => setDetailTab(dt.id)}
+                  >
+                    {dt.label}
+                  </button>
+                ))}
+              </div>
+
+              {detailTab === 'invoices' && (
+                <CustomerInvoicesTab customer={selected} properties={properties} />
+              )}
+
+              {detailTab === 'ledger' && (
+                <CustomerLaborLedgerTab customer={selected} properties={properties} currentAdmin={currentAdmin} />
+              )}
+
+              {detailTab === 'overview' && (
               <div className="customer-detail-body">
                 <div>
                   <div className="customer-detail-grid" style={{ marginBottom: '24px' }}>
+                    <div className="detail-field"><span className="detail-label">Account #</span><code>{selected.account_number || '—'}</code></div>
                     <div className="detail-field"><span className="detail-label">Email</span><a href={`mailto:${selected.email}`}>{selected.email}</a></div>
                     <div className="detail-field"><span className="detail-label">Phone</span>{selected.phone ? <a href={`tel:${selected.phone}`}>{formatPhone(selected.phone)}</a> : '—'}</div>
                     <div className="detail-field"><span className="detail-label">Secondary</span>{selected.secondary_phone ? formatPhone(selected.secondary_phone) : '—'}</div>
+                    <div className="detail-field"><span className="detail-label">Mailing Address</span>{selected.mailing_address ? `${selected.mailing_address}, ${selected.mailing_city || 'Rome'}, ${selected.mailing_state || 'GA'} ${selected.mailing_zip || ''}` : 'Same as property'}</div>
                     <div className="detail-field"><span className="detail-label">Subscription</span>{tierLabels[selected.subscription_tier]}</div>
                     <div className="detail-field"><span className="detail-label">Customer Since</span>{new Date(selected.created_at).toLocaleDateString()}</div>
                   </div>
@@ -1331,6 +1429,7 @@ function CustomersPanel({ initialSearch = '' }) {
                   </div>
                 </div>
               </div>
+              )}
             </>
           )}
 
