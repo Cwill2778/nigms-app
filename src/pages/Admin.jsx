@@ -241,7 +241,7 @@ function Admin() {
       {/* MAIN CONTENT AREA */}
       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', background: 'var(--admin-bg)' }}>
         {/* Slim Top Utility Bar */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '16px', padding: '12px 32px', borderBottom: '1px solid var(--admin-border)', background: 'var(--admin-panel)', flexWrap: 'wrap' }}>
+        <div className="admin-top-bar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '16px', padding: '12px 32px', borderBottom: '1px solid var(--admin-border)', background: 'var(--admin-panel)', flexWrap: 'wrap' }}>
           <form
             onSubmit={(e) => {
               e.preventDefault();

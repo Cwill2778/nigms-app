@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
-import { ShieldCheck, Plus, Search } from 'lucide-react';
+import { ShieldCheck, Plus, Search, FileCheck2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { CertifiedRecordBuilder } from './CertifiedRecordBuilder';
 
 export function PropertyRecordsPanel() {
   const [customers, setCustomers] = useState([]);
@@ -8,6 +9,7 @@ export function PropertyRecordsPanel() {
   const [properties, setProperties] = useState([]);
   const [selectedPropertyId, setSelectedPropertyId] = useState('');
 
+  const [mode, setMode] = useState('logs'); // 'logs' | 'builder'
   const [activeTab, setActiveTab] = useState('logs');
   const [records, setRecords] = useState([]);
   const [recentFeed, setRecentFeed] = useState([]);
@@ -152,24 +154,43 @@ export function PropertyRecordsPanel() {
 
   return (
     <>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '12px' }}>
+      <div className="no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '12px' }}>
         <h2 style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: '10px' }}>
           <ShieldCheck size={22} color="var(--admin-accent)" />
           <span>Property Records (Verified Upkeep)</span>
         </h2>
-        {selectedPropertyId && (
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
           <button
-            className="cta-button"
-            style={{ padding: '8px 14px', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-            onClick={() => { setActiveTab('logs'); setShowLogForm(true); }}
+            type="button"
+            className={mode === 'logs' ? 'cta-button' : 'btn-sm'}
+            style={{ padding: '8px 14px', fontSize: '0.8rem' }}
+            onClick={() => setMode('logs')}
           >
-            <Plus size={14} />
-            <span>Log Service</span>
+            Service Logs
           </button>
-        )}
+          <button
+            type="button"
+            className={mode === 'builder' ? 'cta-button' : 'btn-sm'}
+            style={{ padding: '8px 14px', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+            onClick={() => setMode('builder')}
+          >
+            <FileCheck2 size={14} />
+            <span>Build Official Record</span>
+          </button>
+          {selectedPropertyId && (
+            <button
+              className="btn-sm"
+              style={{ padding: '8px 14px', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+              onClick={() => { setMode('logs'); setActiveTab('logs'); setShowLogForm(true); }}
+            >
+              <Plus size={14} />
+              <span>Log Service</span>
+            </button>
+          )}
+        </div>
       </div>
 
-      <div style={{ display: 'flex', gap: '16px', marginBottom: '24px', background: 'var(--bg-primary)', padding: '16px', borderRadius: '4px', border: '1px solid var(--border)', flexWrap: 'wrap' }}>
+      <div className="no-print" style={{ display: 'flex', gap: '16px', marginBottom: '24px', background: 'var(--bg-primary)', padding: '16px', borderRadius: '4px', border: '1px solid var(--border)', flexWrap: 'wrap' }}>
         <div style={{ flex: 1, minWidth: '220px' }}>
           <label>Select Customer</label>
           <select value={selectedCustomerId} onChange={(e) => setSelectedCustomerId(e.target.value)} style={{ width: '100%', padding: '8px', background: 'var(--admin-bg)', color: 'var(--text)', border: '1px solid var(--border)' }}>
@@ -180,12 +201,23 @@ export function PropertyRecordsPanel() {
         <div style={{ flex: 1, minWidth: '220px' }}>
           <label>Select Property</label>
           <select value={selectedPropertyId} onChange={(e) => setSelectedPropertyId(e.target.value)} disabled={!selectedCustomerId} style={{ width: '100%', padding: '8px', background: 'var(--admin-bg)', color: 'var(--text)', border: '1px solid var(--border)' }}>
-            <option value="">-- Choose Property --</option>
+            <option value="">{mode === 'builder' ? '-- All Properties on Account --' : '-- Choose Property --'}</option>
             {properties.map((p) => <option key={p.id} value={p.id}>{p.address_line1}, {p.city}</option>)}
           </select>
         </div>
       </div>
 
+      {mode === 'builder' ? (
+        <CertifiedRecordBuilder
+          selectedCustomerId={selectedCustomerId}
+          selectedPropertyId={selectedPropertyId}
+          onRecordSaved={() => {
+            if (selectedPropertyId) fetchRecords(selectedPropertyId);
+            fetchRecentFeed();
+          }}
+        />
+      ) : (
+        <>
       {!selectedPropertyId && (
         <div style={{ border: '1px solid var(--border)', borderRadius: '4px', padding: '20px', background: 'var(--bg-primary)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '12px' }}>
@@ -371,6 +403,8 @@ export function PropertyRecordsPanel() {
             </div>
           )}
         </div>
+      )}
+        </>
       )}
     </>
   );

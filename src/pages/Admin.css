@@ -686,3 +686,49 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Official Certified Record Print Styles */
+@page {
+  size: letter;
+  margin: 0.6in;
+}
+
+@media print {
+  body,
+  html,
+  .admin,
+  .admin-panel {
+    background: #ffffff !important;
+    color: #111827 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    max-width: 100% !important;
+    min-height: auto !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
+
+  .admin-sidebar,
+  .admin-top-bar,
+  .no-print {
+    display: none !important;
+  }
+
+  .certified-record-sheet {
+    border: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    width: 100% !important;
+  }
+
+  .certified-record-sheet thead {
+    display: table-header-group;
+  }
+
+  .certified-record-sheet tr,
+  .certified-record-sheet .record-section {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}
