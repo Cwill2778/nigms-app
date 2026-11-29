@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckCircle2, Clock } from 'lucide-react';
+import { CheckCircle2, Clock, ShieldCheck, Award } from 'lucide-react';
+import { SITE_CONFIG } from '../config/site';
 import useScrollToTop from '../hooks/useScrollToTop';
 import usePageMeta from '../hooks/usePageMeta';
 import TestimonialCarousel from '../components/TestimonialCarousel';
@@ -62,7 +63,7 @@ function MaintenancePlans() {
   );
 
   return (
-    <div className="w-full bg-[#0A0A0A] min-h-screen pb-24">
+    <div className="w-full bg-[#0A0A0A] min-h-screen pb-32">
       <section
         className="relative w-full px-4 py-24 md:py-32 text-center bg-cover bg-center bg-no-repeat mb-16 border-b-2 border-brand-gold shadow-[0_4px_20px_rgba(197,160,89,0.2)]"
         style={{ backgroundImage: `url(${deckStain})` }}
@@ -244,6 +245,20 @@ function MaintenancePlans() {
           <Link to="/checkout?tier=advanced" className="gold-gradient text-[#0A0A0A] hover:opacity-90 font-heading font-bold uppercase tracking-wider px-12 py-5 rounded-md transition-all text-xl shadow-lg hover:-translate-y-0.5 inline-block">
             Sign Up for a Maintenance Plan
           </Link>
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-[#CBD5E1]">
+            <span className="inline-flex items-center gap-1.5">
+              <Award className="w-4 h-4 text-brand-gold" />
+              {SITE_CONFIG.workmanshipGuarantee}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <ShieldCheck className="w-4 h-4 text-brand-gold" />
+              Insured · COI Ready
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <CheckCircle2 className="w-4 h-4 text-brand-gold" />
+              Cancel Anytime · 30-Day Notice
+            </span>
+          </div>
         </div>
       </section>
     </div>

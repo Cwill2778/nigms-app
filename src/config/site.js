@@ -28,7 +28,6 @@ export const SITE_CONFIG = {
     nextdoor: 'https://nextdoor.com/page/nailed-it-property-solutions-rome-ga/',
     yelp: 'https://www.yelp.com/biz/nailed-it-property-solutions-rome',
     facebook: 'https://www.facebook.com/profile.php?id=61591294116580',
-    instagram: 'https://www.instagram.com/naileditpropertysolutions', // Replace with final Instagram handle URL
     bbb: 'https://www.bbb.org/us/ga/rome/profile/property-maintenance/nailed-it-property-solutions-0483-80013717',
     angi: 'https://www.angi.com/companylist/us/ga/rome/nailed-it-property-solutions-reviews-163216925.htm',
     linkedin: 'https://www.linkedin.com/jobs/view/preventative-maintenance-technician-at-nailed-it-property-solutions-4434977051',

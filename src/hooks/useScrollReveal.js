@@ -1,13 +1,9 @@
 import { useEffect } from 'react';
 
-/**
- * Sets up an IntersectionObserver that adds a 'revealed' class
- * to elements with the 'reveal' class when they scroll into view.
- * Call once at app level or per page.
- */
 function useScrollReveal() {
   useEffect(() => {
     const elements = document.querySelectorAll('.reveal');
+    if (elements.length === 0) return;
 
     const observer = new IntersectionObserver(
       (entries) => {
@@ -18,12 +14,19 @@ function useScrollReveal() {
           }
         });
       },
-      { threshold: 0.15 }
+      { threshold: 0.01 }
     );
 
     elements.forEach((el) => observer.observe(el));
 
-    return () => observer.disconnect();
+    const fallbackTimer = setTimeout(() => {
+      elements.forEach((el) => el.classList.add('revealed'));
+    }, 500);
+
+    return () => {
+      clearTimeout(fallbackTimer);
+      observer.disconnect();
+    };
   }, []);
 }
 

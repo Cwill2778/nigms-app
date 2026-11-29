@@ -1,7 +1,9 @@
 import { useState, useEffect, useRef } from 'react';
+import { useLocation } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 
 function ChatBubble() {
+  const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
   const [conversationId, setConversationId] = useState(() => localStorage.getItem('nips_chat_id'));
   const [messages, setMessages] = useState([]);
@@ -81,8 +83,10 @@ function ChatBubble() {
     setInput('');
   }
 
+  if (pathname === '/maintenance-plans' || pathname === '/checkout') return null;
+
   return (
-    <div className="fixed z-50 bottom-20 right-4 md:bottom-8 md:right-8 font-body flex flex-col items-end">
+    <div className="fixed z-40 bottom-20 right-4 md:bottom-6 md:right-6 font-body flex flex-col items-end">
       {open && (
         <div className="mb-6 w-[340px] max-w-[calc(100vw-32px)] bg-[#111111] border border-white/10 rounded-xl shadow-[0_12px_40px_rgba(0,0,0,0.8)] overflow-hidden flex flex-col animate-[pageFadeIn_0.2s_ease-out]">
           
@@ -157,7 +161,7 @@ function ChatBubble() {
       )}
 
       <button
-        className="relative w-16 h-16 rounded-full bg-brand-gold text-[#0A0A0A] hover:opacity-90 flex items-center justify-center text-wood-900 border-4 border-wood-900 shadow-[0_0_0_2px_rgba(255,95,31,0.3),_0_8px_24px_rgba(0,0,0,0.6)] hover:shadow-[0_0_0_4px_rgba(255,95,31,0.4),_0_12px_28px_rgba(0,0,0,0.8)] transition-all hover:scale-105"
+        className="relative w-12 h-12 md:w-14 md:h-14 rounded-full bg-brand-gold text-[#0A0A0A] hover:opacity-90 flex items-center justify-center text-wood-900 border-4 border-wood-900 shadow-[0_0_0_2px_rgba(255,95,31,0.3),_0_8px_24px_rgba(0,0,0,0.6)] hover:shadow-[0_0_0_4px_rgba(255,95,31,0.4),_0_12px_28px_rgba(0,0,0,0.8)] transition-all hover:scale-105"
         onClick={() => { setOpen(!open); setUnread(false); }}
         aria-label="Open live chat"
       >

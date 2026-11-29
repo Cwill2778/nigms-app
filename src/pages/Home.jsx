@@ -17,7 +17,6 @@ import {
 import useScrollReveal from '../hooks/useScrollReveal';
 import usePageMeta from '../hooks/usePageMeta';
 import { SITE_CONFIG } from '../config/site';
-import logoSeal from '../assets/logo.png';
 import heroImage from '../assets/skyOverRome.jpg';
 import NameYourPrice from '../components/NameYourPrice';
 import TestimonialCarousel from '../components/TestimonialCarousel';
@@ -92,14 +91,9 @@ function Home() {
           <h1 className="text-3xl md:text-4xl lg:text-[3.25rem] text-brand-gold font-heading font-bold uppercase tracking-wide leading-tight mb-4 drop-shadow-2xl">
             PREMIUM PROPERTY SOLUTIONS IN<br />ROME &amp; FLOYD COUNTY, GEORGIA
           </h1>
-          <p className="text-base md:text-lg text-white font-body font-medium mb-6 tracking-wide drop-shadow-md">
+          <p className="text-base md:text-lg text-white font-body font-medium mb-8 tracking-wide drop-shadow-md">
             Keeping homes ready, repairs reliable, and property history protected.
           </p>
-
-          {/* Circular Seal */}
-          <div className="w-24 h-24 md:w-28 md:h-28 rounded-full border-4 border-brand-gold p-1 bg-black/50 backdrop-blur-sm mb-7 flex items-center justify-center shadow-[0_0_30px_rgba(197,160,89,0.3)]">
-            <img src={logoSeal} alt="Nailed It Seal" className="w-full h-full object-contain drop-shadow-lg" />
-          </div>
 
           <div className="flex flex-col sm:flex-row items-center gap-4">
             <Link

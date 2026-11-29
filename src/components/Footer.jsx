@@ -80,18 +80,6 @@ function Footer() {
                 </svg>
               </a>
               <a
-                href={SITE_CONFIG.socialLinks.instagram}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Follow Nailed It Property Solutions on Instagram"
-                title="Instagram"
-                className="w-9 h-9 rounded-full border border-brand-gold flex items-center justify-center text-brand-gold hover:bg-brand-gold hover:text-[#0A0A0A] transition-colors"
-              >
-                <svg viewBox="0 0 24 24" className="w-4 h-4 fill-current" aria-hidden="true">
-                  <path d="M7.5 2h9A5.5 5.5 0 0 1 22 7.5v9a5.5 5.5 0 0 1-5.5 5.5h-9A5.5 5.5 0 0 1 2 16.5v-9A5.5 5.5 0 0 1 7.5 2zm0 2A3.5 3.5 0 0 0 4 7.5v9A3.5 3.5 0 0 0 7.5 20h9a3.5 3.5 0 0 0 3.5-3.5v-9A3.5 3.5 0 0 0 16.5 4h-9zm9.75 1.5a1.25 1.25 0 1 1 0 2.5 1.25 1.25 0 0 1 0-2.5zM12 7a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm0 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6z" />
-                </svg>
-              </a>
-              <a
                 href={SITE_CONFIG.socialLinks.googleMaps}
                 target="_blank"
                 rel="noopener noreferrer"

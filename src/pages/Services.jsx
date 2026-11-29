@@ -1,7 +1,36 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Home as HomeIcon, Snowflake, Siren, ArrowRight } from 'lucide-react';
+import { Home as HomeIcon, Snowflake, Siren, ArrowRight, Calculator, Camera } from 'lucide-react';
 import useScrollToTop from '../hooks/useScrollToTop';
 import usePageMeta from '../hooks/usePageMeta';
+
+const SERVICE_FAQS = [
+  {
+    question: 'Do unused monthly hours roll over?',
+    answer:
+      'Monthly subscription hours are built for scheduled preventative visits and reset each billing cycle. If you prefer hours that roll over, our pre-purchased Discounted Labor Blocks remain valid for a full 12 months.',
+  },
+  {
+    question: 'Are materials and replacement parts included?',
+    answer:
+      'Plans and labor blocks cover our skilled labor and preventative diagnostics. Any required parts, fixtures, or specialty materials are quoted at-cost for your approval before we purchase or install them.',
+  },
+  {
+    question: 'What are the cancellation terms?',
+    answer:
+      'All monthly maintenance plans are month-to-month with no long-term lock-in. You can cancel anytime with a simple 30-day notice.',
+  },
+  {
+    question: 'How does the $100 Onsite Evaluation work?',
+    answer:
+      'When photos are not enough to diagnose a complex issue, Charles comes onsite in Rome or Floyd County to inspect and scope the work. If you move forward with the repair, 100% of that $100 fee is credited toward your project.',
+  },
+  {
+    question: 'Are emergency or after-hours calls extra?',
+    answer:
+      'Standard business hours are Monday–Friday 7:00 a.m.–7:00 p.m. and weekends 12:00 p.m.–5:00 p.m. After-hours emergency dispatches carry a priority dispatch rate, with discounted member pricing for active subscribers.',
+  },
+];
 
 function Services() {
   useScrollToTop();
@@ -9,6 +38,7 @@ function Services() {
     'Property Maintenance & Repair Services | Nailed It Property Solutions',
     'Comprehensive property solutions in Rome, GA. We offer residential repairs, appliance diagnostics, and 24/7 emergency maintenance.'
   );
+  const [openFaq, setOpenFaq] = useState(0);
 
   return (
     <div className="w-full bg-[#0A0A0A] min-h-screen pb-24">
@@ -23,8 +53,8 @@ function Services() {
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
           {/* Residential Repairs */}
-          <Link to="/services/residential-repairs" className="bg-[#111111] border border-white/10 p-8 rounded-xl shadow-xl hover:border-brand-gold/60 transition-all hover:-translate-y-1 group text-left flex flex-col">
-            <div className="w-14 h-14 rounded-lg bg-brand-gold/10 border border-brand-gold/30 flex items-center justify-center text-brand-gold mb-6 group-hover:scale-110 transition-transform">
+          <Link to="/services/residential-repairs" className="bg-[#111111] border border-white/10 p-8 rounded-xl shadow-xl hover:border-brand-gold/60 transition-colors group text-left flex flex-col">
+            <div className="w-14 h-14 rounded-lg bg-brand-gold/10 border border-brand-gold/30 flex items-center justify-center text-brand-gold mb-6">
               <HomeIcon className="w-7 h-7" />
             </div>
             <h2 className="text-2xl text-white font-heading font-bold uppercase tracking-wider mb-4 group-hover:text-brand-gold transition-colors">Residential Repairs</h2>
@@ -36,8 +66,8 @@ function Services() {
           </Link>
 
           {/* Appliance Repairs */}
-          <Link to="/services/appliance-repair" className="bg-[#111111] border border-white/10 p-8 rounded-xl shadow-xl hover:border-brand-gold/60 transition-all hover:-translate-y-1 group text-left flex flex-col">
-            <div className="w-14 h-14 rounded-lg bg-brand-gold/10 border border-brand-gold/30 flex items-center justify-center text-brand-gold mb-6 group-hover:scale-110 transition-transform">
+          <Link to="/services/appliance-repair" className="bg-[#111111] border border-white/10 p-8 rounded-xl shadow-xl hover:border-brand-gold/60 transition-colors group text-left flex flex-col">
+            <div className="w-14 h-14 rounded-lg bg-brand-gold/10 border border-brand-gold/30 flex items-center justify-center text-brand-gold mb-6">
               <Snowflake className="w-7 h-7" />
             </div>
             <h2 className="text-2xl text-white font-heading font-bold uppercase tracking-wider mb-4 group-hover:text-brand-gold transition-colors">Appliance Repairs</h2>
@@ -49,8 +79,8 @@ function Services() {
           </Link>
 
           {/* Emergency Services */}
-          <Link to="/services/emergency-maintenance" className="bg-[#111111] border border-white/10 border-b-4 border-b-brand-gold p-8 rounded-xl shadow-xl hover:border-brand-gold/60 transition-all hover:-translate-y-1 group text-left flex flex-col">
-            <div className="w-14 h-14 rounded-lg bg-brand-gold/10 border border-brand-gold/30 flex items-center justify-center text-brand-gold mb-6 group-hover:scale-110 transition-transform">
+          <Link to="/services/emergency-maintenance" className="bg-[#111111] border border-white/10 border-b-4 border-b-brand-gold p-8 rounded-xl shadow-xl hover:border-brand-gold/60 transition-colors group text-left flex flex-col">
+            <div className="w-14 h-14 rounded-lg bg-brand-gold/10 border border-brand-gold/30 flex items-center justify-center text-brand-gold mb-6">
               <Siren className="w-7 h-7" />
             </div>
             <h2 className="text-2xl text-white font-heading font-bold uppercase tracking-wider mb-4 group-hover:text-brand-gold transition-colors">Emergency Services</h2>
@@ -62,10 +92,21 @@ function Services() {
           </Link>
         </div>
 
-        <div className="mt-20 bg-[#111111] border-2 border-brand-gold p-10 rounded-xl shadow-[0_0_30px_rgba(197,160,89,0.15)] flex flex-col md:flex-row items-center justify-between text-left gap-8">
+        {/* Ongoing Maintenance + Optional Quote Paths */}
+        <div className="mt-20 bg-[#111111] border-2 border-brand-gold p-8 md:p-10 rounded-xl shadow-[0_0_30px_rgba(197,160,89,0.15)] flex flex-col md:flex-row items-center justify-between text-left gap-8">
           <div>
             <h2 className="text-3xl text-white font-heading font-bold uppercase tracking-wider mb-3">Looking for Ongoing Maintenance?</h2>
             <p className="text-lg text-[#CBD5E1]">Stop chasing repairs. Explore our flat-rate monthly subscriptions and discounted labor blocks starting at <span className="font-number font-bold text-brand-gold">$49/mo</span>.</p>
+            <div className="mt-4 flex flex-wrap gap-4 text-sm">
+              <Link to="/contact" className="text-brand-gold hover:underline inline-flex items-center gap-1.5 font-semibold">
+                <Camera className="w-4 h-4" />
+                Request Free Photo Estimate
+              </Link>
+              <Link to="/name-your-price" className="text-[#CBD5E1] hover:text-brand-gold hover:underline inline-flex items-center gap-1.5 font-semibold">
+                <Calculator className="w-4 h-4 text-brand-gold" />
+                Have a fixed budget? Try our Budget Estimator
+              </Link>
+            </div>
           </div>
           <Link
             to="/maintenance-plans#plans"
@@ -73,6 +114,35 @@ function Services() {
           >
             Explore Plans
           </Link>
+        </div>
+
+        {/* Objection-Busting FAQ */}
+        <div className="mt-20 max-w-4xl mx-auto text-left">
+          <h2 className="text-3xl text-white font-heading font-bold uppercase tracking-wider text-center mb-8">
+            Service &amp; Billing FAQ
+          </h2>
+          <div className="space-y-4">
+            {SERVICE_FAQS.map((item, idx) => {
+              const isOpen = openFaq === idx;
+              return (
+                <div key={item.question} className="border border-white/10 rounded-lg bg-[#111111]/70 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setOpenFaq(isOpen ? -1 : idx)}
+                    className="w-full px-6 py-4 flex justify-between items-center text-left hover:bg-[#111111] focus:outline-none focus:ring-2 focus:ring-brand-gold cursor-pointer"
+                  >
+                    <span className="text-white font-bold font-heading uppercase tracking-wide">{item.question}</span>
+                    <span className="text-brand-gold text-2xl font-number">{isOpen ? '−' : '+'}</span>
+                  </button>
+                  {isOpen && (
+                    <div className="px-6 pb-4 pt-2 text-[#CBD5E1] leading-relaxed border-t border-white/10 bg-[#0A0A0A]/40">
+                      {item.answer}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
       </section>
     </div>
