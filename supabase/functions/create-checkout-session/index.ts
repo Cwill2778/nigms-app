@@ -17,6 +17,7 @@ const PLAN_CONFIG: Record<
   labor_5: { envKey: "STRIPE_PRICE_LABOR_5", defaultProductId: "prod_ViKWACAgYIEGXU", mode: "payment", label: "5-Hour Labor Block ($425)", hours: 5 },
   labor_10: { envKey: "STRIPE_PRICE_LABOR_10", defaultProductId: "prod_ViKqzG19EkuSGA", mode: "payment", label: "10-Hour Labor Block ($800)", hours: 10 },
   labor_20: { envKey: "STRIPE_PRICE_LABOR_20", defaultProductId: "prod_ViKwotoOj4YEsS", mode: "payment", label: "20-Hour Labor Block ($1,500)", hours: 20 },
+  diagnostic: { envKey: "STRIPE_PRICE_DIAGNOSTIC", defaultProductId: "prod_ViOCAUnnnchvhP", mode: "payment", label: "$100 Onsite Diagnostic Evaluation" },
 };
 
 async function resolveStripePriceId(stripe: Stripe, idOrProduct: string): Promise<string> {

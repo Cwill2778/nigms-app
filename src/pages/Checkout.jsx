@@ -12,6 +12,7 @@ const PLAN_DETAILS = {
   labor_5: { id: 'labor_5', name: '5-Hour Labor Block', price: '$425', desc: 'Pre-purchased punch-list hours · Save $75' },
   labor_10: { id: 'labor_10', name: '10-Hour Labor Block', price: '$800', desc: 'Property maintenance bundle · Save $200' },
   labor_20: { id: 'labor_20', name: '20-Hour Labor Block', price: '$1,500', desc: 'Investor portfolio bundle · Save $500' },
+  diagnostic: { id: 'diagnostic', name: '$100 Onsite Diagnostic Evaluation', price: '$100', desc: 'In-person evaluation by Charles · 100% credited toward completed work' },
 };
 
 const STRIPE_KEY = import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY;
