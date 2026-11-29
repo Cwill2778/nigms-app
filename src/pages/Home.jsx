@@ -11,7 +11,6 @@ import {
   MapPin,
   HelpCircle,
   ArrowRight,
-  SlidersHorizontal,
   Star,
   X,
 } from 'lucide-react';
@@ -110,11 +109,11 @@ function Home() {
               GET A FREE PHOTO ESTIMATE
             </Link>
             <Link
-              to="/name-your-price"
-              className="inline-flex items-center gap-2 bg-[#111111]/90 hover:bg-[#1a1a1a] border border-brand-gold/60 text-brand-gold font-body font-bold tracking-widest text-xs uppercase px-7 py-4 rounded-full hover:scale-105 transition-transform"
+              to="/contact?interest=diagnostic"
+              className="inline-flex items-center gap-2 bg-[#111111]/90 hover:bg-[#1a1a1a] border border-brand-gold/60 text-brand-gold font-body font-bold tracking-widest text-xs uppercase px-7 py-4 rounded-full hover:scale-105 transition-transform font-number"
             >
-              <SlidersHorizontal className="w-4 h-4" />
-              <span>Have a Set Budget? Try Estimator</span>
+              <CalendarCheck className="w-4 h-4 shrink-0" />
+              <span>$100 Onsite Evaluation by Charles</span>
             </Link>
           </div>
 

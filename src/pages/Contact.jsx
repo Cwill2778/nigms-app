@@ -40,9 +40,12 @@ function Contact() {
     const interest = searchParams.get('interest');
     if (interest === 'landlord') {
       setValue('interest', "I'm a landlord looking for Portfolio Management");
+    } else if (interest === 'diagnostic') {
+      setValue('interest', 'I need a quote for a repair or project');
+      setValue('message', 'I would like to schedule a $100 onsite diagnostic evaluation by Charles (100% credited toward completed work).');
     }
     if (plan) {
-      if (interest !== 'landlord') {
+      if (interest !== 'landlord' && interest !== 'diagnostic') {
         setValue('interest', 'I want to sign up for a Maintenance Subscription');
       }
       setValue('message', `I am interested in enrolling in ${plan}. Please contact me with next steps.`);
