@@ -250,12 +250,11 @@ BEGIN
     RAISE EXCEPTION 'Customer not found';
   END IF;
 
-  SELECT COALESCE(running_balance, 0) INTO v_prev_balance
+  SELECT COALESCE(SUM(hours_delta), 0) INTO v_prev_balance
   FROM public.labor_hour_transactions
-  WHERE customer_id = p_customer_id
-  ORDER BY created_at DESC, id DESC
-  LIMIT 1;
+  WHERE customer_id = p_customer_id;
 
+  v_prev_balance := COALESCE(v_prev_balance, 0);
   v_new_balance := v_prev_balance + ROUND(p_hours, 2);
 
   INSERT INTO public.labor_hour_transactions (
@@ -312,11 +311,11 @@ BEGIN
       RETURN NEW;
     END IF;
 
-    SELECT COALESCE(running_balance, 0) INTO v_prev_balance
+    SELECT COALESCE(SUM(hours_delta), 0) INTO v_prev_balance
     FROM public.labor_hour_transactions
-    WHERE customer_id = NEW.customer_id
-    ORDER BY created_at DESC, id DESC
-    LIMIT 1;
+    WHERE customer_id = NEW.customer_id;
+
+    v_prev_balance := COALESCE(v_prev_balance, 0);
 
     -- Only auto-deduct if the client actually has banked hours on their ledger
     IF v_prev_balance > 0 THEN
