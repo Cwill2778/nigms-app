@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Lock, AlertCircle, ArrowRight } from 'lucide-react';
+import { Lock, AlertCircle, ArrowRight, CheckCircle2, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../lib/supabase';
 import usePageMeta from '../hooks/usePageMeta';
@@ -21,29 +21,35 @@ function Checkout() {
   const [searchParams] = useSearchParams();
   const tier = searchParams.get('tier') || 'core';
   const propertyId = searchParams.get('propertyId') || '';
+  const status = searchParams.get('status') || '';
   const [loading, setLoading] = useState(false);
   const [configError, setConfigError] = useState('');
 
   usePageMeta('Checkout | Nailed It Property Solutions', 'Securely checkout and subscribe to your property maintenance plan.');
 
   const selectedPlan = PLAN_DETAILS[tier];
+  const isDiagnostic = tier === 'diagnostic';
 
   async function handleStartCheckout() {
     setConfigError('');
     setLoading(true);
     try {
       const { data: { session } } = await supabase.auth.getSession();
-      if (!session) {
+      if (!session && !isDiagnostic) {
         toast.info('Please sign in first to link this plan to your property account.');
         window.location.href = `/login?redirect=${encodeURIComponent(`/checkout?tier=${tier}`)}`;
         return;
       }
 
+      const successUrl = isDiagnostic
+        ? `${window.location.origin}/checkout?tier=diagnostic&status=success`
+        : `${window.location.origin}/dashboard?tab=subscription&checkout=success`;
+
       const { data, error } = await supabase.functions.invoke('create-checkout-session', {
         body: {
           planId: selectedPlan.id,
           propertyId,
-          successUrl: `${window.location.origin}/dashboard?tab=subscription&checkout=success`,
+          successUrl,
           cancelUrl: `${window.location.origin}/checkout?tier=${tier}`,
         },
       });
@@ -74,6 +80,51 @@ function Checkout() {
           <Link to="/maintenance-plans" className="gold-gradient text-[#0A0A0A] font-heading font-bold uppercase tracking-wider px-6 py-3 rounded-md inline-block text-xs">
             View Maintenance Plans
           </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (isDiagnostic && status === 'success') {
+    return (
+      <div className="w-full bg-[#0A0A0A] min-h-[75vh] py-16">
+        <div className="max-w-2xl mx-auto px-4">
+          <div className="bg-[#111111] border border-brand-gold/50 p-8 md:p-12 rounded-xl shadow-2xl text-center space-y-6">
+            <CheckCircle2 className="w-14 h-14 text-emerald-400 mx-auto" />
+            <div>
+              <h1 className="text-3xl text-white font-heading font-bold uppercase tracking-wider mb-2">
+                $100 Diagnostic Fee Paid!
+              </h1>
+              <div className="h-1 w-16 bg-brand-gold mx-auto"></div>
+            </div>
+            <p className="text-base text-[#CBD5E1] max-w-lg mx-auto leading-relaxed">
+              Thank you for choosing Nailed It Property Solutions! We have received your <span className="font-number font-bold text-white">$100</span> onsite evaluation payment. Charles will reach out shortly to confirm your appointment &mdash; and remember, <strong className="text-white">100% of this fee is credited toward your completed repair</strong>.
+            </p>
+
+            <div className="bg-[#0A0A0A] border border-white/10 rounded-xl p-6 text-left space-y-3">
+              <div className="flex items-center gap-2 text-brand-gold font-heading font-bold uppercase tracking-wider text-sm">
+                <UserPlus className="w-4 h-4" />
+                <span>Want to track your repairs &amp; property history?</span>
+              </div>
+              <p className="text-xs text-[#CBD5E1] leading-relaxed">
+                No account was needed to book your evaluation. Whenever you&apos;re ready, you can create a free account to access The Vault, view service records, or manage maintenance plans.
+              </p>
+              <div className="pt-1 flex flex-col sm:flex-row gap-3">
+                <Link
+                  to="/signup"
+                  className="gold-gradient text-[#0A0A0A] font-heading font-bold uppercase tracking-wider text-xs px-6 py-3 rounded-md text-center hover:opacity-90 transition-opacity"
+                >
+                  Create Free Account
+                </Link>
+                <Link
+                  to="/"
+                  className="border border-white/20 text-[#CBD5E1] hover:text-white hover:border-brand-gold font-heading font-bold uppercase tracking-wider text-xs px-6 py-3 rounded-md text-center transition-colors"
+                >
+                  Continue Browsing the Site
+                </Link>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     );

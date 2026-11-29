@@ -56,33 +56,32 @@ serve(async (req) => {
       );
     }
 
-    const authHeader = req.headers.get("Authorization");
-    if (!authHeader) {
-      return new Response(JSON.stringify({ error: "Missing Authorization header" }), {
-        status: 401,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
-    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
-    const supabaseUser = createClient(supabaseUrl, supabaseAnonKey, {
-      global: { headers: { Authorization: authHeader } },
-    });
-
-    const { data: { user }, error: authErr } = await supabaseUser.auth.getUser();
-    if (authErr || !user) {
-      return new Response(JSON.stringify({ error: "Unauthorized" }), {
-        status: 401,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
     const { planId, propertyId, successUrl, cancelUrl } = await req.json();
     const config = PLAN_CONFIG[planId];
     if (!config) {
       return new Response(JSON.stringify({ error: `Invalid plan or block ID: ${planId}` }), {
         status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const isGuestAllowed = planId === "diagnostic";
+    const authHeader = req.headers.get("Authorization");
+    let user = null;
+
+    if (authHeader) {
+      const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+      const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
+      const supabaseUser = createClient(supabaseUrl, supabaseAnonKey, {
+        global: { headers: { Authorization: authHeader } },
+      });
+      const { data: { user: authUser } } = await supabaseUser.auth.getUser();
+      user = authUser ?? null;
+    }
+
+    if (!user && !isGuestAllowed) {
+      return new Response(JSON.stringify({ error: "Unauthorized" }), {
+        status: 401,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
@@ -95,12 +94,12 @@ serve(async (req) => {
 
     const session = await stripe.checkout.sessions.create({
       mode: config.mode,
-      customer_email: user.email,
+      ...(user?.email ? { customer_email: user.email } : {}),
       line_items: [{ price: priceId, quantity: 1 }],
       success_url: successUrl || `${origin}/dashboard?tab=subscription&checkout=success`,
       cancel_url: cancelUrl || `${origin}/dashboard?tab=subscription&checkout=cancelled`,
       metadata: {
-        customer_id: user.id,
+        customer_id: user?.id || "",
         plan_id: planId,
         property_id: propertyId || "",
         block_hours: config.hours ? String(config.hours) : "",
