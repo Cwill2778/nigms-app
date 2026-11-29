@@ -57,9 +57,26 @@ function Home() {
     setShowReviewPrompt(false);
   }
 
+  useEffect(() => {
+    if (!showReviewPrompt) return;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') dismissReviewPrompt();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showReviewPrompt]);
+
   function handleGoToReview() {
     dismissReviewPrompt();
-    reviewsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setTimeout(() => {
+      const inputEl = document.getElementById('quick-review-name');
+      if (inputEl) {
+        inputEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        inputEl.focus({ preventScroll: true });
+      } else {
+        reviewsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }, 60);
   }
 
   return (
@@ -314,12 +331,16 @@ function Home() {
       {/* ONE-TIME VISITOR REVIEW POPUP */}
       {showReviewPrompt && (
         <div
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-start justify-center pt-24 sm:pt-28 p-4 overflow-y-auto"
+          className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-start justify-center pt-28 sm:pt-32 p-4 overflow-y-auto"
           role="dialog"
           aria-modal="true"
           aria-labelledby="review-prompt-title"
+          onClick={dismissReviewPrompt}
         >
-          <div className="bg-[#111111] border-2 border-brand-gold rounded-2xl max-w-md w-full overflow-hidden shadow-2xl relative text-center">
+          <div
+            className="bg-[#111111] border-2 border-brand-gold rounded-2xl max-w-md w-full overflow-hidden shadow-2xl relative text-center"
+            onClick={(e) => e.stopPropagation()}
+          >
             {/* Top Helper Bar */}
             <div className="gold-gradient px-4 py-2 flex items-center justify-between text-[#0A0A0A]">
               <span className="text-[11px] font-body font-bold uppercase tracking-widest">
