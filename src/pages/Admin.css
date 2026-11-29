@@ -687,10 +687,10 @@
   }
 }
 
-/* Official Certified Record Print Styles */
+/* Official Certified Record Print Styles (US Letter Trifold Mailer) */
 @page {
-  size: letter;
-  margin: 0.6in;
+  size: letter portrait;
+  margin: 0;
 }
 
 @media print {
@@ -706,28 +706,33 @@
     min-height: auto !important;
     box-shadow: none !important;
     border: none !important;
+    print-color-adjust: exact !important;
+    -webkit-print-color-adjust: exact !important;
   }
 
   .admin-sidebar,
   .admin-top-bar,
-  .no-print {
+  .no-print,
+  .envelope-guide-overlay {
     display: none !important;
   }
 
-  .certified-record-sheet {
+  .trifold-mailer-sheet {
+    width: 8.5in !important;
+    min-height: 11in !important;
     border: none !important;
-    padding: 0 !important;
     margin: 0 !important;
     box-shadow: none !important;
-    width: 100% !important;
+    print-color-adjust: exact !important;
+    -webkit-print-color-adjust: exact !important;
   }
 
-  .certified-record-sheet thead {
+  .trifold-mailer-sheet thead {
     display: table-header-group;
   }
 
-  .certified-record-sheet tr,
-  .certified-record-sheet .record-section {
+  .trifold-mailer-sheet tr,
+  .trifold-mailer-sheet .record-section {
     break-inside: avoid;
     page-break-inside: avoid;
   }

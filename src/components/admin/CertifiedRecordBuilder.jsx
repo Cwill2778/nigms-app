@@ -1,10 +1,11 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { Printer, Save, CheckCircle2, FileCheck2, Lock } from 'lucide-react';
+import { Printer, Save, CheckCircle2, FileCheck2, Lock, Eye } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { SITE_CONFIG } from '../../config/site';
 
 function formatMoney(cents) {
-  const val = (cents || 0) / 100;
+  if (cents === null || cents === undefined || cents === 0) return 'Included';
+  const val = cents / 100;
   return val.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 }
 
@@ -17,7 +18,7 @@ function generateRecordId() {
 
 export function CertifiedRecordBuilder({
   selectedCustomerId,
-  selectedPropertyId, // '' means All Properties on Account
+  selectedPropertyId,
   onRecordSaved,
 }) {
   const [loading, setLoading] = useState(false);
@@ -26,16 +27,22 @@ export function CertifiedRecordBuilder({
   const [inspectorSummary, setInspectorSummary] = useState('');
   const [savingSnapshot, setSavingSnapshot] = useState(false);
   const [snapshotMsg, setSnapshotMsg] = useState('');
+  const [showGuides, setShowGuides] = useState(true);
   const [recordId] = useState(() => generateRecordId());
   const printAreaRef = useRef(null);
 
+  // Editable recipient overrides (does not mutate DB)
+  const [recipientName, setRecipientName] = useState('');
+  const [mailingStreet, setMailingStreet] = useState('');
+  const [mailingCityStateZip, setMailingCityStateZip] = useState('');
+
   const [sections, setSections] = useState({
     accountSummary: true,
-    billingSummary: true,
+    billingSummary: false,
     assetsRegistry: true,
     serviceHistory: true,
     servicePhotos: true,
-    privateAccessNotes: false, // DEFAULT UNCHECKED for privacy
+    privateAccessNotes: false,
   });
 
   const [bundle, setBundle] = useState({
@@ -58,7 +65,6 @@ export function CertifiedRecordBuilder({
     setSnapshotMsg('');
 
     try {
-      // 1. Portal profile + billing + portal properties
       const [
         { data: profile },
         { data: subs },
@@ -73,7 +79,6 @@ export function CertifiedRecordBuilder({
         supabase.from('customer_properties').select('*').eq('customer_id', selectedCustomerId).order('created_at', { ascending: true }),
       ]);
 
-      // 2. Match CRM customer by email (if available) for CRM properties, assets, and work_orders
       let crmCustomer = null;
       if (profile?.email) {
         const { data: crmMatch } = await supabase.from('customers').select('*').ilike('email', profile.email).maybeSingle();
@@ -94,7 +99,6 @@ export function CertifiedRecordBuilder({
         crmOrders = woData || [];
       }
 
-      // 3. Portal property_records & property_equipment
       const targetPropIds = selectedPropertyId
         ? [selectedPropertyId]
         : (portalProps || []).map((p) => p.id);
@@ -110,7 +114,6 @@ export function CertifiedRecordBuilder({
         portalEquipment = eqData || [];
       }
 
-      // 4. Resolve any before/after photo paths from records/work_orders
       const rawPaths = [];
       [...portalRecords, ...crmOrders].forEach((entry) => {
         if (Array.isArray(entry.photos)) rawPaths.push(...entry.photos);
@@ -132,6 +135,22 @@ export function CertifiedRecordBuilder({
       const combinedProps = selectedPropertyId
         ? (portalProps || []).filter((p) => p.id === selectedPropertyId)
         : [...(portalProps || []), ...crmProps];
+
+      // Pre-populate recipient name and mailing address
+      const fullName =
+        [profile?.first_name, profile?.last_name].filter(Boolean).join(' ') ||
+        [crmCustomer?.first_name, crmCustomer?.last_name].filter(Boolean).join(' ') ||
+        profile?.email ||
+        'Valued Client';
+      const primaryProp = combinedProps[0];
+      const defaultStreet = crmCustomer?.mailing_address || primaryProp?.address_line1 || primaryProp?.address_line_1 || '';
+      const defaultCsz = primaryProp
+        ? `${primaryProp.city || 'Rome'}, ${primaryProp.state || 'GA'} ${primaryProp.zip_code || ''}`.trim()
+        : 'Rome, GA';
+
+      setRecipientName(fullName);
+      setMailingStreet(defaultStreet);
+      setMailingCityStateZip(defaultCsz);
 
       setBundle({
         profile,
@@ -155,7 +174,6 @@ export function CertifiedRecordBuilder({
     loadRecordData();
   }, [loadRecordData]);
 
-  // Date range filter helper
   const inDateRange = (dateStr) => {
     if (!dateStr) return true;
     const d = dateStr.slice(0, 10);
@@ -168,18 +186,37 @@ export function CertifiedRecordBuilder({
   const filteredRecords = bundle.records.filter((r) => inDateRange(r.service_date));
   const filteredWorkOrders = bundle.workOrders.filter((w) => inDateRange(w.scheduled_date || w.created_at));
 
+  const combinedServiceRows = [
+    ...filteredRecords.map((r) => ({
+      id: `rec-${r.id}`,
+      date: r.service_date,
+      category: r.service_type,
+      description: r.description,
+      tech: r.performed_by || 'Nailed It Property Solutions',
+      amountCents: r.cost || 0,
+    })),
+    ...filteredWorkOrders.map((wo) => ({
+      id: `wo-${wo.id}`,
+      date: wo.scheduled_date || wo.created_at,
+      category: wo.title,
+      description: wo.description,
+      tech: wo.assigned_technician || 'Charles Willis',
+      amountCents: wo.estimated_cost || 0,
+    })),
+  ].sort((a, b) => new Date(a.date) - new Date(b.date));
+
+  const totalEntriesCount = combinedServiceRows.length;
+  const entriesLabel = `${totalEntriesCount} verified service ${totalEntriesCount === 1 ? 'entry' : 'entries'}`;
+
   const totalPaidCents = filteredInvoices
     .filter((i) => i.status === 'paid')
     .reduce((sum, i) => sum + (i.amount_cents || 0), 0)
     + bundle.laborBlocks.reduce((sum, b) => sum + (b.amount_cents || 0), 0);
 
   const activeSub = bundle.subscriptions.find((s) => s.status === 'active') || bundle.subscriptions[0];
-  const remainingLaborPackHours = bundle.laborBlocks
-    .filter((b) => b.status === 'active')
-    .reduce((sum, b) => sum + Math.max(0, (b.total_hours || 0) - (b.used_hours || 0)), 0);
+  const planLabel = activeSub?.subscription_tiers?.name || activeSub?.tier_id || bundle.crmCustomer?.subscription_tier || 'Standard Account';
 
   async function handlePrintPdf() {
-    // Wait for any images inside the printable document to finish loading before printing
     if (printAreaRef.current) {
       const imgs = Array.from(printAreaRef.current.querySelectorAll('img'));
       await Promise.all(
@@ -208,7 +245,7 @@ export function CertifiedRecordBuilder({
       property_id: targetPropId,
       service_type: 'Certified Dossier',
       service_date: new Date().toISOString().split('T')[0],
-      description: `Official Certified Property Record (${recordId}) generated. ${filteredRecords.length + filteredWorkOrders.length} verified service ${filteredRecords.length + filteredWorkOrders.length === 1 ? 'entry' : 'entries'}.${inspectorSummary ? ` Inspector Note: ${inspectorSummary}` : ''}`,
+      description: `Official Certified Property Record (${recordId}) generated. ${entriesLabel}.${inspectorSummary ? ` Inspector Note: ${inspectorSummary}` : ''}`,
       performed_by: 'Nailed It Property Solutions',
       verified: true,
     });
@@ -225,7 +262,7 @@ export function CertifiedRecordBuilder({
     return (
       <div style={{ padding: '24px', border: '1px solid var(--admin-border)', borderRadius: '6px', background: 'var(--admin-panel)' }}>
         <p className="empty-state" style={{ margin: 0 }}>
-          Select a customer above to build, preview, and print their official Certified Property Record.
+          Select a customer above to build, preview, and print their official Certified Property Record trifold mailer.
         </p>
       </div>
     );
@@ -240,14 +277,10 @@ export function CertifiedRecordBuilder({
     );
   }
 
-  const displayName =
-    [bundle.profile?.first_name, bundle.profile?.last_name].filter(Boolean).join(' ') ||
-    [bundle.crmCustomer?.first_name, bundle.crmCustomer?.last_name].filter(Boolean).join(' ') ||
-    bundle.profile?.email ||
-    'Valued Client';
-
-  const planLabel = activeSub?.subscription_tiers?.name || activeSub?.tier_id || bundle.crmCustomer?.subscription_tier || 'None';
-  const bankedHours = activeSub?.subscription_tiers?.monthly_hours ?? (planLabel.toLowerCase().includes('premier') ? 8 : planLabel.toLowerCase().includes('advanced') ? 5 : 0);
+  const primaryProperty = bundle.properties[0];
+  const propertyDisplayAddress = primaryProperty
+    ? `${primaryProperty.address_line1 || primaryProperty.address_line_1 || ''}, ${primaryProperty.city || 'Rome'}, ${primaryProperty.state || 'GA'} ${primaryProperty.zip_code || ''}`.trim()
+    : 'All Properties on Account';
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', minWidth: 0 }}>
@@ -256,16 +289,25 @@ export function CertifiedRecordBuilder({
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
           <h3 style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
             <FileCheck2 size={18} color="var(--admin-accent)" />
-            <span>Certified Record Builder</span>
+            <span>Official Trifold Mailer Builder (#10 Window Envelope)</span>
           </h3>
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+            <button
+              type="button"
+              className={showGuides ? 'cta-button' : 'btn-sm'}
+              onClick={() => setShowGuides(!showGuides)}
+              style={{ padding: '7px 12px', fontSize: '0.75rem', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+            >
+              <Eye size={13} />
+              <span>{showGuides ? 'Hide #10 Window & Fold Guides' : 'Show #10 Window & Fold Guides'}</span>
+            </button>
             <button type="button" className="btn-sm" onClick={handleSaveSnapshot} disabled={savingSnapshot} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
               <Save size={14} />
               <span>{savingSnapshot ? 'Saving...' : 'Save Snapshot to Client Vault'}</span>
             </button>
             <button type="button" className="cta-button" onClick={handlePrintPdf} style={{ padding: '8px 16px', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
               <Printer size={14} />
-              <span>Print / Save as PDF</span>
+              <span>Print Official Record</span>
             </button>
           </div>
         </div>
@@ -276,50 +318,53 @@ export function CertifiedRecordBuilder({
           </div>
         )}
 
-        {/* Date Range */}
-        <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'flex-end' }}>
+        {/* Recipient Mailing Override + Date Range */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '12px' }}>
           <div>
-            <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--admin-text-sub)', marginBottom: '4px' }}>From Date (Optional)</label>
-            <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} style={{ padding: '6px 10px', background: 'var(--admin-bg)', color: 'var(--admin-text)', border: '1px solid var(--admin-border)', borderRadius: '4px', fontSize: '0.82rem' }} />
+            <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--admin-text-sub)', marginBottom: '4px' }}>Recipient Name (Override)</label>
+            <input type="text" value={recipientName} onChange={(e) => setRecipientName(e.target.value)} style={{ width: '100%', padding: '6px 10px', background: 'var(--admin-bg)', color: 'var(--admin-text)', border: '1px solid var(--admin-border)', borderRadius: '4px', fontSize: '0.82rem' }} />
           </div>
           <div>
-            <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--admin-text-sub)', marginBottom: '4px' }}>To Date (Optional)</label>
-            <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} style={{ padding: '6px 10px', background: 'var(--admin-bg)', color: 'var(--admin-text)', border: '1px solid var(--admin-border)', borderRadius: '4px', fontSize: '0.82rem' }} />
+            <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--admin-text-sub)', marginBottom: '4px' }}>Mailing Street Address</label>
+            <input type="text" value={mailingStreet} onChange={(e) => setMailingStreet(e.target.value)} style={{ width: '100%', padding: '6px 10px', background: 'var(--admin-bg)', color: 'var(--admin-text)', border: '1px solid var(--admin-border)', borderRadius: '4px', fontSize: '0.82rem' }} />
           </div>
-          {(dateFrom || dateTo) && (
-            <button type="button" className="btn-sm" onClick={() => { setDateFrom(''); setDateTo(''); }}>Clear Dates</button>
-          )}
+          <div>
+            <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--admin-text-sub)', marginBottom: '4px' }}>City, State ZIP</label>
+            <input type="text" value={mailingCityStateZip} onChange={(e) => setMailingCityStateZip(e.target.value)} style={{ width: '100%', padding: '6px 10px', background: 'var(--admin-bg)', color: 'var(--admin-text)', border: '1px solid var(--admin-border)', borderRadius: '4px', fontSize: '0.82rem' }} />
+          </div>
+          <div>
+            <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--admin-text-sub)', marginBottom: '4px' }}>From Date</label>
+            <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} style={{ width: '100%', padding: '6px 10px', background: 'var(--admin-bg)', color: 'var(--admin-text)', border: '1px solid var(--admin-border)', borderRadius: '4px', fontSize: '0.82rem' }} />
+          </div>
+          <div>
+            <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--admin-text-sub)', marginBottom: '4px' }}>To Date</label>
+            <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} style={{ width: '100%', padding: '6px 10px', background: 'var(--admin-bg)', color: 'var(--admin-text)', border: '1px solid var(--admin-border)', borderRadius: '4px', fontSize: '0.82rem' }} />
+          </div>
         </div>
 
         {/* Section & Privacy Checklist */}
-        <div>
-          <div style={{ fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.8px', color: 'var(--admin-text-sub)', marginBottom: '8px' }}>
-            Section &amp; Privacy Checklist
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '8px' }}>
-            {[
-              { key: 'accountSummary', label: 'Account Creation & Membership Summary' },
-              { key: 'billingSummary', label: 'Billing & Payment Summary' },
-              { key: 'assetsRegistry', label: 'Registered Property Assets & Warranties' },
-              { key: 'serviceHistory', label: 'Verified Service & Work Order History' },
-              { key: 'servicePhotos', label: 'Before / After Service Photos' },
-              { key: 'privateAccessNotes', label: 'Include Private Access / Gate Codes & Admin Notes', privateFlag: true },
-            ].map((item) => (
-              <label key={item.key} style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '0.82rem', cursor: 'pointer', color: item.privateFlag ? '#fbbf24' : 'var(--admin-text)' }}>
-                <input
-                  type="checkbox"
-                  checked={sections[item.key]}
-                  onChange={(e) => setSections({ ...sections, [item.key]: e.target.checked })}
-                  style={{ margin: 0, width: '15px', height: '15px' }}
-                />
-                {item.privateFlag && <Lock size={12} />}
-                <span>{item.label}</span>
-              </label>
-            ))}
-          </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '8px' }}>
+          {[
+            { key: 'accountSummary', label: 'Property & Certification Summary' },
+            { key: 'serviceHistory', label: 'Verified Service & Work Order History' },
+            { key: 'assetsRegistry', label: 'Registered Property Assets & Warranties' },
+            { key: 'billingSummary', label: 'Billing & Payment Summary' },
+            { key: 'servicePhotos', label: 'Before / After Service Photos' },
+            { key: 'privateAccessNotes', label: 'Include Private Access / Gate Codes & Admin Notes', privateFlag: true },
+          ].map((item) => (
+            <label key={item.key} style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '0.82rem', cursor: 'pointer', color: item.privateFlag ? '#fbbf24' : 'var(--admin-text)' }}>
+              <input
+                type="checkbox"
+                checked={sections[item.key]}
+                onChange={(e) => setSections({ ...sections, [item.key]: e.target.checked })}
+                style={{ margin: 0, width: '15px', height: '15px' }}
+              />
+              {item.privateFlag && <Lock size={12} />}
+              <span>{item.label}</span>
+            </label>
+          ))}
         </div>
 
-        {/* Official Certification / Inspector Summary */}
         <div>
           <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--admin-text-sub)', marginBottom: '4px' }}>
             Official Certification / Inspector Summary (Optional)
@@ -334,245 +379,261 @@ export function CertifiedRecordBuilder({
         </div>
       </div>
 
-      {/* PRINTABLE OFFICIAL DOCUMENT PREVIEW */}
-      <div
-        ref={printAreaRef}
-        className="certified-record-sheet"
-        style={{
-          background: '#FFFFFF',
-          color: '#111827',
-          padding: '36px 40px',
-          borderRadius: '6px',
-          border: '1px solid #D1D5DB',
-          fontFamily: 'system-ui, -apple-system, sans-serif',
-          lineHeight: 1.5,
-        }}
-      >
-        {/* Letterhead */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '2px solid #111827', paddingBottom: '16px', marginBottom: '22px', gap: '16px', flexWrap: 'wrap' }}>
-          <div>
-            <div style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '1.4px', color: '#9A742E' }}>
-              Official Certified Property Record
-            </div>
-            <h1 style={{ margin: '4px 0 4px 0', fontSize: '22px', fontWeight: 800, color: '#111827' }}>
-              Nailed It Property Solutions
-            </h1>
-            <div style={{ fontSize: '12px', color: '#4B5563' }}>
-              Rome &amp; Floyd County, GA &middot; {SITE_CONFIG.phoneDisplay} &middot; naileditpropertysolutions.com
-            </div>
-          </div>
-          <div style={{ textAlign: 'right', fontSize: '12px', color: '#374151' }}>
-            <div><strong>Record ID:</strong> <code>{recordId}</code></div>
-            <div><strong>Generated:</strong> {new Date().toLocaleDateString()}</div>
-            <div><strong>Scope:</strong> {selectedPropertyId ? 'Single Property' : 'All Properties on Account'}</div>
-          </div>
-        </div>
+      {/* PRINTABLE US LETTER TRIFOLD MAILER PREVIEW */}
+      <div style={{ overflowX: 'auto', paddingBottom: '12px' }}>
+        <div
+          ref={printAreaRef}
+          className="trifold-mailer-sheet"
+          style={{
+            position: 'relative',
+            width: '8.5in',
+            minHeight: '11in',
+            margin: '0 auto',
+            background: '#FFFFFF',
+            color: '#111827',
+            fontFamily: 'system-ui, -apple-system, sans-serif',
+            boxShadow: '0 10px 30px rgba(0,0,0,0.45)',
+            boxSizing: 'border-box',
+          }}
+        >
+          {/* Subtle 0.2in Print-Friendly Fold Tick Marks on Left & Right Edges */}
+          <div className="fold-tick" style={{ position: 'absolute', top: '3.67in', left: 0, width: '0.2in', borderTop: '1px solid #D1D5DB', pointerEvents: 'none' }} />
+          <div className="fold-tick" style={{ position: 'absolute', top: '3.67in', right: 0, width: '0.2in', borderTop: '1px solid #D1D5DB', pointerEvents: 'none' }} />
+          <div className="fold-tick" style={{ position: 'absolute', top: '7.33in', left: 0, width: '0.2in', borderTop: '1px solid #D1D5DB', pointerEvents: 'none' }} />
+          <div className="fold-tick" style={{ position: 'absolute', top: '7.33in', right: 0, width: '0.2in', borderTop: '1px solid #D1D5DB', pointerEvents: 'none' }} />
 
-        {/* 1. Account Overview */}
-        {sections.accountSummary && (
-          <div className="record-section" style={{ marginBottom: '22px', breakInside: 'avoid' }}>
-            <h2 style={{ fontSize: '14px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.8px', borderBottom: '1px solid #E5E7EB', paddingBottom: '6px', margin: '0 0 10px 0', color: '#111827' }}>
-              Account Creation &amp; Membership Summary
-            </h2>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '10px', fontSize: '12.5px' }}>
-              <div><strong>Client Name:</strong> {displayName}</div>
-              <div><strong>Email:</strong> {bundle.profile?.email || bundle.crmCustomer?.email || '—'}</div>
-              <div><strong>Phone:</strong> {bundle.profile?.phone || bundle.crmCustomer?.phone || '—'}</div>
-              <div><strong>Account Role:</strong> {bundle.crmCustomer?.role || bundle.profile?.role || 'Homeowner'}</div>
-              <div><strong>Customer Since:</strong> {bundle.profile?.created_at ? new Date(bundle.profile.created_at).toLocaleDateString() : '—'}</div>
-              <div><strong>Active Plan:</strong> {planLabel}</div>
-              <div><strong>Monthly Banked Hours:</strong> {bankedHours} hrs/mo</div>
-              <div><strong>Labor Pack Hrs Remaining:</strong> {remainingLaborPackHours} hrs</div>
+          {/* On-Screen Only #10 Envelope Window & Fold Guides */}
+          {showGuides && (
+            <div className="envelope-guide-overlay" style={{ pointerEvents: 'none' }}>
+              <div style={{ position: 'absolute', top: '3.67in', left: 0, right: 0, borderTop: '1px dashed rgba(37, 99, 235, 0.55)' }}>
+                <span style={{ position: 'absolute', right: '0.25in', top: '-16px', fontSize: '9px', color: '#2563EB', fontWeight: 700, background: '#EFF6FF', padding: '1px 5px' }}>
+                  FOLD LINE 1 (3.67in)
+                </span>
+              </div>
+              <div style={{ position: 'absolute', top: '7.33in', left: 0, right: 0, borderTop: '1px dashed rgba(37, 99, 235, 0.55)' }}>
+                <span style={{ position: 'absolute', right: '0.25in', top: '-16px', fontSize: '9px', color: '#2563EB', fontWeight: 700, background: '#EFF6FF', padding: '1px 5px' }}>
+                  FOLD LINE 2 (7.33in)
+                </span>
+              </div>
+              <div
+                style={{
+                  position: 'absolute',
+                  top: '2.0in',
+                  left: '0.875in',
+                  width: '4.5in',
+                  height: '1.125in',
+                  border: '1.5px dashed rgba(220, 38, 38, 0.65)',
+                  borderRadius: '4px',
+                }}
+              >
+                <span style={{ position: 'absolute', right: '6px', top: '3px', fontSize: '9px', color: '#DC2626', fontWeight: 700 }}>
+                  #10 WINDOW (2.0in x 0.875in)
+                </span>
+              </div>
+            </div>
+          )}
+
+          {/* TOP PANEL (0in - 3.67in): Envelope Window Zone */}
+          <div style={{ position: 'relative', height: '3.67in', width: '100%', boxSizing: 'border-box' }}>
+            {/* Return Address Block */}
+            <div style={{ position: 'absolute', top: '0.5in', left: '0.6in', width: '3.5in', fontSize: '10.5px', lineHeight: 1.4, color: '#111827' }}>
+              <div style={{ fontWeight: 800, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.6px' }}>
+                Nailed It Property Solutions
+              </div>
+              <div>Rome &amp; Floyd County, GA</div>
+              <div>{SITE_CONFIG.phoneDisplay} &middot; {SITE_CONFIG.email}</div>
+              <div>naileditpropertysolutions.com</div>
+            </div>
+
+            {/* Document Header Badge */}
+            <div style={{ position: 'absolute', top: '0.5in', right: '0.6in', textAlign: 'right', fontSize: '10.5px', lineHeight: 1.45, color: '#111827' }}>
+              <div style={{ display: 'inline-block', background: '#111827', color: '#FFFFFF', padding: '3px 9px', fontSize: '9.5px', fontWeight: 700, letterSpacing: '0.9px', textTransform: 'uppercase', marginBottom: '4px' }}>
+                Official Certified Property Record
+              </div>
+              <div><strong>Record ID:</strong> <code>{recordId}</code></div>
+              <div><strong>Issue Date:</strong> {new Date().toLocaleDateString()}</div>
+            </div>
+
+            {/* Recipient Mailing Address Block (Strict #10 Window Zone) */}
+            <div
+              style={{
+                position: 'absolute',
+                top: '2.05in',
+                left: '0.95in',
+                width: '3.85in',
+                height: '1.05in',
+                overflow: 'hidden',
+                fontSize: '12px',
+                lineHeight: 1.45,
+                color: '#111827',
+              }}
+            >
+              <div style={{ fontWeight: 700, fontSize: '13px' }}>{recipientName || 'Valued Client'}</div>
+              <div>{mailingStreet || 'Address on file'}</div>
+              <div>{mailingCityStateZip || 'Rome, GA'}</div>
             </div>
           </div>
-        )}
 
-        {/* 2. Billing Summary */}
-        {sections.billingSummary && (
-          <div className="record-section" style={{ marginBottom: '22px' }}>
-            <h2 style={{ fontSize: '14px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.8px', borderBottom: '1px solid #E5E7EB', paddingBottom: '6px', margin: '0 0 10px 0', color: '#111827' }}>
-              Billing &amp; Payment Summary
-            </h2>
-            <div style={{ display: 'flex', gap: '24px', flexWrap: 'wrap', fontSize: '12.5px', marginBottom: '10px' }}>
-              <div><strong>Total Paid to Date:</strong> {formatMoney(totalPaidCents)}</div>
-              <div><strong>Subscription Status:</strong> {activeSub?.status || 'N/A'}</div>
-              <div><strong>Billing Start Date:</strong> {activeSub?.current_period_start ? new Date(activeSub.current_period_start).toLocaleDateString() : '—'}</div>
-            </div>
-            {filteredInvoices.length === 0 && bundle.laborBlocks.length === 0 ? (
-              <p style={{ fontSize: '12px', color: '#6B7280', margin: 0 }}>No paid invoices or labor packs recorded in this period.</p>
-            ) : (
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
-                <thead>
-                  <tr style={{ borderBottom: '1px solid #111827', textAlign: 'left' }}>
-                    <th style={{ padding: '6px 8px 6px 0' }}>Date</th>
-                    <th style={{ padding: '6px 8px 6px 0' }}>Description</th>
-                    <th style={{ padding: '6px 8px 6px 0' }}>Status</th>
-                    <th style={{ padding: '6px 0', textAlign: 'right' }}>Amount</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredInvoices.map((inv) => (
-                    <tr key={inv.id} style={{ borderBottom: '1px solid #E5E7EB', breakInside: 'avoid' }}>
-                      <td style={{ padding: '6px 8px 6px 0' }}>{inv.billed_at ? new Date(inv.billed_at).toLocaleDateString() : '—'}</td>
-                      <td style={{ padding: '6px 8px 6px 0' }}>{inv.description || inv.invoice_number}</td>
-                      <td style={{ padding: '6px 8px 6px 0', textTransform: 'uppercase' }}>{inv.status}</td>
-                      <td style={{ padding: '6px 0', textAlign: 'right', fontWeight: 600 }}>{formatMoney(inv.amount_cents)}</td>
-                    </tr>
-                  ))}
-                  {bundle.laborBlocks.map((b) => (
-                    <tr key={b.id} style={{ borderBottom: '1px solid #E5E7EB', breakInside: 'avoid' }}>
-                      <td style={{ padding: '6px 8px 6px 0' }}>{b.created_at ? new Date(b.created_at).toLocaleDateString() : '—'}</td>
-                      <td style={{ padding: '6px 8px 6px 0' }}>{b.block_name} ({b.total_hours - (b.used_hours || 0)}/{b.total_hours} hrs left)</td>
-                      <td style={{ padding: '6px 8px 6px 0', textTransform: 'uppercase' }}>{b.status}</td>
-                      <td style={{ padding: '6px 0', textAlign: 'right', fontWeight: 600 }}>{formatMoney(b.amount_cents)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
-        )}
-
-        {/* 3. Property & Asset Registry */}
-        {sections.assetsRegistry && (
-          <div className="record-section" style={{ marginBottom: '22px' }}>
-            <h2 style={{ fontSize: '14px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.8px', borderBottom: '1px solid #E5E7EB', paddingBottom: '6px', margin: '0 0 10px 0', color: '#111827' }}>
-              Registered Properties, Assets &amp; Warranties
-            </h2>
-            {bundle.properties.length > 0 && (
-              <div style={{ marginBottom: '10px', fontSize: '12.5px' }}>
-                {bundle.properties.map((p) => (
-                  <div key={p.id} style={{ marginBottom: '4px', breakInside: 'avoid' }}>
-                    <strong>Property:</strong> {p.address_line1 || p.address_line_1}, {p.city}, {p.state || 'GA'} {p.zip_code || ''}
-                    {p.zone ? ` · Zone: ${p.zone}` : ''}
-                    {sections.privateAccessNotes && p.gate_code ? ` · Gate Code: ${p.gate_code}` : ''}
-                  </div>
-                ))}
+          {/* MIDDLE & BOTTOM PANELS (3.67in -> end) */}
+          <div style={{ padding: '0.25in 0.6in 0.5in 0.6in' }}>
+            {/* Property & Certification Summary */}
+            {sections.accountSummary && (
+              <div className="record-section" style={{ marginBottom: '16px', paddingBottom: '12px', borderBottom: '1px solid #D1D5DB' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '8px', flexWrap: 'wrap', gap: '8px' }}>
+                  <h2 style={{ margin: 0, fontSize: '13.5px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.7px', color: '#111827' }}>
+                    Property &amp; Certification Summary
+                  </h2>
+                  <span style={{ fontSize: '11px', fontWeight: 700, color: '#059669' }}>{entriesLabel}</span>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px 18px', fontSize: '11.5px', marginBottom: '8px' }}>
+                  <div><strong>Property Address:</strong> {propertyDisplayAddress}</div>
+                  <div><strong>Property Owner:</strong> {recipientName}</div>
+                  <div><strong>Active Plan / Tier:</strong> {planLabel}</div>
+                  <div><strong>Verified Records:</strong> {entriesLabel}</div>
+                  {sections.privateAccessNotes && primaryProperty?.gate_code && (
+                    <div><strong>Gate / Access Code:</strong> {primaryProperty.gate_code}</div>
+                  )}
+                </div>
+                <p style={{ margin: 0, fontSize: '11px', color: '#374151', lineHeight: 1.45 }}>
+                  This Certified Property Record confirms that the maintenance, diagnostics, and repair work documented below was completed and verified by <strong>Nailed It Property Solutions</strong> in Rome &amp; Floyd County, GA.
+                </p>
               </div>
             )}
-            {bundle.assets.length === 0 && bundle.equipment.length === 0 ? (
-              <p style={{ fontSize: '12px', color: '#6B7280', margin: 0 }}>No registered property equipment or assets on file.</p>
-            ) : (
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
-                <thead>
-                  <tr style={{ borderBottom: '1px solid #111827', textAlign: 'left' }}>
-                    <th style={{ padding: '6px 8px 6px 0' }}>System / Asset</th>
-                    <th style={{ padding: '6px 8px 6px 0' }}>Model / Serial</th>
-                    <th style={{ padding: '6px 8px 6px 0' }}>Installed</th>
-                    <th style={{ padding: '6px 8px 6px 0' }}>Warranty Exp.</th>
-                    <th style={{ padding: '6px 0' }}>Condition</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {bundle.assets.map((a) => (
-                    <tr key={a.id} style={{ borderBottom: '1px solid #E5E7EB', breakInside: 'avoid' }}>
-                      <td style={{ padding: '6px 8px 6px 0', fontWeight: 600 }}>{a.name} ({a.category})</td>
-                      <td style={{ padding: '6px 8px 6px 0' }}>{[a.model, a.serial_number].filter(Boolean).join(' / ') || '—'}</td>
-                      <td style={{ padding: '6px 8px 6px 0' }}>{a.install_date ? new Date(a.install_date).toLocaleDateString() : '—'}</td>
-                      <td style={{ padding: '6px 8px 6px 0' }}>{a.warranty_expiry ? new Date(a.warranty_expiry).toLocaleDateString() : '—'}</td>
-                      <td style={{ padding: '6px 0', textTransform: 'capitalize' }}>{a.condition || '—'}</td>
-                    </tr>
-                  ))}
-                  {bundle.equipment.map((eq) => (
-                    <tr key={eq.id} style={{ borderBottom: '1px solid #E5E7EB', breakInside: 'avoid' }}>
-                      <td style={{ padding: '6px 8px 6px 0', fontWeight: 600 }}>{eq.equipment_type}{eq.brand ? ` (${eq.brand})` : ''}</td>
-                      <td style={{ padding: '6px 8px 6px 0' }}>{[eq.model_number, eq.serial_number].filter(Boolean).join(' / ') || '—'}</td>
-                      <td style={{ padding: '6px 8px 6px 0' }}>{eq.install_date ? new Date(eq.install_date).toLocaleDateString() : '—'}</td>
-                      <td style={{ padding: '6px 8px 6px 0' }}>{eq.warranty_expiration ? new Date(eq.warranty_expiration).toLocaleDateString() : '—'}</td>
-                      <td style={{ padding: '6px 0' }}>Verified</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+
+            {/* Verified Service History */}
+            {sections.serviceHistory && (
+              <div className="record-section" style={{ marginBottom: '16px' }}>
+                <h2 style={{ margin: '0 0 8px 0', fontSize: '13px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.7px', color: '#111827' }}>
+                  Verified Service History
+                </h2>
+                {combinedServiceRows.length === 0 ? (
+                  <p style={{ fontSize: '11.5px', color: '#6B7280', margin: 0 }}>No verified service entries recorded in this date range.</p>
+                ) : (
+                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11px' }}>
+                    <thead>
+                      <tr style={{ borderBottom: '1.5px solid #111827', textAlign: 'left' }}>
+                        <th style={{ padding: '5px 8px 5px 0', width: '78px' }}>Date</th>
+                        <th style={{ padding: '5px 8px 5px 0', width: '120px' }}>Category</th>
+                        <th style={{ padding: '5px 8px 5px 0' }}>Description of Work</th>
+                        <th style={{ padding: '5px 8px 5px 0', width: '125px' }}>Technician</th>
+                        <th style={{ padding: '5px 0', textAlign: 'right', width: '70px' }}>Amount</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {combinedServiceRows.map((row) => (
+                        <tr key={row.id} style={{ borderBottom: '1px solid #E5E7EB' }}>
+                          <td style={{ padding: '6px 8px 6px 0', whiteSpace: 'nowrap', verticalAlign: 'top' }}>{new Date(row.date).toLocaleDateString()}</td>
+                          <td style={{ padding: '6px 8px 6px 0', fontWeight: 600, verticalAlign: 'top' }}>{row.category}</td>
+                          <td style={{ padding: '6px 8px 6px 0', verticalAlign: 'top' }}>{row.description}</td>
+                          <td style={{ padding: '6px 8px 6px 0', verticalAlign: 'top' }}>{row.tech}</td>
+                          <td style={{ padding: '6px 0', textAlign: 'right', whiteSpace: 'nowrap', verticalAlign: 'top' }}>{formatMoney(row.amountCents)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
             )}
-          </div>
-        )}
 
-        {/* 4. Verified Service History */}
-        {sections.serviceHistory && (
-          <div className="record-section" style={{ marginBottom: '22px' }}>
-            <h2 style={{ fontSize: '14px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.8px', borderBottom: '1px solid #E5E7EB', paddingBottom: '6px', margin: '0 0 10px 0', color: '#111827' }}>
-              Verified Service &amp; Work Order History
-            </h2>
-            {filteredRecords.length === 0 && filteredWorkOrders.length === 0 ? (
-              <p style={{ fontSize: '12px', color: '#6B7280', margin: 0 }}>No completed service records found in this date range.</p>
-            ) : (
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
-                <thead>
-                  <tr style={{ borderBottom: '1px solid #111827', textAlign: 'left' }}>
-                    <th style={{ padding: '6px 8px 6px 0' }}>Date</th>
-                    <th style={{ padding: '6px 8px 6px 0' }}>Type / Task</th>
-                    <th style={{ padding: '6px 8px 6px 0' }}>Scope / Work Performed</th>
-                    <th style={{ padding: '6px 8px 6px 0' }}>Technician</th>
-                    <th style={{ padding: '6px 0', textAlign: 'right' }}>Guarantee</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredRecords.map((r) => (
-                    <tr key={r.id} style={{ borderBottom: '1px solid #E5E7EB', breakInside: 'avoid' }}>
-                      <td style={{ padding: '6px 8px 6px 0', whiteSpace: 'nowrap' }}>{new Date(r.service_date).toLocaleDateString()}</td>
-                      <td style={{ padding: '6px 8px 6px 0', fontWeight: 600 }}>{r.service_type}</td>
-                      <td style={{ padding: '6px 8px 6px 0' }}>{r.description}</td>
-                      <td style={{ padding: '6px 8px 6px 0' }}>{r.performed_by || 'Charles'}</td>
-                      <td style={{ padding: '6px 0', textAlign: 'right', whiteSpace: 'nowrap' }}>90-Day Guarantee</td>
+            {/* Registered Assets & Warranties */}
+            {sections.assetsRegistry && (bundle.assets.length > 0 || bundle.equipment.length > 0) && (
+              <div className="record-section" style={{ marginBottom: '16px' }}>
+                <h2 style={{ margin: '0 0 8px 0', fontSize: '13px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.7px', color: '#111827' }}>
+                  Registered Equipment &amp; Warranties
+                </h2>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11px' }}>
+                  <thead>
+                    <tr style={{ borderBottom: '1.5px solid #111827', textAlign: 'left' }}>
+                      <th style={{ padding: '5px 8px 5px 0' }}>System / Asset</th>
+                      <th style={{ padding: '5px 8px 5px 0' }}>Model / Serial</th>
+                      <th style={{ padding: '5px 8px 5px 0' }}>Installed</th>
+                      <th style={{ padding: '5px 0' }}>Warranty Exp.</th>
                     </tr>
-                  ))}
-                  {filteredWorkOrders.map((wo) => (
-                    <tr key={wo.id} style={{ borderBottom: '1px solid #E5E7EB', breakInside: 'avoid' }}>
-                      <td style={{ padding: '6px 8px 6px 0', whiteSpace: 'nowrap' }}>{new Date(wo.scheduled_date || wo.created_at).toLocaleDateString()}</td>
-                      <td style={{ padding: '6px 8px 6px 0', fontWeight: 600 }}>{wo.title}</td>
-                      <td style={{ padding: '6px 8px 6px 0' }}>{wo.description}</td>
-                      <td style={{ padding: '6px 8px 6px 0' }}>{wo.assigned_technician || 'Charles'}</td>
-                      <td style={{ padding: '6px 0', textAlign: 'right', whiteSpace: 'nowrap' }}>90-Day Guarantee</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {bundle.assets.map((a) => (
+                      <tr key={a.id} style={{ borderBottom: '1px solid #E5E7EB' }}>
+                        <td style={{ padding: '5px 8px 5px 0', fontWeight: 600 }}>{a.name} ({a.category})</td>
+                        <td style={{ padding: '5px 8px 5px 0' }}>{[a.model, a.serial_number].filter(Boolean).join(' / ') || '—'}</td>
+                        <td style={{ padding: '5px 8px 5px 0' }}>{a.install_date ? new Date(a.install_date).toLocaleDateString() : '—'}</td>
+                        <td style={{ padding: '5px 0' }}>{a.warranty_expiry ? new Date(a.warranty_expiry).toLocaleDateString() : '—'}</td>
+                      </tr>
+                    ))}
+                    {bundle.equipment.map((eq) => (
+                      <tr key={eq.id} style={{ borderBottom: '1px solid #E5E7EB' }}>
+                        <td style={{ padding: '5px 8px 5px 0', fontWeight: 600 }}>{eq.equipment_type}{eq.brand ? ` (${eq.brand})` : ''}</td>
+                        <td style={{ padding: '5px 8px 5px 0' }}>{[eq.model_number, eq.serial_number].filter(Boolean).join(' / ') || '—'}</td>
+                        <td style={{ padding: '5px 8px 5px 0' }}>{eq.install_date ? new Date(eq.install_date).toLocaleDateString() : '—'}</td>
+                        <td style={{ padding: '5px 0' }}>{eq.warranty_expiration ? new Date(eq.warranty_expiration).toLocaleDateString() : '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
-          </div>
-        )}
 
-        {/* Private Admin Notes (Only when explicitly checked) */}
-        {sections.privateAccessNotes && bundle.crmCustomer?.notes && (
-          <div className="record-section" style={{ marginBottom: '22px', padding: '10px 12px', background: '#FEF3C7', border: '1px solid #F59E0B', borderRadius: '4px', fontSize: '12px', breakInside: 'avoid' }}>
-            <strong>Internal Admin Notes (Private):</strong> {bundle.crmCustomer.notes}
-          </div>
-        )}
+            {/* Billing Summary (Optional) */}
+            {sections.billingSummary && (
+              <div className="record-section" style={{ marginBottom: '16px' }}>
+                <h2 style={{ margin: '0 0 6px 0', fontSize: '13px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.7px', color: '#111827' }}>
+                  Account Billing Summary
+                </h2>
+                <div style={{ fontSize: '11.5px' }}>
+                  <strong>Total Paid to Date:</strong> {formatMoney(totalPaidCents)} &middot; <strong>Subscription Status:</strong> {activeSub?.status || 'N/A'}
+                </div>
+              </div>
+            )}
 
-        {/* 5. Service Photos */}
-        {sections.servicePhotos && bundle.photos.length > 0 && (
-          <div className="record-section" style={{ marginBottom: '22px', breakInside: 'avoid' }}>
-            <h2 style={{ fontSize: '14px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.8px', borderBottom: '1px solid #E5E7EB', paddingBottom: '6px', margin: '0 0 10px 0', color: '#111827' }}>
-              Verified Service Documentation Photos
-            </h2>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '10px' }}>
-              {bundle.photos.map((p) => (
-                <img
-                  key={p.path}
-                  src={p.url}
-                  alt="Service documentation"
-                  style={{ width: '100%', height: '120px', objectFit: 'cover', borderRadius: '4px', border: '1px solid #D1D5DB' }}
-                />
-              ))}
+            {/* Private Admin Notes (Default Unchecked) */}
+            {sections.privateAccessNotes && bundle.crmCustomer?.notes && (
+              <div className="record-section" style={{ marginBottom: '16px', padding: '8px 10px', background: '#FEF3C7', border: '1px solid #F59E0B', fontSize: '11px' }}>
+                <strong>Internal Admin Notes (Private):</strong> {bundle.crmCustomer.notes}
+              </div>
+            )}
+
+            {/* Service Photos */}
+            {sections.servicePhotos && bundle.photos.length > 0 && (
+              <div className="record-section" style={{ marginBottom: '16px' }}>
+                <h2 style={{ margin: '0 0 8px 0', fontSize: '13px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.7px', color: '#111827' }}>
+                  Service Documentation Photos
+                </h2>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '8px' }}>
+                  {bundle.photos.map((p) => (
+                    <img
+                      key={p.path}
+                      src={p.url}
+                      alt="Service documentation"
+                      style={{ width: '100%', height: '95px', objectFit: 'cover', borderRadius: '3px', border: '1px solid #D1D5DB' }}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Custom Inspector Summary */}
+            {inspectorSummary.trim() && (
+              <div className="record-section" style={{ marginBottom: '16px', padding: '10px', background: '#F9FAFB', borderLeft: '3px solid #111827', fontSize: '11.5px' }}>
+                <strong>Official Certification / Inspector Summary:</strong>
+                <div style={{ marginTop: '3px', whiteSpace: 'pre-wrap' }}>{inspectorSummary}</div>
+              </div>
+            )}
+
+            {/* Bottom Official Seal & Verification Footer */}
+            <div className="record-section" style={{ borderTop: '2px solid #111827', paddingTop: '10px', marginTop: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', fontSize: '10.5px', color: '#374151', flexWrap: 'wrap', gap: '10px' }}>
+              <div>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontWeight: 700, color: '#111827', marginBottom: '2px' }}>
+                  <CheckCircle2 size={13} color="#059669" />
+                  <span>{SITE_CONFIG.workmanshipGuarantee}</span>
+                </div>
+                <div>Record ID: <code>{recordId}</code> &middot; Verify at naileditpropertysolutions.com</div>
+              </div>
+              <div style={{ textAlign: 'right' }}>
+                <div style={{ borderTop: '1px solid #111827', paddingTop: '3px', minWidth: '210px', fontWeight: 700, color: '#111827' }}>
+                  Charles Willis — Nailed It Property Solutions
+                </div>
+              </div>
             </div>
           </div>
-        )}
-
-        {/* Inspector Summary */}
-        {inspectorSummary.trim() && (
-          <div className="record-section" style={{ marginBottom: '22px', padding: '12px', background: '#F9FAFB', borderLeft: '3px solid #111827', fontSize: '12.5px', breakInside: 'avoid' }}>
-            <strong>Official Certification / Inspector Summary:</strong>
-            <div style={{ marginTop: '4px', whiteSpace: 'pre-wrap' }}>{inspectorSummary}</div>
-          </div>
-        )}
-
-        {/* Footer */}
-        <div style={{ borderTop: '2px solid #111827', paddingTop: '12px', marginTop: '20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11.5px', color: '#4B5563', flexWrap: 'wrap', gap: '10px', breakInside: 'avoid' }}>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-            <CheckCircle2 size={14} color="#059669" />
-            <span>Certified by Nailed It Property Solutions &middot; {SITE_CONFIG.workmanshipGuarantee}</span>
-          </div>
-          <div>Verify at naileditpropertysolutions.com &middot; {SITE_CONFIG.phoneDisplay}</div>
         </div>
       </div>
     </div>
