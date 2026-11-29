@@ -208,7 +208,7 @@ export function CertifiedRecordBuilder({
       property_id: targetPropId,
       service_type: 'Certified Dossier',
       service_date: new Date().toISOString().split('T')[0],
-      description: `Official Certified Property Record (${recordId}) generated. ${filteredRecords.length + filteredWorkOrders.length} verified service entries.${inspectorSummary ? ` Inspector Note: ${inspectorSummary}` : ''}`,
+      description: `Official Certified Property Record (${recordId}) generated. ${filteredRecords.length + filteredWorkOrders.length} verified service ${filteredRecords.length + filteredWorkOrders.length === 1 ? 'entry' : 'entries'}.${inspectorSummary ? ` Inspector Note: ${inspectorSummary}` : ''}`,
       performed_by: 'Nailed It Property Solutions',
       verified: true,
     });

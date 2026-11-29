@@ -326,6 +326,9 @@ export function WorkOrdersPanel() {
                         style={{ width: '100%', padding: '7px', background: 'var(--admin-panel)', color: 'var(--admin-text)', border: '1px solid var(--admin-border)', borderRadius: '4px' }}
                       >
                         <option value="">Unassigned</option>
+                        {selected.assigned_technician && !technicians.includes(selected.assigned_technician) && (
+                          <option value={selected.assigned_technician}>{selected.assigned_technician}</option>
+                        )}
                         {technicians.map((t) => <option key={t} value={t}>{t}</option>)}
                       </select>
                     </div>

@@ -40,9 +40,10 @@ export function LiveOpsPanel({ adminProfile, onNavigate }) {
   const [feed, setFeed] = useState([]);
   const [techs, setTechs] = useState([]);
   const [openOrders, setOpenOrders] = useState([]);
+  const [paidInvoices, setPaidInvoices] = useState([]);
   const [mtdLaborHours, setMtdLaborHours] = useState(0);
   const [feedFilter, setFeedFilter] = useState('all');
-  const [realtimeLive, setRealtimeLive] = useState(false);
+  const [realtimeStatus, setRealtimeStatus] = useState('connecting'); // 'live' | 'connecting' | 'offline'
 
   const [myZone, setMyZone] = useState('North Rome');
   const [myJobId, setMyJobId] = useState('');
@@ -60,16 +61,19 @@ export function LiveOpsPanel({ adminProfile, onNavigate }) {
       { data: techData },
       { data: woData },
       { data: blockData },
+      { data: invData },
     ] = await Promise.all([
       supabase.from('admin_activity_feed').select('*').order('created_at', { ascending: false }).limit(60),
       supabase.from('tech_presence').select('*').order('updated_at', { ascending: false }),
       supabase.from('work_orders').select('id, title, status, priority').not('status', 'in', '("completed","cancelled")').order('created_at', { ascending: false }),
       supabase.from('labor_block_purchases').select('total_hours, created_at').gte('created_at', startOfMonth.toISOString()),
+      supabase.from('billing_invoices').select('amount_cents, billed_at').eq('status', 'paid').gte('billed_at', startOfMonth.toISOString()),
     ]);
 
     setFeed(feedData || []);
     setTechs(techData || []);
     setOpenOrders(woData || []);
+    setPaidInvoices(invData || []);
     const hoursSum = (blockData || []).reduce((acc, row) => acc + (Number(row.total_hours) || 0), 0);
     setMtdLaborHours(hoursSum);
 
@@ -110,10 +114,20 @@ export function LiveOpsPanel({ adminProfile, onNavigate }) {
           });
       })
       .subscribe((status) => {
-        setRealtimeLive(status === 'SUBSCRIBED');
+        if (status === 'SUBSCRIBED') {
+          setRealtimeStatus('live');
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          setRealtimeStatus('offline');
+        }
       });
 
+    // Polling fallback every 20s in case Realtime publication isn't active yet
+    const poll = setInterval(() => {
+      loadAll();
+    }, 20000);
+
     return () => {
+      clearInterval(poll);
       supabase.removeChannel(channel);
     };
   }, [loadAll]);
@@ -167,15 +181,23 @@ export function LiveOpsPanel({ adminProfile, onNavigate }) {
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
 
-  const todayRevenueCents = feed.reduce((sum, item) => {
+  const feedTodayRevenueCents = feed.reduce((sum, item) => {
     if (!REVENUE_EVENT_TYPES.has(item.event_type) || !item.amount_cents) return sum;
     return new Date(item.created_at).getTime() >= startOfToday ? sum + item.amount_cents : sum;
   }, 0);
 
-  const mtdRevenueCents = feed.reduce((sum, item) => {
+  const feedMtdRevenueCents = feed.reduce((sum, item) => {
     if (!REVENUE_EVENT_TYPES.has(item.event_type) || !item.amount_cents) return sum;
     return new Date(item.created_at).getTime() >= startOfMonth ? sum + item.amount_cents : sum;
   }, 0);
+
+  const invoiceTodayCents = paidInvoices.reduce((sum, inv) => {
+    return new Date(inv.billed_at).getTime() >= startOfToday ? sum + (inv.amount_cents || 0) : sum;
+  }, 0);
+  const invoiceMtdCents = paidInvoices.reduce((sum, inv) => sum + (inv.amount_cents || 0), 0);
+
+  const todayRevenueCents = feedTodayRevenueCents > 0 ? feedTodayRevenueCents : invoiceTodayCents;
+  const mtdRevenueCents = feedMtdRevenueCents > 0 ? feedMtdRevenueCents : invoiceMtdCents;
 
   const activeTechsCount = techs.filter((t) => ['available', 'en_route', 'on_site'].includes(t.status)).length;
 
@@ -225,11 +247,11 @@ export function LiveOpsPanel({ adminProfile, onNavigate }) {
             background: 'var(--admin-panel)',
             fontSize: '0.75rem',
             fontWeight: 600,
-            color: realtimeLive ? '#10b981' : 'var(--admin-text-sub)',
+            color: realtimeStatus === 'live' ? '#10b981' : realtimeStatus === 'offline' ? '#f59e0b' : 'var(--admin-text-sub)',
           }}
         >
           <Radio size={14} />
-          <span>{realtimeLive ? 'Live' : 'Connecting...'}</span>
+          <span>{realtimeStatus === 'live' ? 'Live' : realtimeStatus === 'offline' ? 'Polling (20s)' : 'Connecting...'}</span>
         </div>
       </div>
 

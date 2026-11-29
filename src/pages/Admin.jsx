@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
 import {
   LayoutDashboard, Inbox, Wrench, Users, ShieldCheck, Box, CreditCard,
-  UserCog, FileText, Settings as SettingsIcon, ExternalLink, Search, X, Trash2, Edit3, Plus, UserPlus, Radio, BarChart2
+  UserCog, FileText, Settings as SettingsIcon, ExternalLink, Search, X, Trash2, Edit3, Plus, UserPlus, Radio, BarChart2,
+  Eye, EyeOff, Bell
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { subscribeToPush, registerServiceWorker } from '../lib/pushNotifications';
@@ -53,10 +54,16 @@ function Admin() {
   const [adminProfile, setAdminProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [globalSearch, setGlobalSearch] = useState('');
+  const [searchResults, setSearchResults] = useState([]);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [authSubmitting, setAuthSubmitting] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [resetMessage, setResetMessage] = useState('');
   const [error, setError] = useState('');
-  const [pushEnabled, setPushEnabled] = useState(false);
+  const [pushEnabled, setPushEnabled] = useState(() => typeof Notification !== 'undefined' && Notification.permission === 'granted');
   const [newLeadCount, setNewLeadCount] = useState(0);
 
   const pathSegments = location.pathname.replace(/^\/admin\/?/, '').split('/').filter(Boolean);
@@ -104,38 +111,79 @@ function Admin() {
     }
   }
 
-  // Push notifications & realtime listener for new leads
+  // Global header search across customers, quotes, and contact forms
+  useEffect(() => {
+    const q = globalSearch.trim();
+    if (!session || q.length < 2) {
+      setSearchResults([]);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      const [{ data: custs }, { data: quotes }, { data: contacts }] = await Promise.all([
+        supabase.from('customers').select('id, first_name, last_name, email').or(`first_name.ilike.%${q}%,last_name.ilike.%${q}%,email.ilike.%${q}%`).limit(4),
+        supabase.from('name_your_price').select('id, customer_name, offered_price').ilike('customer_name', `%${q}%`).limit(3),
+        supabase.from('contact_submissions').select('id, name, phone, email').or(`name.ilike.%${q}%,email.ilike.%${q}%`).limit(3),
+      ]);
+      const results = [
+        ...(custs || []).map((c) => ({
+          id: `c-${c.id}`,
+          type: 'Customer',
+          label: `${c.first_name} ${c.last_name}`,
+          sub: c.email,
+          tab: 'crm',
+          subtab: '',
+        })),
+        ...(quotes || []).map((qt) => ({
+          id: `q-${qt.id}`,
+          type: 'Quote',
+          label: qt.customer_name,
+          sub: `$${((qt.offered_price || 0) / 100).toFixed(0)} Budget Quote`,
+          tab: 'inbox',
+          subtab: 'quotes',
+        })),
+        ...(contacts || []).map((ct) => ({
+          id: `ct-${ct.id}`,
+          type: 'Contact',
+          label: ct.name,
+          sub: ct.phone || ct.email || 'Contact Form',
+          tab: 'inbox',
+          subtab: 'contacts',
+        })),
+      ];
+      setSearchResults(results);
+      setSearchOpen(true);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [globalSearch, session]);
+
+  async function enableDispatchAlerts() {
+    await registerServiceWorker();
+    if (!('Notification' in window)) return;
+    const permission = await Notification.requestPermission();
+    if (permission === 'granted') {
+      if ('PushManager' in window && import.meta.env.VITE_VAPID_PUBLIC_KEY) {
+        await subscribeToPush();
+      }
+      setPushEnabled(true);
+    }
+  }
+
+  // Realtime listener for new leads (no auto permission prompt on sign-in)
   useEffect(() => {
     if (!session) return;
 
-    // Auto-enable push notifications
-    async function autoEnablePush() {
-      await registerServiceWorker();
-      if (!('Notification' in window) || !('PushManager' in window)) return;
-      if (!import.meta.env.VITE_VAPID_PUBLIC_KEY) return;
-
-      const permission = await Notification.requestPermission();
-      if (permission === 'granted') {
-        await subscribeToPush();
-        setPushEnabled(true);
-      }
-    }
-    autoEnablePush();
-
-    // Listen for new name_your_price submissions in realtime
     const channel = supabase
       .channel('admin-nyp')
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'name_your_price' }, (payload) => {
         setNewLeadCount((c) => c + 1);
-        // Show browser notification if supported
-        if (Notification.permission === 'granted') {
-          navigator.serviceWorker.getRegistration().then((reg) => {
+        if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+          navigator.serviceWorker?.getRegistration().then((reg) => {
             if (reg) {
-              reg.showNotification('🔨 New Lead!', {
+              reg.showNotification('New Lead!', {
                 body: `${payload.new.customer_name} submitted a $${(payload.new.offered_price / 100).toFixed(0)} offer`,
                 icon: '/favicon.jpg',
                 tag: 'nyp-' + payload.new.id,
-                data: { url: '/admin' },
+                data: { url: '/admin/inbox/quotes' },
               });
             }
           });
@@ -149,12 +197,35 @@ function Admin() {
   const handleLogin = async (e) => {
     e.preventDefault();
     setError('');
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) setError(error.message);
+    setResetMessage('');
+    setAuthSubmitting(true);
+    const { error: loginErr } = await supabase.auth.signInWithPassword({ email, password });
+    if (loginErr) setError(loginErr.message);
+    setAuthSubmitting(false);
+  };
+
+  const handlePasswordReset = async () => {
+    if (!email.trim()) {
+      setError('Enter your business email first to send a password reset link.');
+      return;
+    }
+    setError('');
+    setResetMessage('');
+    const { error: resetErr } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+      redirectTo: `${window.location.origin}/login?reset=true`,
+    });
+    if (resetErr) {
+      setError(resetErr.message);
+    } else {
+      setResetMessage('Password reset email sent. Check your inbox.');
+    }
   };
 
   const handleLogout = async () => {
+    setLoggingOut(true);
     await supabase.auth.signOut();
+    setLoggingOut(false);
+    navigate('/admin/login', { replace: true });
   };
 
   if (loading) return <div className="admin"><p>Loading...</p></div>;
@@ -167,9 +238,37 @@ function Admin() {
         <p>Nailed It Property Solutions — Authorized Personnel Only</p>
         <form onSubmit={handleLogin}>
           <input type="email" placeholder="Business Email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" />
-          <input type="password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" />
+          <div style={{ position: 'relative', width: '100%' }}>
+            <input
+              type={showPassword ? 'text' : 'password'}
+              placeholder="Password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+              autoComplete="current-password"
+              style={{ width: '100%', paddingRight: '40px' }}
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword(!showPassword)}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              style={{ position: 'absolute', right: '10px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: 'var(--admin-text-sub)', cursor: 'pointer', padding: '4px' }}
+            >
+              {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+            </button>
+          </div>
           {error && <p className="admin-error">{error}</p>}
-          <button type="submit" className="cta-button">Sign In</button>
+          {resetMessage && <p style={{ color: '#10b981', fontSize: '0.82rem', margin: '4px 0' }}>{resetMessage}</p>}
+          <button type="submit" className="cta-button" disabled={authSubmitting}>
+            {authSubmitting ? 'Signing In...' : 'Sign In'}
+          </button>
+          <button
+            type="button"
+            onClick={handlePasswordReset}
+            style={{ background: 'none', border: 'none', color: 'var(--admin-accent)', fontSize: '0.78rem', cursor: 'pointer', marginTop: '8px', textDecoration: 'underline' }}
+          >
+            Forgot password?
+          </button>
         </form>
       </div>
     );
@@ -234,7 +333,9 @@ function Admin() {
           ))}
         </div>
         <div style={{ padding: '20px 24px', borderTop: '1px solid var(--admin-border)' }}>
-          <button className="btn-sm btn-sm--danger" onClick={handleLogout} style={{ width: '100%' }}>Logout</button>
+          <button className="btn-sm btn-sm--danger" onClick={handleLogout} disabled={loggingOut} style={{ width: '100%' }}>
+            {loggingOut ? 'Logging out...' : 'Logout'}
+          </button>
         </div>
       </div>
 
@@ -245,7 +346,14 @@ function Admin() {
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (globalSearch.trim()) goToTab('crm');
+              if (searchResults.length > 0) {
+                const top = searchResults[0];
+                setSearchOpen(false);
+                goToTab(top.tab, top.subtab);
+              } else if (globalSearch.trim()) {
+                setSearchOpen(false);
+                goToTab('crm');
+              }
             }}
             style={{ position: 'relative', flex: '1 1 260px', maxWidth: '420px' }}
           >
@@ -253,12 +361,49 @@ function Admin() {
             <input
               type="text"
               value={globalSearch}
-              onChange={(e) => setGlobalSearch(e.target.value)}
+              onFocus={() => searchResults.length > 0 && setSearchOpen(true)}
+              onChange={(e) => { setGlobalSearch(e.target.value); setSearchOpen(true); }}
               placeholder="Search customers, leads, or jump to CRM..."
               style={{ width: '100%', padding: '7px 12px 7px 34px', background: 'var(--admin-bg)', color: 'var(--admin-text)', border: '1px solid var(--admin-border)', borderRadius: '4px', fontSize: '0.82rem' }}
             />
+            {searchOpen && globalSearch.trim().length >= 2 && (
+              <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, marginTop: '4px', background: 'var(--admin-panel)', border: '1px solid var(--admin-border)', borderRadius: '6px', boxShadow: '0 12px 28px rgba(0,0,0,0.6)', zIndex: 200, maxHeight: '280px', overflowY: 'auto' }}>
+                {searchResults.length === 0 ? (
+                  <div style={{ padding: '10px 12px', fontSize: '0.8rem', color: 'var(--admin-text-sub)' }}>No matches found. Press Enter to filter CRM.</div>
+                ) : (
+                  searchResults.map((res) => (
+                    <button
+                      key={res.id}
+                      type="button"
+                      onClick={() => {
+                        setSearchOpen(false);
+                        goToTab(res.tab, res.subtab);
+                      }}
+                      style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', padding: '9px 12px', background: 'transparent', border: 'none', borderBottom: '1px solid var(--admin-border)', color: 'var(--admin-text)', textAlign: 'left', cursor: 'pointer', fontSize: '0.8rem' }}
+                    >
+                      <div>
+                        <div style={{ fontWeight: 600 }}>{res.label}</div>
+                        <div style={{ fontSize: '0.72rem', color: 'var(--admin-text-sub)' }}>{res.sub}</div>
+                      </div>
+                      <span style={{ fontSize: '0.68rem', padding: '2px 6px', borderRadius: '4px', background: 'var(--admin-bg)', color: 'var(--admin-accent)', fontWeight: 700 }}>{res.type}</span>
+                    </button>
+                  ))
+                )}
+              </div>
+            )}
           </form>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+            {!pushEnabled && (
+              <button
+                type="button"
+                className="btn-sm"
+                onClick={enableDispatchAlerts}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.75rem' }}
+              >
+                <Bell size={13} />
+                <span>Enable Alerts</span>
+              </button>
+            )}
             {newLeadCount > 0 && (
               <button
                 type="button"
@@ -292,7 +437,7 @@ function Admin() {
             {tab === 'assets' && <AssetsPanel />}
             {tab === 'dispatch' && <WorkOrdersPanel />}
             {tab === 'billing' && <BillingPanel />}
-            {tab === 'team' && <TeamPanel />}
+            {tab === 'team' && <TeamPanel currentAdmin={adminProfile} />}
             {tab === 'content' && <ContentPanel subtab={subtab} onSubtab={(s) => goToTab('content', s)} />}
             {tab === 'settings' && <SettingsPanel />}
           </div>
@@ -316,15 +461,17 @@ function DashboardPanel({ adminProfile, onNavigate }) {
       todayStart.setHours(0, 0, 0, 0);
       const todayIso = todayStart.toISOString();
 
-      const [{ data: pageViews }, { data: sessions }, { data: leads }] = await Promise.all([
+      const [{ data: pageViews }, { data: sessions }, { data: leads }, { count: unreadContacts }] = await Promise.all([
         supabase.from('site_events').select('id, created_at').eq('event_type', 'page_view'),
         supabase.from('site_sessions').select('visitor_id, started_at'),
         supabase.from('name_your_price').select('*').order('created_at', { ascending: false }).limit(5),
+        supabase.from('contact_submissions').select('id', { count: 'exact', head: true }).eq('read', false),
       ]);
 
       const todayViews = (pageViews || []).filter((v) => v.created_at >= todayIso).length;
       const uniqueVisitors = new Set((sessions || []).map((s) => s.visitor_id)).size;
-      const newLeads = (leads || []).filter((l) => l.status === 'new').length;
+      const newQuotes = (leads || []).filter((l) => l.status === 'new').length;
+      const newLeads = newQuotes + (unreadContacts || 0);
 
       setStats({
         total: (pageViews || []).length,
@@ -585,9 +732,11 @@ function BillingPanel() {
 }
 
 // Team Panel — Internal Operations & Role Management
-function TeamPanel() {
+function TeamPanel({ currentAdmin }) {
   const [admins, setAdmins] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [showAdd, setShowAdd] = useState(false);
+  const [staffForm, setStaffForm] = useState({ first_name: '', last_name: '', email: '', employee_id: '', role: 'technician' });
 
   useEffect(() => {
     fetchAdmins();
@@ -605,12 +754,58 @@ function TeamPanel() {
     fetchAdmins();
   }
 
+  async function handleAddStaff(e) {
+    e.preventDefault();
+    if (!staffForm.first_name || !staffForm.email) return;
+    const empId = staffForm.employee_id.trim() || `STF-${Math.floor(100000 + Math.random() * 900000)}`;
+    const { error } = await supabase.from('admin_profiles').insert({
+      first_name: staffForm.first_name.trim(),
+      last_name: staffForm.last_name.trim(),
+      email: staffForm.email.trim(),
+      employee_id: empId,
+      role: staffForm.role,
+    });
+    if (error) {
+      alert(`Could not add team member: ${error.message}`);
+      return;
+    }
+    setStaffForm({ first_name: '', last_name: '', email: '', employee_id: '', role: 'technician' });
+    setShowAdd(false);
+    fetchAdmins();
+  }
+
+  const adminCount = admins.filter((x) => (x.role || 'admin') === 'admin').length;
+
   return (
     <>
-      <h2>Team &amp; Operations</h2>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
+        <h2 style={{ margin: 0 }}>Team &amp; Operations</h2>
+        <button type="button" className="cta-button" style={{ padding: '8px 14px', fontSize: '0.78rem' }} onClick={() => setShowAdd(!showAdd)}>
+          {showAdd ? 'Cancel' : '+ Add Team Member'}
+        </button>
+      </div>
       <p style={{ fontSize: '0.85rem', color: 'var(--text-sub)', marginBottom: '20px' }}>
-        Manage team members and role-based access.
+        Manage team members and role-based access. Your own active admin role is locked to prevent accidental lockout.
       </p>
+
+      {showAdd && (
+        <form className="admin-form" onSubmit={handleAddStaff} style={{ marginBottom: '24px', maxWidth: '640px', padding: '16px', background: 'var(--admin-panel)', border: '1px solid var(--admin-border)', borderRadius: '6px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+            <input placeholder="First Name *" value={staffForm.first_name} onChange={(e) => setStaffForm({ ...staffForm, first_name: e.target.value })} required />
+            <input placeholder="Last Name" value={staffForm.last_name} onChange={(e) => setStaffForm({ ...staffForm, last_name: e.target.value })} />
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '12px' }}>
+            <input type="email" placeholder="Email *" value={staffForm.email} onChange={(e) => setStaffForm({ ...staffForm, email: e.target.value })} required />
+            <input placeholder="Employee ID (auto if blank)" value={staffForm.employee_id} onChange={(e) => setStaffForm({ ...staffForm, employee_id: e.target.value })} />
+            <select value={staffForm.role} onChange={(e) => setStaffForm({ ...staffForm, role: e.target.value })}>
+              <option value="technician">Technician</option>
+              <option value="dispatcher">Dispatcher</option>
+              <option value="admin">Admin</option>
+            </select>
+          </div>
+          <button type="submit" className="cta-button" style={{ alignSelf: 'flex-start' }}>Save Team Member</button>
+        </form>
+      )}
 
       {loading ? (
         <p className="empty-state">Loading team directory...</p>
@@ -621,25 +816,33 @@ function TeamPanel() {
           <table className="admin-table">
             <thead><tr><th>Name</th><th>Employee ID</th><th>Email</th><th>Role</th><th>Added</th></tr></thead>
             <tbody>
-              {admins.map((a) => (
-                <tr key={a.id}>
-                  <td style={{ fontWeight: 600 }}>{a.first_name} {a.last_name}</td>
-                  <td><code style={{ fontSize: '0.75rem', background: 'rgba(255,138,0,0.1)', padding: '2px 6px', borderRadius: '3px' }}>{a.employee_id}</code></td>
-                  <td>{a.email}</td>
-                  <td>
-                    <select
-                      value={a.role || 'admin'}
-                      onChange={(e) => updateRole(a.id, e.target.value)}
-                      style={{ padding: '4px 8px', background: 'var(--admin-panel)', color: 'var(--admin-text)', border: '1px solid var(--admin-border)', borderRadius: '4px', fontSize: '0.78rem' }}
-                    >
-                      <option value="admin">Admin</option>
-                      <option value="dispatcher">Dispatcher</option>
-                      <option value="technician">Technician</option>
-                    </select>
-                  </td>
-                  <td>{new Date(a.created_at).toLocaleDateString()}</td>
-                </tr>
-              ))}
+              {admins.map((a) => {
+                const isSelf = (currentAdmin?.id && a.id === currentAdmin.id) || (currentAdmin?.user_id && a.user_id === currentAdmin.user_id);
+                const isLastAdmin = (a.role || 'admin') === 'admin' && adminCount <= 1;
+                const locked = isSelf || isLastAdmin;
+                const empDisplay = a.employee_id ? (a.employee_id.startsWith('EMP-') ? a.employee_id : `EMP-${a.employee_id}`) : '—';
+                return (
+                  <tr key={a.id}>
+                    <td style={{ fontWeight: 600 }}>{a.first_name} {a.last_name} {isSelf && <span style={{ fontSize: '0.7rem', color: 'var(--admin-accent)' }}>(You)</span>}</td>
+                    <td><code style={{ fontSize: '0.75rem', background: 'rgba(255,138,0,0.1)', padding: '2px 6px', borderRadius: '3px' }}>{empDisplay}</code></td>
+                    <td>{a.email}</td>
+                    <td>
+                      <select
+                        value={a.role || 'admin'}
+                        disabled={locked}
+                        title={locked ? 'Active self-admin role is locked to prevent lockout' : 'Change role'}
+                        onChange={(e) => updateRole(a.id, e.target.value)}
+                        style={{ padding: '4px 8px', background: 'var(--admin-panel)', color: 'var(--admin-text)', border: '1px solid var(--admin-border)', borderRadius: '4px', fontSize: '0.78rem', opacity: locked ? 0.65 : 1, cursor: locked ? 'not-allowed' : 'pointer' }}
+                      >
+                        <option value="admin">Admin</option>
+                        <option value="dispatcher">Dispatcher</option>
+                        <option value="technician">Technician</option>
+                      </select>
+                    </td>
+                    <td>{new Date(a.created_at).toLocaleDateString()}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -1887,7 +2090,7 @@ function FAQPanel() {
       <form className="admin-form" onSubmit={addFaq}>
         <input placeholder="Question" value={newFaq.question} onChange={(e) => setNewFaq({ ...newFaq, question: e.target.value })} />
         <textarea placeholder="Answer" value={newFaq.answer} onChange={(e) => setNewFaq({ ...newFaq, answer: e.target.value })} />
-        <button type="submit" className="cta-button">Add FAQ</button>
+        <button type="submit" className="cta-button" style={{ alignSelf: 'flex-start' }}>Add FAQ</button>
       </form>
 
       <h2>All FAQs ({faqs.length})</h2>
@@ -2075,8 +2278,8 @@ function ContactsPanel() {
                   </td>
                   <td style={{ fontWeight: c.read ? 'normal' : 'bold' }}>{c.name}</td>
                   <td>
-                    {c.email && c.email !== 'Not provided' && <div style={{ fontSize: '0.8rem' }}>{c.email}</div>}
-                    {c.phone && <div style={{ fontSize: '0.78rem', color: 'var(--admin-text-sub)' }}>{formatPhone(c.phone)}</div>}
+                    {c.email && c.email !== 'Not provided' && <div style={{ fontSize: '0.8rem', wordBreak: 'break-all' }}>{c.email}</div>}
+                    {c.phone && <div style={{ fontSize: '0.78rem', color: 'var(--admin-text-sub)', whiteSpace: 'nowrap' }}>{formatPhone(c.phone)}</div>}
                   </td>
                   <td><span className="customer-badge">{c.interest || 'General'}</span></td>
                   <td>{new Date(c.created_at).toLocaleDateString()}</td>
@@ -2441,7 +2644,15 @@ function ChatPanel({ adminProfile }) {
                 {loadingMessages ? (
                   <p style={{ fontSize: '0.82rem', color: 'var(--admin-text-sub)' }}>Loading messages...</p>
                 ) : messages.length === 0 ? (
-                  <p style={{ fontSize: '0.82rem', color: 'var(--admin-text-sub)' }}>No messages in this conversation yet.</p>
+                  <div style={{ fontSize: '0.82rem', color: 'var(--admin-text-sub)', lineHeight: 1.5 }}>
+                    <p style={{ margin: '0 0 6px 0' }}>No messages in this conversation yet.</p>
+                    {activeConversationObj && (
+                      <div style={{ fontSize: '0.75rem', opacity: 0.85 }}>
+                        Started {new Date(activeConversationObj.created_at).toLocaleString()} &middot; Status: {activeConversationObj.status || 'active'}
+                        {activeConversationObj.visitor_email ? ` · ${activeConversationObj.visitor_email}` : ''}
+                      </div>
+                    )}
+                  </div>
                 ) : messages.map((m) => {
                   let displayMsg = m.message;
                   let agentLabel = null;
@@ -2484,16 +2695,16 @@ function ChatPanel({ adminProfile }) {
               </form>
             </div>
 
-            <div style={{ flex: '1 1 200px', minWidth: 0, borderLeft: '1px solid var(--admin-border)', paddingLeft: '14px' }}>
+            <div style={{ flex: '1 1 200px', minWidth: 0, borderLeft: '1px solid var(--admin-border)', paddingLeft: '14px', overflow: 'hidden' }}>
               <h3 style={{ marginBottom: '12px' }}>Customer Lookup</h3>
-              <form onSubmit={(e) => { e.preventDefault(); handleLookup(); }} style={{ display: 'flex', gap: '8px', marginBottom: '16px' }}>
+              <form onSubmit={(e) => { e.preventDefault(); handleLookup(); }} style={{ display: 'flex', gap: '6px', marginBottom: '16px', minWidth: 0, width: '100%' }}>
                 <input
                   value={lookupEmail}
                   onChange={(e) => setLookupEmail(e.target.value)}
                   placeholder="Email..."
-                  style={{ flex: 1, padding: '6px 8px', border: '1px solid var(--admin-border)', borderRadius: '2px', background: 'var(--admin-panel)', color: 'var(--admin-text)', fontSize: '0.8rem' }}
+                  style={{ flex: 1, minWidth: 0, width: '100%', padding: '6px 8px', border: '1px solid var(--admin-border)', borderRadius: '2px', background: 'var(--admin-panel)', color: 'var(--admin-text)', fontSize: '0.8rem' }}
                 />
-                <button type="submit" className="cta-button" style={{ padding: '6px 10px', fontSize: '0.7rem' }}>Search</button>
+                <button type="submit" className="cta-button" style={{ padding: '6px 10px', fontSize: '0.7rem', flexShrink: 0 }}>Search</button>
               </form>
 
               {lookupLoading && <p style={{ fontSize: '0.8rem', color: 'var(--admin-text-sub)' }}>Searching...</p>}
