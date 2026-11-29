@@ -463,6 +463,7 @@ function Contact() {
                 <button
                   type="submit"
                   disabled={isSubmitting}
+                  data-track="Contact: Submit Free Estimate"
                   className="w-full gold-gradient text-[#0A0A0A] hover:opacity-90 font-heading font-bold uppercase tracking-wider px-8 py-4 rounded-md transition-all text-lg shadow-lg disabled:opacity-70 disabled:cursor-not-allowed cursor-pointer"
                 >
                   {isSubmitting ? 'Uploading & Sending...' : 'Request Free Photo Estimate'}

@@ -98,12 +98,14 @@ function Home() {
           <div className="flex flex-col sm:flex-row items-center gap-4">
             <Link
               to="/contact#estimate-form"
+              data-track="Hero: Free Photo/Video Estimate"
               className="inline-block gold-gradient text-[#0A0A0A] font-body font-bold tracking-widest text-sm uppercase px-10 py-4 rounded-full hover:scale-105 transition-transform shadow-[0_10px_30px_rgba(197,160,89,0.25)]"
             >
               GET A FREE PHOTO / VIDEO ESTIMATE
             </Link>
             <Link
               to="/checkout?tier=diagnostic"
+              data-track="Hero: $100 Onsite Evaluation"
               className="inline-flex items-center gap-2 bg-[#111111]/90 hover:bg-[#1a1a1a] border border-brand-gold/60 text-brand-gold font-body font-bold tracking-widest text-xs uppercase px-7 py-4 rounded-full hover:scale-105 transition-transform font-number"
             >
               <CalendarCheck className="w-4 h-4 shrink-0" />

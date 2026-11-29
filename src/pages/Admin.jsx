@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
 import {
   LayoutDashboard, Inbox, Wrench, Users, ShieldCheck, Box, CreditCard,
-  UserCog, FileText, Settings as SettingsIcon, ExternalLink, Search, X, Trash2, Edit3, Plus, UserPlus, Radio
+  UserCog, FileText, Settings as SettingsIcon, ExternalLink, Search, X, Trash2, Edit3, Plus, UserPlus, Radio, BarChart2
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { subscribeToPush, registerServiceWorker } from '../lib/pushNotifications';
@@ -11,6 +11,7 @@ import { WorkOrdersPanel } from './AdminWorkOrders';
 import { AssetsPanel } from './AdminAssets';
 import { PropertyRecordsPanel } from '../components/admin/PropertyRecordsPanel';
 import { LiveOpsPanel } from '../components/admin/LiveOpsPanel';
+import { AnalyticsPanel as SiteAnalyticsPanel } from '../components/admin/AnalyticsPanel';
 import './Admin.css';
 
 const NAV_GROUPS = [
@@ -19,6 +20,7 @@ const NAV_GROUPS = [
     items: [
       { id: 'live-ops', label: 'Live Ops', icon: Radio },
       { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+      { id: 'analytics', label: 'Analytics', icon: BarChart2 },
       { id: 'inbox', label: 'Inbox', icon: Inbox },
       { id: 'dispatch', label: 'Dispatch', icon: Wrench },
     ],
@@ -42,7 +44,7 @@ const NAV_GROUPS = [
   },
 ];
 
-const VALID_TABS = new Set(['live-ops', 'dashboard', 'inbox', 'dispatch', 'crm', 'records', 'assets', 'billing', 'team', 'content', 'settings']);
+const VALID_TABS = new Set(['live-ops', 'dashboard', 'analytics', 'inbox', 'dispatch', 'crm', 'records', 'assets', 'billing', 'team', 'content', 'settings']);
 
 function Admin() {
   const location = useLocation();
@@ -283,6 +285,7 @@ function Admin() {
           <div className="admin-panel" style={{ minHeight: 'calc(100vh - 120px)', margin: '0 auto', maxWidth: '1400px', minWidth: 0 }}>
             {tab === 'live-ops' && <LiveOpsPanel adminProfile={adminProfile} onNavigate={goToTab} />}
             {tab === 'dashboard' && <DashboardPanel adminProfile={adminProfile} onNavigate={goToTab} />}
+            {tab === 'analytics' && <SiteAnalyticsPanel />}
             {tab === 'inbox' && <InboxPanel adminProfile={adminProfile} subtab={subtab} onSubtab={(s) => goToTab('inbox', s)} />}
             {tab === 'crm' && <CustomersPanel initialSearch={globalSearch} />}
             {tab === 'records' && <PropertyRecordsPanel />}
@@ -309,19 +312,24 @@ function DashboardPanel({ adminProfile, onNavigate }) {
   useEffect(() => {
     async function fetchQuickStats() {
       setLoading(true);
-      const { data: visits } = await supabase.from('page_visits').select('*');
-      const today = new Date().toISOString().split('T')[0];
-      const todayVisits = (visits || []).filter((v) => v.created_at.startsWith(today));
-      const sessionMap = {};
-      (visits || []).forEach((v) => { if (v.session_id) sessionMap[v.session_id] = true; });
+      const todayStart = new Date();
+      todayStart.setHours(0, 0, 0, 0);
+      const todayIso = todayStart.toISOString();
 
-      const { data: leads } = await supabase.from('name_your_price').select('*').order('created_at', { ascending: false }).limit(5);
+      const [{ data: pageViews }, { data: sessions }, { data: leads }] = await Promise.all([
+        supabase.from('site_events').select('id, created_at').eq('event_type', 'page_view'),
+        supabase.from('site_sessions').select('visitor_id, started_at'),
+        supabase.from('name_your_price').select('*').order('created_at', { ascending: false }).limit(5),
+      ]);
+
+      const todayViews = (pageViews || []).filter((v) => v.created_at >= todayIso).length;
+      const uniqueVisitors = new Set((sessions || []).map((s) => s.visitor_id)).size;
       const newLeads = (leads || []).filter((l) => l.status === 'new').length;
 
       setStats({
-        total: (visits || []).length,
-        today: todayVisits.length,
-        uniqueVisitors: Object.keys(sessionMap).length,
+        total: (pageViews || []).length,
+        today: todayViews,
+        uniqueVisitors,
         newLeads,
       });
       setRecentLeads(leads || []);

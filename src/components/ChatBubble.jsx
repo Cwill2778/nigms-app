@@ -164,6 +164,7 @@ function ChatBubble() {
         className="relative w-12 h-12 md:w-14 md:h-14 rounded-full bg-brand-gold text-[#0A0A0A] hover:opacity-90 flex items-center justify-center text-wood-900 border-4 border-wood-900 shadow-[0_0_0_2px_rgba(255,95,31,0.3),_0_8px_24px_rgba(0,0,0,0.6)] hover:shadow-[0_0_0_4px_rgba(255,95,31,0.4),_0_12px_28px_rgba(0,0,0,0.8)] transition-all hover:scale-105"
         onClick={() => { setOpen(!open); setUnread(false); }}
         aria-label="Open live chat"
+        data-track="Live Chat: Toggle"
       >
         {unread && (
           <span className="absolute top-0 right-0 w-4 h-4 bg-red-500 border-2 border-wood-900 rounded-full animate-pulse"></span>

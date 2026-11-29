@@ -3,6 +3,12 @@ import { HelmetProvider } from 'react-helmet-async';
 import { Toaster } from 'sonner';
 import ScrollToTop from './components/ScrollToTop';
 import Layout from './components/Layout';
+import { useSiteAnalytics } from './hooks/useSiteAnalytics';
+
+function AnalyticsTracker() {
+  useSiteAnalytics();
+  return null;
+}
 import Home from './pages/Home';
 import ResidentialRepairs from './pages/ResidentialRepairs';
 import ApplianceRepair from './pages/ApplianceRepair';
@@ -32,6 +38,7 @@ function App() {
   return (
     <HelmetProvider>
       <BrowserRouter>
+        <AnalyticsTracker />
         <ScrollToTop />
         <Toaster position="top-center" richColors />
         <Routes>

@@ -192,7 +192,7 @@ function NameYourPrice({ hideTitle = false }) {
             </div>
           )}
 
-          <button type="submit" className="nyp-submit" disabled={isSubmitting}>
+          <button type="submit" data-track="Name Your Price: Submit" className="nyp-submit" disabled={isSubmitting}>
             {isSubmitting ? 'Sending...' : 'Submit Request'}
           </button>
 

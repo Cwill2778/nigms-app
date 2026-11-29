@@ -103,7 +103,7 @@ function MaintenancePlans() {
               </ul>
             </div>
             <div className="mt-auto pt-6 text-center">
-              <Link to="/checkout?tier=core" className="w-full border border-brand-gold text-brand-gold hover:bg-brand-gold hover:text-[#0A0A0A] font-heading font-bold uppercase tracking-wider px-6 py-3 rounded transition-colors inline-block text-sm">
+              <Link to="/checkout?tier=core" data-track="Plan: Select Core Tier ($49)" className="w-full border border-brand-gold text-brand-gold hover:bg-brand-gold hover:text-[#0A0A0A] font-heading font-bold uppercase tracking-wider px-6 py-3 rounded transition-colors inline-block text-sm">
                 Select Core Tier
               </Link>
             </div>
@@ -127,7 +127,7 @@ function MaintenancePlans() {
               </ul>
             </div>
             <div className="mt-auto pt-6 text-center">
-              <Link to="/checkout?tier=advanced" className="w-full gold-gradient text-[#0A0A0A] hover:opacity-90 font-heading font-bold uppercase tracking-wider px-6 py-3 rounded transition-opacity inline-block text-sm shadow-lg">
+              <Link to="/checkout?tier=advanced" data-track="Plan: Select Advanced Tier ($129)" className="w-full gold-gradient text-[#0A0A0A] hover:opacity-90 font-heading font-bold uppercase tracking-wider px-6 py-3 rounded transition-opacity inline-block text-sm shadow-lg">
                 Select Advanced Tier
               </Link>
             </div>
@@ -150,7 +150,7 @@ function MaintenancePlans() {
               </ul>
             </div>
             <div className="mt-auto pt-6 text-center">
-              <Link to="/checkout?tier=premier" className="w-full border border-brand-gold text-brand-gold hover:bg-brand-gold hover:text-[#0A0A0A] font-heading font-bold uppercase tracking-wider px-6 py-3 rounded transition-colors inline-block text-sm">
+              <Link to="/checkout?tier=premier" data-track="Plan: Select Premier Tier ($199)" className="w-full border border-brand-gold text-brand-gold hover:bg-brand-gold hover:text-[#0A0A0A] font-heading font-bold uppercase tracking-wider px-6 py-3 rounded transition-colors inline-block text-sm">
                 Select Premier Tier
               </Link>
             </div>
@@ -193,6 +193,7 @@ function MaintenancePlans() {
                 </ul>
                 <Link
                   to={`/checkout?tier=${block.id}`}
+                  data-track={`Labor Pack: ${block.name}`}
                   className="w-full text-center border border-brand-gold text-brand-gold hover:bg-brand-gold hover:text-[#0A0A0A] font-heading font-bold uppercase tracking-wider px-5 py-3 rounded transition-colors text-xs"
                 >
                   Purchase {block.name.split(' ')[0]} Block
