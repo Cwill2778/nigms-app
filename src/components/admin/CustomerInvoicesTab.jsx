@@ -265,7 +265,7 @@ export function CustomerInvoicesTab({ customer, properties = [] }) {
                   Invoice &amp; Materials Statement
                 </div>
                 <div><strong>Invoice #:</strong> <code>{activeInvoice.invoice_number}</code></div>
-                <div><strong>Account #:</strong> <code>{activeInvoice.account_number}</code></div>
+                <div><strong>Account #:</strong> <code style={{ whiteSpace: 'nowrap' }}>{activeInvoice.account_number}</code></div>
                 <div><strong>Issue Date:</strong> {new Date(activeInvoice.issue_date).toLocaleDateString()}</div>
                 {activeInvoice.due_date && <div><strong>Due Date:</strong> {new Date(activeInvoice.due_date).toLocaleDateString()}</div>}
               </div>

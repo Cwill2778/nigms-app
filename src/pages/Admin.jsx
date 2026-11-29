@@ -1002,6 +1002,9 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
       const { error } = await supabase.from('properties').update(propertyForm).eq('id', editingPropertyId);
       if (!error) {
         fetchProperties(selected.id);
+        fetchCustomers();
+        const { data: refreshed } = await supabase.from('customers').select('*').eq('id', selected.id).maybeSingle();
+        if (refreshed) setSelected(refreshed);
         setShowPropertyForm(false);
         setEditingPropertyId(null);
         resetPropertyForm();
@@ -1010,6 +1013,9 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
       const { error } = await supabase.from('properties').insert({ ...propertyForm, owner_id: selected.id });
       if (!error) {
         fetchProperties(selected.id);
+        fetchCustomers();
+        const { data: refreshed } = await supabase.from('customers').select('*').eq('id', selected.id).maybeSingle();
+        if (refreshed) setSelected(refreshed);
         setShowPropertyForm(false);
         resetPropertyForm();
       }
@@ -1151,7 +1157,7 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
                   <td>
                     <strong>{c.first_name} {c.last_name}</strong>
                     {c.account_number && (
-                      <code style={{ marginLeft: '8px', fontSize: '0.7rem', padding: '1px 6px', borderRadius: '3px', background: 'rgba(255,138,0,0.12)', color: 'var(--admin-accent)' }}>
+                      <code style={{ marginLeft: '8px', fontSize: '0.7rem', padding: '1px 6px', borderRadius: '3px', background: 'rgba(255,138,0,0.12)', color: 'var(--admin-accent)', whiteSpace: 'nowrap', display: 'inline-block' }}>
                         {c.account_number}
                       </code>
                     )}
@@ -1285,7 +1291,7 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
                           toast.success(`Copied ${selected.account_number}`);
                         }}
                         title="Copy Account Number"
-                        style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '3px 8px', borderRadius: '4px', background: 'rgba(255,138,0,0.14)', border: '1px solid var(--admin-accent)', color: 'var(--admin-accent)', fontSize: '0.75rem', fontWeight: 700, cursor: 'pointer' }}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '3px 8px', borderRadius: '4px', background: 'rgba(255,138,0,0.14)', border: '1px solid var(--admin-accent)', color: 'var(--admin-accent)', fontSize: '0.75rem', fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}
                       >
                         <code>{selected.account_number}</code>
                         <Copy size={12} />

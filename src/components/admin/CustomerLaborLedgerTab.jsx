@@ -184,7 +184,7 @@ export function CustomerLaborLedgerTab({ customer, properties = [], currentAdmin
                 <div style={{ display: 'inline-block', background: '#111827', color: '#FFFFFF', padding: '3px 9px', fontSize: '9.5px', fontWeight: 700, letterSpacing: '0.9px', textTransform: 'uppercase', marginBottom: '4px' }}>
                   Skilled Labor Hours Statement
                 </div>
-                <div><strong>Account #:</strong> <code>{customer.account_number}</code></div>
+                <div><strong>Account #:</strong> <code style={{ whiteSpace: 'nowrap' }}>{customer.account_number}</code></div>
                 <div><strong>Statement Date:</strong> {new Date().toLocaleDateString()}</div>
                 <div><strong>Available Balance:</strong> {currentBalance.toFixed(2)} hrs</div>
               </div>
@@ -199,7 +199,7 @@ export function CustomerLaborLedgerTab({ customer, properties = [], currentAdmin
             {/* MIDDLE & BOTTOM PANELS */}
             <div style={{ padding: '0.25in 0.6in 0.5in 0.6in' }}>
               <div className="record-section" style={{ marginBottom: '14px', paddingBottom: '10px', borderBottom: '1px solid #D1D5DB', display: 'flex', justifyContent: 'space-between', fontSize: '11.5px', flexWrap: 'wrap', gap: '8px' }}>
-                <div><strong>Account #:</strong> <code>{customer.account_number}</code></div>
+                <div><strong>Account #:</strong> <code style={{ whiteSpace: 'nowrap' }}>{customer.account_number}</code></div>
                 <div><strong>Credited:</strong> +{totalCredited.toFixed(2)} hrs</div>
                 <div><strong>Used:</strong> -{totalUsed.toFixed(2)} hrs</div>
                 <div><strong>Current Balance:</strong> <strong>{currentBalance.toFixed(2)} hrs</strong></div>
@@ -277,7 +277,7 @@ export function CustomerLaborLedgerTab({ customer, properties = [], currentAdmin
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '12px' }}>
         <div style={{ background: 'var(--bg-primary)', border: '1px solid var(--border)', borderRadius: '6px', padding: '12px' }}>
           <div style={{ fontSize: '0.7rem', textTransform: 'uppercase', color: 'var(--admin-text-sub)' }}>Account Number</div>
-          <div style={{ fontWeight: 700, fontSize: '0.95rem', marginTop: '4px' }}><code>{customer.account_number || '—'}</code></div>
+          <div style={{ fontWeight: 700, fontSize: '0.95rem', marginTop: '4px', whiteSpace: 'nowrap' }}><code>{customer.account_number || '—'}</code></div>
         </div>
         <div style={{ background: 'var(--bg-primary)', border: '1px solid var(--admin-accent)', borderRadius: '6px', padding: '12px' }}>
           <div style={{ fontSize: '0.7rem', textTransform: 'uppercase', color: 'var(--admin-text-sub)' }}>Available Balance</div>
