@@ -2,6 +2,16 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 import Stripe from "https://esm.sh/stripe@14.25.0?target=deno";
 
+const PLAN_LABELS: Record<string, { label: string; amountCents: number; eventType: string }> = {
+  core: { label: "Core Tier ($49/mo)", amountCents: 4900, eventType: "subscription_paid" },
+  advanced: { label: "Advanced Tier ($129/mo)", amountCents: 12900, eventType: "subscription_paid" },
+  premier: { label: "Premier Tier ($199/mo)", amountCents: 19900, eventType: "subscription_paid" },
+  labor_5: { label: "5-Hour Labor Block ($425)", amountCents: 42500, eventType: "labor_pack_purchased" },
+  labor_10: { label: "10-Hour Labor Block ($800)", amountCents: 80000, eventType: "labor_pack_purchased" },
+  labor_20: { label: "20-Hour Labor Block ($1,500)", amountCents: 150000, eventType: "labor_pack_purchased" },
+  diagnostic: { label: "$100 Onsite Diagnostic Evaluation", amountCents: 10000, eventType: "diagnostic_paid" },
+};
+
 serve(async (req) => {
   const stripeKey = Deno.env.get("STRIPE_SECRET_KEY");
   const webhookSecret = Deno.env.get("STRIPE_WEBHOOK_SECRET");
@@ -32,13 +42,13 @@ serve(async (req) => {
     switch (event.type) {
       case "checkout.session.completed": {
         const session = event.data.object as Stripe.Checkout.Session;
-        const customerId = session.metadata?.customer_id;
+        const customerId = session.metadata?.customer_id || null;
         const planId = session.metadata?.plan_id;
         const propertyId = session.metadata?.property_id || null;
 
-        if (!customerId || !planId) break;
+        if (!planId) break;
 
-        if (session.mode === "subscription" && session.subscription) {
+        if (customerId && session.mode === "subscription" && session.subscription) {
           const subscription = await stripe.subscriptions.retrieve(String(session.subscription));
           await supabaseAdmin.from("customer_subscriptions").upsert(
             {
@@ -55,7 +65,7 @@ serve(async (req) => {
             },
             { onConflict: "stripe_subscription_id" }
           );
-        } else if (session.mode === "payment" && session.metadata?.block_hours) {
+        } else if (customerId && session.mode === "payment" && session.metadata?.block_hours) {
           await supabaseAdmin.from("labor_block_purchases").upsert(
             {
               customer_id: customerId,
@@ -69,6 +79,30 @@ serve(async (req) => {
             { onConflict: "stripe_session_id" }
           );
         }
+
+        const planInfo = PLAN_LABELS[planId];
+        const amountCents = session.amount_total ?? planInfo?.amountCents ?? 0;
+        const label = session.metadata?.block_name || planInfo?.label || planId;
+        const eventType =
+          planInfo?.eventType ||
+          (session.mode === "subscription"
+            ? "subscription_paid"
+            : session.metadata?.block_hours
+              ? "labor_pack_purchased"
+              : "diagnostic_paid");
+
+        await supabaseAdmin.from("admin_activity_feed").insert({
+          event_type: eventType,
+          title: `Payment Received: ${label}`,
+          subtitle: session.customer_details?.email || session.customer_email || "Stripe Checkout",
+          amount_cents: amountCents,
+          customer_id: customerId || null,
+          metadata: {
+            plan_id: planId,
+            stripe_session_id: session.id,
+            block_hours: session.metadata?.block_hours ? Number(session.metadata.block_hours) : null,
+          },
+        });
         break;
       }
 
@@ -111,6 +145,21 @@ serve(async (req) => {
             },
             { onConflict: "stripe_invoice_id" }
           );
+
+          if (event.type === "invoice.paid") {
+            const lineDesc = invoice.lines.data[0]?.description || "Maintenance Subscription Renewal";
+            await supabaseAdmin.from("admin_activity_feed").insert({
+              event_type: "subscription_paid",
+              title: `Subscription Invoice Paid: ${lineDesc}`,
+              subtitle: invoice.customer_email || invoice.number || invoice.id,
+              amount_cents: invoice.amount_paid || 0,
+              customer_id: sub.customer_id,
+              metadata: {
+                stripe_invoice_id: invoice.id,
+                invoice_number: invoice.number || invoice.id,
+              },
+            });
+          }
 
           if (event.type === "invoice.payment_failed" && invoice.subscription) {
             await supabaseAdmin

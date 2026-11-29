@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
 import {
   LayoutDashboard, Inbox, Wrench, Users, ShieldCheck, Box, CreditCard,
-  UserCog, FileText, Settings as SettingsIcon, ExternalLink, Search, X, Trash2, Edit3, Plus, UserPlus
+  UserCog, FileText, Settings as SettingsIcon, ExternalLink, Search, X, Trash2, Edit3, Plus, UserPlus, Radio
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { subscribeToPush, registerServiceWorker } from '../lib/pushNotifications';
@@ -10,12 +10,14 @@ import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pi
 import { WorkOrdersPanel } from './AdminWorkOrders';
 import { AssetsPanel } from './AdminAssets';
 import { PropertyRecordsPanel } from '../components/admin/PropertyRecordsPanel';
+import { LiveOpsPanel } from '../components/admin/LiveOpsPanel';
 import './Admin.css';
 
 const NAV_GROUPS = [
   {
     label: 'Operations',
     items: [
+      { id: 'live-ops', label: 'Live Ops', icon: Radio },
       { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
       { id: 'inbox', label: 'Inbox', icon: Inbox },
       { id: 'dispatch', label: 'Dispatch', icon: Wrench },
@@ -40,7 +42,7 @@ const NAV_GROUPS = [
   },
 ];
 
-const VALID_TABS = new Set(['dashboard', 'inbox', 'dispatch', 'crm', 'records', 'assets', 'billing', 'team', 'content', 'settings']);
+const VALID_TABS = new Set(['live-ops', 'dashboard', 'inbox', 'dispatch', 'crm', 'records', 'assets', 'billing', 'team', 'content', 'settings']);
 
 function Admin() {
   const location = useLocation();
@@ -56,7 +58,7 @@ function Admin() {
   const [newLeadCount, setNewLeadCount] = useState(0);
 
   const pathSegments = location.pathname.replace(/^\/admin\/?/, '').split('/').filter(Boolean);
-  const tab = VALID_TABS.has(pathSegments[0]) ? pathSegments[0] : 'dashboard';
+  const tab = VALID_TABS.has(pathSegments[0]) ? pathSegments[0] : 'live-ops';
   const subtab = pathSegments[1] || '';
 
   function goToTab(nextTab, nextSubtab = '') {
@@ -279,6 +281,7 @@ function Admin() {
 
         <div style={{ flex: 1, padding: '28px 32px', overflowY: 'auto', minWidth: 0 }}>
           <div className="admin-panel" style={{ minHeight: 'calc(100vh - 120px)', margin: '0 auto', maxWidth: '1400px', minWidth: 0 }}>
+            {tab === 'live-ops' && <LiveOpsPanel adminProfile={adminProfile} onNavigate={goToTab} />}
             {tab === 'dashboard' && <DashboardPanel adminProfile={adminProfile} onNavigate={goToTab} />}
             {tab === 'inbox' && <InboxPanel adminProfile={adminProfile} subtab={subtab} onSubtab={(s) => goToTab('inbox', s)} />}
             {tab === 'crm' && <CustomersPanel initialSearch={globalSearch} />}
