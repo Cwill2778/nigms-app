@@ -314,49 +314,57 @@ function Home() {
       {/* ONE-TIME VISITOR REVIEW POPUP */}
       {showReviewPrompt && (
         <div
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-start justify-center pt-24 sm:pt-28 p-4 overflow-y-auto"
           role="dialog"
           aria-modal="true"
           aria-labelledby="review-prompt-title"
         >
-          <div className="bg-[#111111] border-2 border-brand-gold rounded-2xl max-w-md w-full p-6 sm:p-8 shadow-2xl relative text-center space-y-5">
-            <button
-              type="button"
-              onClick={dismissReviewPrompt}
-              aria-label="Close popup"
-              className="absolute top-3.5 right-3.5 text-[#CBD5E1] hover:text-white p-1 cursor-pointer"
-            >
-              <X className="w-5 h-5" />
-            </button>
-
-            <div className="w-14 h-14 rounded-full bg-brand-gold/15 border border-brand-gold flex items-center justify-center text-brand-gold mx-auto">
-              <Star className="w-7 h-7 fill-[#C5A059]" />
-            </div>
-
-            <div>
-              <h2 id="review-prompt-title" className="text-2xl text-white font-heading font-bold uppercase tracking-wider mb-2">
-                Here to Leave a Review?
-              </h2>
-              <p className="text-sm text-[#CBD5E1] leading-relaxed">
-                Have you worked with Nailed It Property Solutions recently? Share your experience on our site and Google Reviews!
-              </p>
-            </div>
-
-            <div className="flex flex-col sm:flex-row gap-3 pt-1">
-              <button
-                type="button"
-                onClick={handleGoToReview}
-                className="flex-1 gold-gradient text-[#0A0A0A] font-heading font-bold uppercase tracking-wider text-xs py-3.5 px-4 rounded-md hover:opacity-90 transition-opacity cursor-pointer shadow-lg"
-              >
-                Yes, Leave a Review
-              </button>
+          <div className="bg-[#111111] border-2 border-brand-gold rounded-2xl max-w-md w-full overflow-hidden shadow-2xl relative text-center">
+            {/* Top Helper Bar */}
+            <div className="gold-gradient px-4 py-2 flex items-center justify-between text-[#0A0A0A]">
+              <span className="text-[11px] font-body font-bold uppercase tracking-widest">
+                Quick Check-In &bull; Takes 30 Seconds
+              </span>
               <button
                 type="button"
                 onClick={dismissReviewPrompt}
-                className="flex-1 bg-[#1a1a1a] hover:bg-white/10 border border-white/15 text-[#CBD5E1] hover:text-white font-heading font-bold uppercase tracking-wider text-xs py-3.5 px-4 rounded-md transition-colors cursor-pointer"
+                aria-label="Close popup"
+                className="text-[#0A0A0A] hover:opacity-70 p-0.5 cursor-pointer"
               >
-                No, Just Browsing
+                <X className="w-4 h-4" strokeWidth={2.5} />
               </button>
+            </div>
+
+            <div className="p-6 sm:p-8 space-y-5">
+              <div className="w-14 h-14 rounded-full bg-brand-gold/15 border border-brand-gold flex items-center justify-center text-brand-gold mx-auto">
+                <Star className="w-7 h-7 fill-[#C5A059]" />
+              </div>
+
+              <div>
+                <h2 id="review-prompt-title" className="text-2xl text-white font-heading font-bold uppercase tracking-wider mb-2">
+                  Here to Leave a Review?
+                </h2>
+                <p className="text-sm text-[#CBD5E1] leading-relaxed">
+                  Have you worked with Nailed It Property Solutions recently? Click below to jump straight to our review form &amp; Google Reviews link.
+                </p>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={handleGoToReview}
+                  className="flex-1 gold-gradient text-[#0A0A0A] font-heading font-bold uppercase tracking-wider text-xs py-3.5 px-4 rounded-md hover:opacity-90 transition-opacity cursor-pointer shadow-lg"
+                >
+                  Yes, Leave a Review
+                </button>
+                <button
+                  type="button"
+                  onClick={dismissReviewPrompt}
+                  className="flex-1 bg-[#1a1a1a] hover:bg-white/10 border border-white/15 text-[#CBD5E1] hover:text-white font-heading font-bold uppercase tracking-wider text-xs py-3.5 px-4 rounded-md transition-colors cursor-pointer"
+                >
+                  No, Just Browsing
+                </button>
+              </div>
             </div>
           </div>
         </div>
