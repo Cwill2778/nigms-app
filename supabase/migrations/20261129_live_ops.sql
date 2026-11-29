@@ -7,7 +7,7 @@
 BEGIN;
 
 -- ------------------------------------------------------------------------------
--- 1. CREATE admin_activity_feed
+-- 1. CREATE admin_activity_feed + ENABLE RLS
 -- ------------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS public.admin_activity_feed (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -30,6 +30,8 @@ CREATE TABLE IF NOT EXISTS public.admin_activity_feed (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+ALTER TABLE public.admin_activity_feed ENABLE ROW LEVEL SECURITY;
+
 CREATE INDEX IF NOT EXISTS idx_admin_activity_feed_created_at
   ON public.admin_activity_feed (created_at DESC);
 
@@ -37,7 +39,7 @@ CREATE INDEX IF NOT EXISTS idx_admin_activity_feed_event_type
   ON public.admin_activity_feed (event_type);
 
 -- ------------------------------------------------------------------------------
--- 2. CREATE tech_presence
+-- 2. CREATE tech_presence + ENABLE RLS
 -- ------------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS public.tech_presence (
   tech_id UUID PRIMARY KEY REFERENCES public.admin_profiles(id) ON DELETE CASCADE,
@@ -52,6 +54,8 @@ CREATE TABLE IF NOT EXISTS public.tech_presence (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+ALTER TABLE public.tech_presence ENABLE ROW LEVEL SECURITY;
+
 -- Seed existing admin_profiles into tech_presence
 INSERT INTO public.tech_presence (tech_id, display_name, status, current_zone)
 SELECT
@@ -63,74 +67,94 @@ FROM public.admin_profiles ap
 ON CONFLICT (tech_id) DO NOTHING;
 
 -- ------------------------------------------------------------------------------
--- 3. ROW LEVEL SECURITY (RLS)
+-- 3. ROW LEVEL SECURITY POLICIES (IDEMPOTENT, NO DROP STATEMENTS)
 -- ------------------------------------------------------------------------------
-ALTER TABLE public.admin_activity_feed ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.tech_presence ENABLE ROW LEVEL SECURITY;
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies
+    WHERE schemaname = 'public' AND tablename = 'admin_activity_feed' AND policyname = 'Admins can read activity feed'
+  ) THEN
+    CREATE POLICY "Admins can read activity feed"
+      ON public.admin_activity_feed
+      FOR SELECT
+      TO authenticated
+      USING (
+        EXISTS (
+          SELECT 1 FROM public.admin_profiles ap
+          WHERE ap.user_id = auth.uid()
+        )
+      );
+  END IF;
 
-DROP POLICY IF EXISTS "Admins can read activity feed" ON public.admin_activity_feed;
-CREATE POLICY "Admins can read activity feed"
-  ON public.admin_activity_feed
-  FOR SELECT
-  TO authenticated
-  USING (
-    EXISTS (
-      SELECT 1 FROM public.admin_profiles ap
-      WHERE ap.user_id = auth.uid()
-    )
-  );
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies
+    WHERE schemaname = 'public' AND tablename = 'admin_activity_feed' AND policyname = 'Service role can insert activity feed'
+  ) THEN
+    CREATE POLICY "Service role can insert activity feed"
+      ON public.admin_activity_feed
+      FOR INSERT
+      TO service_role
+      WITH CHECK (true);
+  END IF;
 
-DROP POLICY IF EXISTS "Service role can insert activity feed" ON public.admin_activity_feed;
-CREATE POLICY "Service role can insert activity feed"
-  ON public.admin_activity_feed
-  FOR INSERT
-  TO service_role
-  WITH CHECK (true);
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies
+    WHERE schemaname = 'public' AND tablename = 'tech_presence' AND policyname = 'Admins can read tech presence'
+  ) THEN
+    CREATE POLICY "Admins can read tech presence"
+      ON public.tech_presence
+      FOR SELECT
+      TO authenticated
+      USING (
+        EXISTS (
+          SELECT 1 FROM public.admin_profiles ap
+          WHERE ap.user_id = auth.uid()
+        )
+      );
+  END IF;
 
-DROP POLICY IF EXISTS "Admins can read tech presence" ON public.tech_presence;
-CREATE POLICY "Admins can read tech presence"
-  ON public.tech_presence
-  FOR SELECT
-  TO authenticated
-  USING (
-    EXISTS (
-      SELECT 1 FROM public.admin_profiles ap
-      WHERE ap.user_id = auth.uid()
-    )
-  );
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies
+    WHERE schemaname = 'public' AND tablename = 'tech_presence' AND policyname = 'Admins can insert own tech presence'
+  ) THEN
+    CREATE POLICY "Admins can insert own tech presence"
+      ON public.tech_presence
+      FOR INSERT
+      TO authenticated
+      WITH CHECK (
+        EXISTS (
+          SELECT 1 FROM public.admin_profiles ap
+          WHERE ap.id = tech_presence.tech_id
+            AND ap.user_id = auth.uid()
+        )
+      );
+  END IF;
 
-DROP POLICY IF EXISTS "Admins can insert own tech presence" ON public.tech_presence;
-CREATE POLICY "Admins can insert own tech presence"
-  ON public.tech_presence
-  FOR INSERT
-  TO authenticated
-  WITH CHECK (
-    EXISTS (
-      SELECT 1 FROM public.admin_profiles ap
-      WHERE ap.id = tech_presence.tech_id
-        AND ap.user_id = auth.uid()
-    )
-  );
-
-DROP POLICY IF EXISTS "Admins can update own tech presence" ON public.tech_presence;
-CREATE POLICY "Admins can update own tech presence"
-  ON public.tech_presence
-  FOR UPDATE
-  TO authenticated
-  USING (
-    EXISTS (
-      SELECT 1 FROM public.admin_profiles ap
-      WHERE ap.id = tech_presence.tech_id
-        AND ap.user_id = auth.uid()
-    )
-  )
-  WITH CHECK (
-    EXISTS (
-      SELECT 1 FROM public.admin_profiles ap
-      WHERE ap.id = tech_presence.tech_id
-        AND ap.user_id = auth.uid()
-    )
-  );
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies
+    WHERE schemaname = 'public' AND tablename = 'tech_presence' AND policyname = 'Admins can update own tech presence'
+  ) THEN
+    CREATE POLICY "Admins can update own tech presence"
+      ON public.tech_presence
+      FOR UPDATE
+      TO authenticated
+      USING (
+        EXISTS (
+          SELECT 1 FROM public.admin_profiles ap
+          WHERE ap.id = tech_presence.tech_id
+            AND ap.user_id = auth.uid()
+        )
+      )
+      WITH CHECK (
+        EXISTS (
+          SELECT 1 FROM public.admin_profiles ap
+          WHERE ap.id = tech_presence.tech_id
+            AND ap.user_id = auth.uid()
+        )
+      );
+  END IF;
+END $$;
 
 -- ------------------------------------------------------------------------------
 -- 4. ENABLE SUPABASE REALTIME REPLICATION
@@ -180,8 +204,7 @@ BEGIN
 END;
 $$;
 
-DROP TRIGGER IF EXISTS trg_nyp_activity_feed ON public.name_your_price;
-CREATE TRIGGER trg_nyp_activity_feed
+CREATE OR REPLACE TRIGGER trg_nyp_activity_feed
   AFTER INSERT ON public.name_your_price
   FOR EACH ROW
   EXECUTE FUNCTION public.log_nyp_lead_activity();
@@ -208,8 +231,7 @@ BEGIN
 END;
 $$;
 
-DROP TRIGGER IF EXISTS trg_contact_activity_feed ON public.contact_submissions;
-CREATE TRIGGER trg_contact_activity_feed
+CREATE OR REPLACE TRIGGER trg_contact_activity_feed
   AFTER INSERT ON public.contact_submissions
   FOR EACH ROW
   EXECUTE FUNCTION public.log_contact_lead_activity();
@@ -245,8 +267,7 @@ BEGIN
 END;
 $$;
 
-DROP TRIGGER IF EXISTS trg_work_order_activity_feed ON public.work_orders;
-CREATE TRIGGER trg_work_order_activity_feed
+CREATE OR REPLACE TRIGGER trg_work_order_activity_feed
   AFTER INSERT OR UPDATE OF status, assigned_technician ON public.work_orders
   FOR EACH ROW
   EXECUTE FUNCTION public.log_work_order_activity();
@@ -277,8 +298,7 @@ BEGIN
 END;
 $$;
 
-DROP TRIGGER IF EXISTS trg_tech_presence_activity_feed ON public.tech_presence;
-CREATE TRIGGER trg_tech_presence_activity_feed
+CREATE OR REPLACE TRIGGER trg_tech_presence_activity_feed
   AFTER UPDATE OF status, current_zone ON public.tech_presence
   FOR EACH ROW
   EXECUTE FUNCTION public.log_tech_presence_activity();
