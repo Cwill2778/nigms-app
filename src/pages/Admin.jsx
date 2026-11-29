@@ -16,6 +16,7 @@ import { LiveOpsPanel } from '../components/admin/LiveOpsPanel';
 import { AnalyticsPanel as SiteAnalyticsPanel } from '../components/admin/AnalyticsPanel';
 import { CustomerInvoicesTab } from '../components/admin/CustomerInvoicesTab';
 import { CustomerLaborLedgerTab } from '../components/admin/CustomerLaborLedgerTab';
+import { SERVICE_ZONES } from '../config/serviceZones';
 import './Admin.css';
 
 const NAV_GROUPS = [
@@ -1395,11 +1396,9 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
                         <div>
                           <label>Zone</label>
                           <select value={propertyForm.zone} onChange={(e) => setPropertyForm({ ...propertyForm, zone: e.target.value })}>
-                            <option value="North Rome">North Rome</option>
-                            <option value="South Rome">South Rome</option>
-                            <option value="West Rome">West Rome</option>
-                            <option value="East Rome">East Rome</option>
-                            <option value="Surrounding County">Surrounding County</option>
+                            {SERVICE_ZONES.map((z) => (
+                              <option key={z.id} value={z.name}>{z.name} ({z.id})</option>
+                            ))}
                           </select>
                         </div>
                         <div>

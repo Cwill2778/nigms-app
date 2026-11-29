@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Radio, MapPin, DollarSign, Wrench, Users, Clock, Navigation, Briefcase } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { SERVICE_ZONES } from '../../config/serviceZones';
 
 const FEED_FILTERS = [
   { id: 'all', label: 'All' },
@@ -17,7 +18,7 @@ const TECH_STATUSES = [
   { id: 'off_duty', label: 'Off Duty', color: '#9ca3af', bg: 'rgba(156, 163, 175, 0.14)' },
 ];
 
-const ZONES = ['North Rome', 'South Rome', 'West Rome', 'East Rome', 'Surrounding County', 'Rome'];
+const ZONES = SERVICE_ZONES.map((z) => z.name);
 
 const REVENUE_EVENT_TYPES = new Set(['subscription_paid', 'labor_pack_purchased', 'diagnostic_paid']);
 

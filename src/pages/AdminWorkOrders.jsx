@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Calendar, List, Trash2 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { SERVICE_ZONES } from '../config/serviceZones';
 
 const STATUS_COLORS = { pending: '#ff8a00', scheduled: '#2196f3', in_progress: '#9c27b0', completed: '#4caf50', cancelled: '#999', on_hold: '#ff9800' };
 const PRIORITY_COLORS = { routine: '#4caf50', important: '#2196f3', urgent: '#ff9800', emergency: '#f44336' };
@@ -106,7 +107,7 @@ export function WorkOrdersPanel() {
     setView('detail');
   }
 
-  const zones = Array.from(new Set(orders.map((o) => o.properties?.zone).filter(Boolean))).sort();
+  const zones = Array.from(new Set([...SERVICE_ZONES.map((z) => z.name), ...orders.map((o) => o.properties?.zone).filter(Boolean)]));
 
   const filtered = orders.filter((o) => {
     if (filterStatus !== 'all' && o.status !== filterStatus) return false;
