@@ -97,10 +97,10 @@ function Home() {
 
           <div className="flex flex-col sm:flex-row items-center gap-4">
             <Link
-              to="/contact"
+              to="/contact#estimate-form"
               className="inline-block gold-gradient text-[#0A0A0A] font-body font-bold tracking-widest text-sm uppercase px-10 py-4 rounded-full hover:scale-105 transition-transform shadow-[0_10px_30px_rgba(197,160,89,0.25)]"
             >
-              GET A FREE PHOTO ESTIMATE
+              GET A FREE PHOTO / VIDEO ESTIMATE
             </Link>
             <Link
               to="/checkout?tier=diagnostic"

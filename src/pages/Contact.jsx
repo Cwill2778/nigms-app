@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams, useLocation } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -27,12 +27,10 @@ import storeFront from '../assets/storeFront.webp';
 const MAX_FILE_SIZE = 25 * 1024 * 1024;
 
 const contactSchema = z.object({
-  name: z.string().min(2, 'Please provide your full name'),
-  address: z.string().min(5, 'We need the address to know where to go'),
-  email: z.string().email('Please provide a valid email'),
-  phone: z.string().min(10, 'We need a valid phone number to reach you'),
-  interest: z.string().min(1, 'Please select how we can help'),
-  message: z.string().min(10, 'Please provide a few more details so we know what to bring'),
+  name: z.string().min(2, 'Please provide your name'),
+  phone: z.string().min(10, 'Please provide a valid phone number'),
+  contactPreference: z.enum(['SMS', 'Call', 'No Preference']),
+  message: z.string().min(10, 'Please describe what you need help with'),
 });
 
 function Contact() {
@@ -43,28 +41,38 @@ function Contact() {
   );
 
   const [searchParams] = useSearchParams();
+  const { hash } = useLocation();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submittedSuccess, setSubmittedSuccess] = useState(false);
   const [files, setFiles] = useState([]);
   const fileInputRef = useRef(null);
 
-  const { register, handleSubmit, reset, setValue, formState: { errors } } = useForm({
+  const { register, handleSubmit, reset, setValue, watch, formState: { errors } } = useForm({
     resolver: zodResolver(contactSchema),
+    defaultValues: {
+      contactPreference: 'No Preference',
+    },
   });
+
+  const selectedPreference = watch('contactPreference');
+
+  useEffect(() => {
+    if (hash === '#estimate-form') {
+      setTimeout(() => {
+        document.getElementById('estimate-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 100);
+    }
+  }, [hash]);
 
   useEffect(() => {
     const plan = searchParams.get('plan');
     const interest = searchParams.get('interest');
     if (interest === 'landlord') {
-      setValue('interest', "I'm a landlord looking for Portfolio Management");
+      setValue('message', "I'm a landlord interested in Portfolio Management. Please reach out with details.");
     } else if (interest === 'diagnostic') {
-      setValue('interest', 'I need a quote for a repair or project');
       setValue('message', 'I would like to schedule a $100 onsite diagnostic evaluation by Charles (100% credited toward completed work).');
     }
     if (plan) {
-      if (interest !== 'landlord' && interest !== 'diagnostic') {
-        setValue('interest', 'I want to sign up for a Maintenance Subscription');
-      }
       setValue('message', `I am interested in enrolling in ${plan}. Please contact me with next steps.`);
     }
   }, [searchParams, setValue]);
@@ -93,10 +101,14 @@ function Contact() {
         if (!uploadErr) attachmentPaths.push(path);
       }
 
-      const dbData = { ...data };
-      const photoNote = attachmentPaths.length > 0 ? `\n\nAttached Photos (${attachmentPaths.length}): ${attachmentPaths.join(', ')}` : '';
-      dbData.message = `Address: ${dbData.address}\n\n${dbData.message}${photoNote}`;
-      delete dbData.address;
+      const photoNote = attachmentPaths.length > 0 ? `\n\nAttached Photos/Videos (${attachmentPaths.length}): ${attachmentPaths.join(', ')}` : '';
+      const dbData = {
+        name: data.name,
+        email: 'Not provided',
+        phone: data.phone,
+        interest: `Free Photo/Video Estimate (${data.contactPreference})`,
+        message: `Preferred Contact: ${data.contactPreference}\n\n${data.message}${photoNote}`,
+      };
 
       const { error } = await supabase.from('contact_submissions').insert(dbData);
       if (error) throw error;
@@ -106,19 +118,22 @@ function Contact() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({
-          ...data,
+          name: data.name,
+          phone: data.phone,
+          contact_preference: data.contactPreference,
+          message: data.message,
           attachments_count: attachmentPaths.length,
           attachment_paths: attachmentPaths.join(', '),
         }),
       });
 
       if (res.ok) {
-        toast.success('Photo Estimate Request Received!', {
-          description: 'Expect a response within 2 business hours.',
+        toast.success('Message Sent Successfully!', {
+          description: 'We will reach out to you within the next 2 hours.',
         });
         setSubmittedSuccess(true);
         setFiles([]);
-        reset();
+        reset({ contactPreference: 'No Preference' });
       } else {
         throw new Error('Formspree returned an error');
       }
@@ -289,46 +304,54 @@ function Contact() {
           </div>
 
           {/* Contact Form */}
-          <div className="w-full md:w-2/3 bg-[#111111] p-8 md:p-12 rounded-xl shadow-2xl border border-white/10">
-            <h2 className="text-2xl text-white font-heading font-bold uppercase tracking-wider mb-2">Tell Us What You Need</h2>
+          <div id="estimate-form" className="w-full md:w-2/3 bg-[#111111] p-8 md:p-12 rounded-xl shadow-2xl border border-white/10 scroll-mt-24">
+            <h2 className="text-2xl text-white font-heading font-bold uppercase tracking-wider mb-2">Free Photo / Video Estimate</h2>
             <p className="text-xs text-[#CBD5E1] mb-8">Fields marked with <span className="text-brand-gold font-bold">*</span> are required.</p>
 
             {submittedSuccess ? (
-              <div className="bg-[#0A0A0A] border border-brand-gold/50 rounded-xl p-8 text-center space-y-4">
+              <div className="bg-[#0A0A0A] border border-brand-gold/50 rounded-xl p-8 text-center space-y-5">
                 <CheckCircle2 className="w-12 h-12 text-emerald-400 mx-auto" />
                 <h3 className="text-2xl text-white font-heading font-bold uppercase tracking-wider">
-                  Estimate Request Received!
+                  Message Sent!
                 </h3>
-                <p className="text-sm text-[#CBD5E1] max-w-md mx-auto leading-relaxed">
-                  Thank you! Charles and our Rome dispatch team have received your details and photos. Expect a response within <strong className="text-white">2 business hours</strong>.
+                <p className="text-base text-[#CBD5E1] max-w-md mx-auto leading-relaxed">
+                  Your message has been sent successfully. We will reach out to you within the next 2 hours. Thank you for choosing Nailed It Property Solutions.
                 </p>
-                <button
-                  type="button"
-                  onClick={() => setSubmittedSuccess(false)}
-                  className="gold-gradient text-[#0A0A0A] font-heading font-bold uppercase tracking-wider text-xs px-6 py-3 rounded-md cursor-pointer"
-                >
-                  Submit Another Request
-                </button>
+                <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+                  <Link
+                    to="/"
+                    className="gold-gradient text-[#0A0A0A] font-heading font-bold uppercase tracking-wider text-xs px-6 py-3.5 rounded-md hover:opacity-90 transition-opacity"
+                  >
+                    Continue Browsing the Site
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => setSubmittedSuccess(false)}
+                    className="border border-white/20 text-[#CBD5E1] hover:text-white hover:border-brand-gold font-heading font-bold uppercase tracking-wider text-xs px-6 py-3.5 rounded-md cursor-pointer transition-colors"
+                  >
+                    Send Another Request
+                  </button>
+                </div>
               </div>
             ) : (
               <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   <div>
                     <label htmlFor="name" className="block text-sm font-bold text-[#CBD5E1] uppercase tracking-wider mb-2">
-                      Full Name <span className="text-brand-gold">*</span>
+                      Name <span className="text-brand-gold">*</span>
                     </label>
                     <input
                       type="text"
                       id="name"
                       {...register('name')}
-                      placeholder="Your full name"
+                      placeholder="Your name"
                       className={`w-full bg-[#0A0A0A] border border-white/15 rounded-md px-4 py-3 text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold transition-colors ${errors.name ? 'border-red-500' : ''}`}
                     />
                     {errors.name && <p className="text-red-400 text-xs mt-1">{errors.name.message}</p>}
                   </div>
                   <div>
                     <label htmlFor="phone" className="block text-sm font-bold text-[#CBD5E1] uppercase tracking-wider mb-2">
-                      Best Contact Number <span className="text-brand-gold">*</span>
+                      Phone Number <span className="text-brand-gold">*</span>
                     </label>
                     <input
                       type="tel"
@@ -342,59 +365,43 @@ function Contact() {
                 </div>
 
                 <div>
-                  <label htmlFor="email" className="block text-sm font-bold text-[#CBD5E1] uppercase tracking-wider mb-2">
-                    Email Address <span className="text-brand-gold">*</span>
-                  </label>
-                  <input
-                    type="email"
-                    id="email"
-                    {...register('email')}
-                    placeholder="you@example.com"
-                    className={`w-full bg-[#0A0A0A] border border-white/15 rounded-md px-4 py-3 text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold transition-colors ${errors.email ? 'border-red-500' : ''}`}
-                  />
-                  {errors.email && <p className="text-red-400 text-xs mt-1">{errors.email.message}</p>}
-                </div>
-
-                <div>
-                  <label htmlFor="address" className="block text-sm font-bold text-[#CBD5E1] uppercase tracking-wider mb-2">
-                    Service Address <span className="text-brand-gold">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    id="address"
-                    {...register('address')}
-                    placeholder="123 Broad St, Rome, GA 30161"
-                    className={`w-full bg-[#0A0A0A] border border-white/15 rounded-md px-4 py-3 text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold transition-colors ${errors.address ? 'border-red-500' : ''}`}
-                  />
-                  {errors.address && <p className="text-red-400 text-xs mt-1">{errors.address.message}</p>}
-                </div>
-
-                <div>
-                  <label htmlFor="interest" className="block text-sm font-bold text-[#CBD5E1] uppercase tracking-wider mb-2">
-                    How Can We Help? <span className="text-brand-gold">*</span>
-                  </label>
-                  <select
-                    id="interest"
-                    {...register('interest')}
-                    className={`w-full bg-[#0A0A0A] border border-white/15 rounded-md px-4 py-3 text-white focus:outline-none focus:border-brand-gold transition-colors ${errors.interest ? 'border-red-500' : ''}`}
-                  >
-                    <option value="">Select an option...</option>
-                    <option value="I need a quote for a repair or project">I need a quote for a repair or project (Free Photo Estimate)</option>
-                    <option value="I want to sign up for a Maintenance Subscription">I want to sign up for a Maintenance Subscription</option>
-                    <option value="I'm a landlord looking for Portfolio Management">I&apos;m a landlord looking for Portfolio Management</option>
-                    <option value="I just have a general question">I just have a general question</option>
-                  </select>
-                  {errors.interest && <p className="text-red-400 text-xs mt-1">{errors.interest.message}</p>}
+                  <span className="block text-sm font-bold text-[#CBD5E1] uppercase tracking-wider mb-2">
+                    Preferred Contact Method <span className="text-brand-gold">*</span>
+                  </span>
+                  <div className="grid grid-cols-3 gap-3">
+                    {['SMS', 'Call', 'No Preference'].map((option) => {
+                      const active = selectedPreference === option;
+                      return (
+                        <label
+                          key={option}
+                          className={`flex items-center justify-center rounded-md border px-3 py-3 text-xs sm:text-sm font-bold uppercase tracking-wider cursor-pointer transition-all ${
+                            active
+                              ? 'border-brand-gold bg-brand-gold/15 text-brand-gold shadow-[0_0_12px_rgba(197,160,89,0.2)]'
+                              : 'border-white/15 bg-[#0A0A0A] text-[#CBD5E1] hover:border-white/30'
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            value={option}
+                            {...register('contactPreference')}
+                            className="sr-only"
+                          />
+                          <span>{option}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                  {errors.contactPreference && <p className="text-red-400 text-xs mt-1">{errors.contactPreference.message}</p>}
                 </div>
 
                 <div>
                   <label htmlFor="message" className="block text-sm font-bold text-[#CBD5E1] uppercase tracking-wider mb-2">
-                    Give Us The Details <span className="text-brand-gold">*</span>
+                    Description <span className="text-brand-gold">*</span>
                   </label>
                   <textarea
                     id="message"
                     rows="4"
-                    placeholder="Tell us what needs repair or maintenance..."
+                    placeholder="Describe what needs repair, maintenance, or an estimate..."
                     {...register('message')}
                     className={`w-full bg-[#0A0A0A] border border-white/15 rounded-md px-4 py-3 text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold transition-colors ${errors.message ? 'border-red-500' : ''}`}
                   ></textarea>
