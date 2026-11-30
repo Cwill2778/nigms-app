@@ -326,7 +326,7 @@ function Home() {
       {/* ONE-TIME VISITOR REVIEW POPUP */}
       {showReviewPrompt && (
         <div
-          className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-start justify-center pt-28 sm:pt-32 p-4 overflow-y-auto"
+          className="fixed inset-0 z-[110] bg-black/75 backdrop-blur-sm flex items-start justify-center pt-28 sm:pt-32 p-4 overflow-y-auto"
           role="dialog"
           aria-modal="true"
           aria-labelledby="review-prompt-title"

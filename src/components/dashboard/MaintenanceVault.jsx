@@ -213,7 +213,7 @@ export function MaintenanceVault({ properties = [], userProfile }) {
             <svg className="w-5 h-5 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
             </svg>
-            <span>100% Inspected & Signed Off</span>
+            <span>{loading ? 'Checking records...' : records.length === 0 ? 'No Records Logged Yet' : '100% Inspected & Signed Off'}</span>
           </div>
         </div>
       </div>
@@ -437,30 +437,8 @@ export function MaintenanceVault({ properties = [], userProfile }) {
                           ))}
                         </div>
                       ) : (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                          <div className="bg-[#111111] p-4 rounded-lg border border-white/5 flex items-center gap-4">
-                            <div className="w-16 h-16 rounded bg-[#1a1a1a] flex items-center justify-center text-2xl border border-white/10 flex-shrink-0">
-                              📷
-                            </div>
-                            <div>
-                              <span className="text-xs uppercase font-bold text-amber-400">Pre-Service Diagnostic</span>
-                              <p className="text-xs text-[#a0a0a0] mt-1">
-                                High-resolution photo documented during technician check-in. Condition archived in vault.
-                              </p>
-                            </div>
-                          </div>
-
-                          <div className="bg-[#111111] p-4 rounded-lg border border-white/5 flex items-center gap-4">
-                            <div className="w-16 h-16 rounded bg-[#1a1a1a] flex items-center justify-center text-2xl border border-white/10 flex-shrink-0">
-                              ✅
-                            </div>
-                            <div>
-                              <span className="text-xs uppercase font-bold text-green-400">Post-Service Completion</span>
-                              <p className="text-xs text-[#a0a0a0] mt-1">
-                                Completed installation verified by lead technician. Signed off under warranty standards.
-                              </p>
-                            </div>
-                          </div>
+                        <div className="bg-[#111111] p-4 rounded-lg border border-white/10 text-xs text-[#CBD5E1]">
+                          No verification photos are attached to this service record yet.
                         </div>
                       )}
                     </div>
@@ -502,8 +480,8 @@ export function MaintenanceVault({ properties = [], userProfile }) {
         const auditId = `NIPS-${userProfile?.account_number || '100644'}-${dossierPropertyId === 'all' ? 'ALL' : dossierPropertyId.slice(0, 6).toUpperCase()}`;
 
         return createPortal(
-          <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto dossier-modal-overlay">
-            <div className="bg-[#111111] border border-white/20 rounded-2xl max-w-4xl w-full p-6 md:p-10 shadow-2xl space-y-6 my-8 text-white relative dossier-modal-container">
+          <div className="fixed inset-0 z-[110] bg-black/80 backdrop-blur-sm flex items-start justify-center pt-16 sm:pt-20 p-4 overflow-y-auto dossier-modal-overlay">
+            <div className="bg-[#111111] border border-white/20 rounded-2xl max-w-4xl w-full p-6 md:p-10 shadow-2xl space-y-6 mb-8 text-white relative dossier-modal-container">
               {/* ACTION BAR (HIDDEN IN PRINT) */}
               <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-white/10 pb-4 print:hidden">
                 <div className="flex items-center gap-2 text-brand-gold font-bold uppercase text-xs tracking-wider">
@@ -538,7 +516,7 @@ export function MaintenanceVault({ properties = [], userProfile }) {
                   </button>
                   <button
                     onClick={() => setShowPrintModal(false)}
-                    className="bg-white/10 hover:bg-white/20 text-white font-bold text-xs uppercase tracking-wider px-4 py-2.5 rounded-lg transition-colors cursor-pointer"
+                    className="bg-white/10 hover:bg-white/20 text-white font-bold text-xs uppercase tracking-wider px-4 py-2.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
                   >
                     Close
                   </button>

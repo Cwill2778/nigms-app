@@ -114,26 +114,6 @@ function Footer() {
                 <Star className="w-4 h-4" />
               </a>
               <a
-                href={SITE_CONFIG.socialLinks.bbb}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Better Business Bureau (BBB) Profile"
-                title="BBB Business Profile"
-                className="h-9 px-2.5 rounded-full border border-brand-gold flex items-center justify-center text-brand-gold hover:bg-brand-gold hover:text-[#0A0A0A] transition-colors text-[10px] font-bold tracking-wider uppercase"
-              >
-                BBB
-              </a>
-              <a
-                href={SITE_CONFIG.socialLinks.angi}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Angi Reviews Profile"
-                title="Angi Reviews"
-                className="h-9 px-2.5 rounded-full border border-brand-gold flex items-center justify-center text-brand-gold hover:bg-brand-gold hover:text-[#0A0A0A] transition-colors text-[10px] font-bold tracking-wider uppercase"
-              >
-                Angi
-              </a>
-              <a
                 href={SITE_CONFIG.socialLinks.linkedin}
                 target="_blank"
                 rel="noopener noreferrer"

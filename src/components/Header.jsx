@@ -114,7 +114,7 @@ function Header() {
               )}
 
               <Link
-                to="/contact"
+                to="/contact#estimate-form"
                 className="gold-gradient text-[#0A0A0A] px-5 py-2.5 font-body font-bold tracking-widest text-xs rounded-sm hover:opacity-90 transition-opacity shadow-lg whitespace-nowrap"
               >
                 REQUEST ESTIMATE
@@ -158,7 +158,7 @@ function Header() {
             </Link>
             <div className="pt-3 px-4 space-y-2">
               <Link
-                to="/contact"
+                to="/contact#estimate-form"
                 onClick={closeMenu}
                 className="block gold-gradient text-[#0A0A0A] w-full px-6 py-3 font-body font-bold tracking-widest text-sm rounded-sm shadow-lg"
               >

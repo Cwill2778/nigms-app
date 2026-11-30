@@ -362,8 +362,8 @@ export function PropertyAssetRegistry({ properties = [], globalPropertyId }) {
 
       {/* MODAL: ADD / EDIT EQUIPMENT */}
       {showModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-[#111111] border border-white/20 rounded-2xl max-w-lg w-full p-6 md:p-8 shadow-2xl space-y-6 my-8 text-white relative">
+        <div className="fixed inset-0 z-[110] bg-black/80 backdrop-blur-sm flex items-start justify-center pt-20 sm:pt-24 p-4 overflow-y-auto">
+          <div className="bg-[#111111] border border-white/20 rounded-2xl max-w-lg w-full p-6 md:p-8 shadow-2xl space-y-6 mb-8 text-white relative max-h-[85vh] overflow-y-auto">
             <div className="flex justify-between items-center border-b border-white/10 pb-4">
               <div>
                 <h3 className="text-xl font-heading font-bold uppercase tracking-wider text-white">

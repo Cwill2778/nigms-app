@@ -37,8 +37,18 @@ function getWarrantyBadge(wo) {
   };
 }
 
+const EMPTY_STAGE_TEXT = {
+  submitted: 'No submitted jobs',
+  estimate_sent: 'No estimates pending',
+  scheduled: 'No scheduled jobs',
+  in_progress: 'No jobs currently in progress',
+  completed: 'No completed jobs yet',
+};
+
 export function MaintenanceTracker({ workOrders = [], submissions = [], userId, onRefresh }) {
   const [filterUrgency, setFilterUrgency] = useState('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showCompleted, setShowCompleted] = useState(true);
   const [viewMode, setViewMode] = useState('pipeline'); // 'pipeline' | 'list'
   const [processingId, setProcessingId] = useState(null);
   const [declineTarget, setDeclineTarget] = useState(null); // { id, source, title }
@@ -77,6 +87,13 @@ export function MaintenanceTracker({ workOrders = [], submissions = [], userId, 
   }, [userId]);
 
   const filteredOrders = workOrders.filter((wo) => {
+    if (!showCompleted && wo.status === 'completed') return false;
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      if (!(wo.title || '').toLowerCase().includes(q) && !(wo.description || '').toLowerCase().includes(q)) {
+        return false;
+      }
+    }
     if (filterUrgency === 'all') return true;
     if (filterUrgency === 'emergency') return wo.priority === 'emergency';
     if (filterUrgency === 'urgent') return wo.priority === 'urgent' || wo.priority === 'important';
@@ -143,6 +160,22 @@ export function MaintenanceTracker({ workOrders = [], submissions = [], userId, 
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search work orders..."
+            className="bg-[#0A0A0A] border border-white/15 rounded-lg px-3 py-1.5 text-xs text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold"
+          />
+          <button
+            type="button"
+            onClick={() => setShowCompleted(!showCompleted)}
+            className={`px-3 py-1.5 rounded-lg border text-xs font-bold uppercase tracking-wider cursor-pointer transition-colors ${
+              showCompleted ? 'bg-[#161616] border-white/15 text-[#CBD5E1]' : 'bg-brand-gold border-brand-gold text-[#0A0A0A]'
+            }`}
+          >
+            {showCompleted ? 'Hide Completed' : 'Showing Active Only'}
+          </button>
           <div className="flex flex-wrap bg-[#0A0A0A] p-1 rounded-lg border border-white/10 text-xs">
             {['all', 'emergency', 'urgent', 'routine', 'preventative'].map((u) => (
               <button
@@ -293,8 +326,8 @@ export function MaintenanceTracker({ workOrders = [], submissions = [], userId, 
 
                 <div className="space-y-4 flex-1 overflow-y-auto">
                   {stageOrders.length === 0 ? (
-                    <div className="h-36 border border-dashed border-white/10 rounded-lg flex items-center justify-center text-[#9CA3AF] text-xs">
-                      No jobs in {stage.label.toLowerCase()}
+                    <div className="h-36 border border-dashed border-white/10 rounded-lg flex items-center justify-center text-[#9CA3AF] text-xs text-center px-3">
+                      {EMPTY_STAGE_TEXT[stage.key] || 'No jobs in this stage'}
                     </div>
                   ) : (
                     stageOrders.map((wo) => (

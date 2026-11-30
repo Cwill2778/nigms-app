@@ -260,7 +260,9 @@ export function SubscriptionManager({
             <p className="text-xs text-[#9CA3AF] mt-1">
               {totalBlockHours > 0
                 ? `${totalBlockHours.toFixed(1)} pre-purchased labor hrs available`
-                : 'Cancel anytime with 30-day notice'}
+                : currentTierObj
+                  ? 'Cancel anytime with 30-day notice'
+                  : 'No monthly commitment — pay only for services you book'}
             </p>
           </div>
         </div>

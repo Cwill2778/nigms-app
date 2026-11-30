@@ -8,7 +8,10 @@ export function RequestRepairModal({ open, onClose, properties = [], userId, def
     defaultPropertyId && defaultPropertyId !== 'all' ? defaultPropertyId : properties[0]?.id || ''
   );
   const [title, setTitle] = useState('');
+  const [category, setCategory] = useState('General Repair');
   const [priority, setPriority] = useState('routine');
+  const [preferredWindow, setPreferredWindow] = useState('');
+  const [accessNotes, setAccessNotes] = useState('');
   const [description, setDescription] = useState('');
   const [files, setFiles] = useState([]);
   const [submitting, setSubmitting] = useState(false);
@@ -46,11 +49,17 @@ export function RequestRepairModal({ open, onClose, properties = [], userId, def
         }
       }
 
+      const extraMeta = [
+        category ? `Category: ${category}` : '',
+        preferredWindow.trim() ? `Preferred Window: ${preferredWindow.trim()}` : '',
+        accessNotes.trim() ? `Access / Pets: ${accessNotes.trim()}` : '',
+      ].filter(Boolean).join('\n');
+
       const { error } = await supabase.from('work_orders').insert({
         customer_id: userId,
         property_id: propertyId || properties[0]?.id || null,
         title: title.trim(),
-        description: description.trim(),
+        description: extraMeta ? `${description.trim()}\n\n${extraMeta}` : description.trim(),
         priority,
         status: 'submitted',
         attachments: uploadedPaths,
@@ -61,6 +70,8 @@ export function RequestRepairModal({ open, onClose, properties = [], userId, def
       toast.success('Repair request submitted! Our dispatch team will review shortly.');
       setTitle('');
       setDescription('');
+      setPreferredWindow('');
+      setAccessNotes('');
       setPriority('routine');
       setFiles([]);
       onCreated?.();
@@ -73,8 +84,8 @@ export function RequestRepairModal({ open, onClose, properties = [], userId, def
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-[#111111] border border-brand-gold/40 rounded-2xl max-w-lg w-full p-6 md:p-8 shadow-2xl space-y-5 my-8 text-white">
+    <div className="fixed inset-0 z-[110] bg-black/80 backdrop-blur-sm flex items-start justify-center pt-20 sm:pt-24 p-4 overflow-y-auto">
+      <div className="bg-[#111111] border border-brand-gold/40 rounded-2xl max-w-lg w-full p-6 md:p-8 shadow-2xl space-y-5 mb-8 text-white max-h-[85vh] overflow-y-auto">
         <div className="flex justify-between items-center border-b border-white/10 pb-4">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-lg bg-brand-gold/15 border border-brand-gold/40 flex items-center justify-center text-brand-gold">
@@ -111,10 +122,49 @@ export function RequestRepairModal({ open, onClose, properties = [], userId, def
           )}
 
           <div>
+            <label className="block text-xs font-bold uppercase tracking-wider text-[#CBD5E1] mb-1">Trade / Category</label>
+            <select
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              className="w-full bg-[#0A0A0A] border border-white/15 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:border-brand-gold"
+            >
+              <option value="General Repair">General Repair</option>
+              <option value="Plumbing">Plumbing</option>
+              <option value="Electrical">Electrical</option>
+              <option value="HVAC">HVAC</option>
+              <option value="Appliance">Appliance</option>
+              <option value="Carpentry / Doors">Carpentry / Doors</option>
+            </select>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-[#CBD5E1] mb-1">Preferred Date / Window</label>
+              <input
+                type="text"
+                value={preferredWindow}
+                onChange={(e) => setPreferredWindow(e.target.value)}
+                placeholder="e.g. Tue morning 9a–12p"
+                className="w-full bg-[#0A0A0A] border border-white/15 rounded-lg p-2.5 text-sm text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-[#CBD5E1] mb-1">Gate Code / Pets / Access</label>
+              <input
+                type="text"
+                value={accessNotes}
+                onChange={(e) => setAccessNotes(e.target.value)}
+                placeholder="e.g. Lockbox 1234, dog inside"
+                className="w-full bg-[#0A0A0A] border border-white/15 rounded-lg p-2.5 text-sm text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold"
+              />
+            </div>
+          </div>
+
+          <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-[#CBD5E1] mb-1">Urgency Level</label>
             <div className="grid grid-cols-3 gap-2">
               {[
-                { id: 'routine', label: 'Standard' },
+                { id: 'routine', label: 'Routine' },
                 { id: 'urgent', label: 'Urgent' },
                 { id: 'emergency', label: '24/7 Emergency' },
               ].map((u) => (

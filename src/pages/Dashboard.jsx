@@ -249,7 +249,7 @@ function Dashboard() {
         </div>
 
         {/* TAB NAVIGATION PILLS */}
-        <div className="flex overflow-x-auto gap-2 mb-6 border-b border-white/10 pb-4 no-scrollbar">
+        <div className="flex flex-wrap gap-2 mb-6 border-b border-white/10 pb-4">
           {TABS.map((t) => {
             const isActive = tab === t.id;
             const TabIcon = t.Icon;
@@ -258,7 +258,7 @@ function Dashboard() {
                 key={t.id}
                 type="button"
                 onClick={() => handleSelectTab(t.id)}
-                className={`font-heading font-bold uppercase tracking-wider px-4 py-2.5 rounded-xl transition-all flex items-center gap-2 whitespace-nowrap text-xs cursor-pointer ${
+                className={`font-heading font-bold uppercase tracking-wider px-3.5 py-2 rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap text-[11px] cursor-pointer ${
                   isActive
                     ? 'bg-brand-gold text-[#0A0A0A] shadow-md'
                     : 'text-[#CBD5E1] hover:text-white bg-[#111111] hover:bg-[#161616] border border-white/10'
@@ -282,7 +282,7 @@ function Dashboard() {
         </div>
 
         {/* ACTIVE TAB CONTENT CONTAINER */}
-        <div className="bg-[#111111] border border-white/10 p-6 md:p-8 rounded-2xl shadow-xl min-h-[500px]">
+        <div className="bg-[#111111] border border-white/10 p-6 md:p-8 rounded-2xl shadow-xl min-h-[500px] pb-24">
           {tab === 'tracker' && (
             <MaintenanceTracker
               workOrders={filteredWorkOrders}
@@ -371,8 +371,6 @@ function Dashboard() {
             <Link to="/privacy" className="hover:text-brand-gold transition-colors">Privacy Policy</Link>
             <span>&bull;</span>
             <Link to="/terms" className="hover:text-brand-gold transition-colors">Terms of Service</Link>
-            <span>&bull;</span>
-            <button type="button" onClick={handleLogout} className="hover:text-red-400 transition-colors cursor-pointer">Sign Out</button>
           </div>
         </div>
       </div>
@@ -451,14 +449,6 @@ function WelcomeTab({ profile, properties, subscriptions, submissions, workOrder
               <Wrench className="w-4 h-4" />
               <span>Command Center</span>
             </button>
-            <button
-              type="button"
-              onClick={onLogout}
-              className="bg-[#1a1a1a] hover:bg-[#252525] border border-white/15 text-[#CBD5E1] hover:text-red-400 font-heading font-bold uppercase tracking-wider px-4 py-3 rounded-lg transition-colors text-xs flex items-center gap-1.5 cursor-pointer"
-            >
-              <LogOut className="w-4 h-4" />
-              <span>Sign Out</span>
-            </button>
           </div>
         </div>
       </div>
@@ -485,7 +475,7 @@ function WelcomeTab({ profile, properties, subscriptions, submissions, workOrder
           <Zap className="w-6 h-6 text-brand-gold mx-auto mb-2" />
           <p className="text-4xl text-brand-gold font-number font-bold mb-1">{activeSubscriptions.length}</p>
           <p className="text-[#CBD5E1] group-hover:text-white font-bold uppercase tracking-wider text-xs transition-colors">
-            {primarySub ? primarySub.subscription_tiers?.name || 'Active Plan' : 'Explore Plans'}
+            {primarySub ? primarySub.subscription_tiers?.name || 'Active Plan' : 'Active Plans'}
           </p>
         </button>
 
@@ -509,7 +499,7 @@ function WelcomeTab({ profile, properties, subscriptions, submissions, workOrder
           className="bg-[#0A0A0A] border border-white/10 hover:border-brand-gold/50 rounded-xl p-6 text-center cursor-pointer transition-all hover:-translate-y-1 group"
         >
           <Phone className="w-6 h-6 text-brand-gold mx-auto mb-2" />
-          <p className="text-4xl text-brand-gold font-number font-bold mb-1">24/7</p>
+          <p className="text-2xl text-brand-gold font-number font-bold mb-1">Mon–Sun</p>
           <p className="text-[#CBD5E1] group-hover:text-white font-bold uppercase tracking-wider text-xs transition-colors">
             Direct Concierge
           </p>
@@ -655,7 +645,7 @@ function WelcomeTab({ profile, properties, subscriptions, submissions, workOrder
 // ----------------------------------------------------------------------------
 // DEDICATED CUSTOMER SERVICE TAB
 // ----------------------------------------------------------------------------
-function SupportTab({ onLogout }) {
+function SupportTab() {
   return (
     <div className="space-y-8">
       <div className="border-b border-white/10 pb-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
@@ -670,15 +660,6 @@ function SupportTab({ onLogout }) {
             Direct access to {SITE_CONFIG.ownerName} and our Rome, GA field operations team.
           </p>
         </div>
-
-        <button
-          type="button"
-          onClick={onLogout}
-          className="bg-[#1a1a1a] hover:bg-[#252525] border border-white/15 text-[#CBD5E1] hover:text-red-400 font-heading font-bold uppercase tracking-wider px-4 py-2.5 rounded-lg transition-colors text-xs flex items-center gap-1.5 cursor-pointer"
-        >
-          <LogOut className="w-4 h-4" />
-          <span>Log Out</span>
-        </button>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -963,9 +944,17 @@ function SettingsTab({ profile, userEmail, userId, onRefresh }) {
     phone: profile?.phone || '',
   });
   const [saved, setSaved] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [updatingPassword, setUpdatingPassword] = useState(false);
+  const [prefs, setPrefs] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('nips_notify_prefs') || '{"sms":true,"email":true}');
+    } catch {
+      return { sms: true, email: true };
+    }
+  });
 
   useEffect(() => {
     setForm({
@@ -997,6 +986,10 @@ function SettingsTab({ profile, userEmail, userId, onRefresh }) {
 
   async function handleChangePassword(e) {
     e.preventDefault();
+    if (!currentPassword) {
+      toast.error('Please enter your current password.');
+      return;
+    }
     if (newPassword.length < 8) {
       toast.error('Password must be at least 8 characters long.');
       return;
@@ -1007,9 +1000,20 @@ function SettingsTab({ profile, userEmail, userId, onRefresh }) {
     }
     setUpdatingPassword(true);
     try {
+      const emailToVerify = profile?.email || userEmail;
+      if (emailToVerify) {
+        const { error: verifyErr } = await supabase.auth.signInWithPassword({
+          email: emailToVerify,
+          password: currentPassword,
+        });
+        if (verifyErr) {
+          throw new Error('Current password is incorrect.');
+        }
+      }
       const { error } = await supabase.auth.updateUser({ password: newPassword });
       if (error) throw error;
       toast.success('Password updated successfully!');
+      setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
     } catch (err) {
@@ -1060,6 +1064,17 @@ function SettingsTab({ profile, userEmail, userId, onRefresh }) {
             <Lock className="w-4 h-4" />
             <span>Change Password</span>
           </h3>
+          <div>
+            <label className="block text-xs font-bold text-[#CBD5E1] uppercase tracking-wider mb-1">Current Password</label>
+            <input
+              type="password"
+              required
+              placeholder="Enter current password"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              className="w-full bg-[#111111] border border-white/15 rounded-lg p-2.5 text-sm text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold"
+            />
+          </div>
           <div>
             <label className="block text-xs font-bold text-[#CBD5E1] uppercase tracking-wider mb-1">New Password</label>
             <input

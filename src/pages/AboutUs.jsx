@@ -76,7 +76,7 @@ function AboutUs() {
               <div className="rounded-lg overflow-hidden border border-white/10 shadow-xl group">
                 <img src={working1} alt="Charles working on site" className="w-full h-64 object-cover transition-transform duration-500 group-hover:scale-105" />
                 <div className="bg-[#0A0A0A] p-4 border-t border-brand-gold/30">
-                  <p className="text-white font-heading font-bold uppercase tracking-wider text-sm">Heavy Machinery &amp; Groundwork</p>
+                  <p className="text-white font-heading font-bold uppercase tracking-wider text-sm">Roofing &amp; Exterior Work</p>
                 </div>
               </div>
               <div className="rounded-lg overflow-hidden border border-white/10 shadow-xl group">
@@ -88,7 +88,7 @@ function AboutUs() {
               <div className="rounded-lg overflow-hidden border border-white/10 shadow-xl group">
                 <img src={working3} alt="Charles reviewing plans" className="w-full h-64 object-cover transition-transform duration-500 group-hover:scale-105" />
                 <div className="bg-[#0A0A0A] p-4 border-t border-brand-gold/30">
-                  <p className="text-white font-heading font-bold uppercase tracking-wider text-sm">Structural Diagnostics</p>
+                  <p className="text-white font-heading font-bold uppercase tracking-wider text-sm">Onsite Diagnostics &amp; Repairs</p>
                 </div>
               </div>
             </div>

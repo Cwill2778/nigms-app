@@ -21,16 +21,69 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId }
       setLoading(false);
       return;
     }
-    supabase
-      .from('billing_invoices')
-      .select('*')
-      .eq('customer_id', userId)
-      .order('billed_at', { ascending: false })
-      .then(({ data }) => {
-        setInvoices(data || []);
-        setLoading(false);
-      });
+    async function loadBillingAndVault() {
+      const [{ data: invData }, { data: propsData }] = await Promise.all([
+        supabase.from('billing_invoices').select('*').eq('customer_id', userId).order('billed_at', { ascending: false }),
+        supabase.from('customer_properties').select('id').eq('customer_id', userId),
+      ]);
+
+      const existingInvs = invData || [];
+      const propIds = (propsData || []).map((p) => p.id);
+      let vaultReceipts = [];
+
+      if (propIds.length > 0) {
+        const { data: recData } = await supabase
+          .from('property_records')
+          .select('*')
+          .in('property_id', propIds)
+          .gt('cost', 0)
+          .order('service_date', { ascending: false });
+
+        vaultReceipts = (recData || [])
+          .filter((r) => !existingInvs.some((inv) => inv.invoice_number === `VLT-${r.id.slice(0, 6).toUpperCase()}`))
+          .map((r) => ({
+            id: `vault-${r.id}`,
+            invoice_number: `VLT-${r.id.slice(0, 6).toUpperCase()}`,
+            billed_at: r.service_date,
+            description: `${r.service_type}: ${r.description}`,
+            diagnostic_credit_cents: 0,
+            amount_cents: r.cost,
+            status: 'paid',
+          }));
+      }
+
+      const merged = [...existingInvs, ...vaultReceipts].sort(
+        (a, b) => new Date(b.billed_at) - new Date(a.billed_at)
+      );
+      setInvoices(merged);
+      setLoading(false);
+    }
+    loadBillingAndVault();
   }, [userId]);
+
+  function handleExportCsv() {
+    if (invoices.length === 0) {
+      toast.info('No billing records to export yet.');
+      return;
+    }
+    const headers = ['Invoice #', 'Date', 'Description', 'Diagnostic Credit ($)', 'Amount ($)', 'Status'];
+    const rows = invoices.map((tx) => [
+      tx.invoice_number || tx.id.slice(0, 8).toUpperCase(),
+      new Date(tx.billed_at).toLocaleDateString('en-US'),
+      `"${String(tx.description || '').replace(/"/g, '""')}"`,
+      ((tx.diagnostic_credit_cents || 0) / 100).toFixed(2),
+      ((tx.amount_cents || 0) / 100).toFixed(2),
+      tx.status,
+    ]);
+    const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `nailed-it-expenses-${new Date().getFullYear()}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 
   const totalDiagnosticCredits = invoices.reduce((sum, inv) => sum + (inv.diagnostic_credit_cents || 0), 0);
 
@@ -69,15 +122,24 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId }
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleOpenStripePortal}
-          disabled={openingPortal}
-          className="bg-brand-gold hover:opacity-90 text-[#0A0A0A] font-heading font-bold uppercase text-xs tracking-wider px-5 py-2.5 rounded-lg transition-all shadow-md flex items-center gap-2 cursor-pointer disabled:opacity-50"
-        >
-          <CreditCard className="w-4 h-4" />
-          <span>{openingPortal ? 'Opening Portal...' : 'Manage Payment Methods'}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            className="bg-[#161616] hover:bg-white/10 border border-white/15 text-white font-heading font-bold uppercase text-xs tracking-wider px-4 py-2.5 rounded-lg transition-all cursor-pointer"
+          >
+            Export Annual CSV
+          </button>
+          <button
+            type="button"
+            onClick={handleOpenStripePortal}
+            disabled={openingPortal}
+            className="bg-brand-gold hover:opacity-90 text-[#0A0A0A] font-heading font-bold uppercase text-xs tracking-wider px-5 py-2.5 rounded-lg transition-all shadow-md flex items-center gap-2 cursor-pointer disabled:opacity-50"
+          >
+            <CreditCard className="w-4 h-4" />
+            <span>{openingPortal ? 'Opening Portal...' : 'Manage Payment Methods'}</span>
+          </button>
+        </div>
       </div>
 
       {/* PAYMENT METHOD, RENEWAL & DIAGNOSTIC CREDIT */}

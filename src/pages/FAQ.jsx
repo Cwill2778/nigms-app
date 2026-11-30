@@ -12,6 +12,7 @@ function FAQ() {
   );
 
   const [faqs, setFaqs] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [openIndex, setOpenIndex] = useState(null);
 
@@ -31,7 +32,16 @@ function FAQ() {
       .then(({ data }) => {
         const dbFaqs = data || [];
         const hasEstimateFaq = dbFaqs.some((f) => f.question.toLowerCase().includes('estimate'));
-        setFaqs(hasEstimateFaq ? dbFaqs : [...dbFaqs, ...ADDITIONAL_FAQS]);
+        const combined = hasEstimateFaq ? dbFaqs : [...dbFaqs, ...ADDITIONAL_FAQS];
+        const seen = new Set();
+        const deduped = combined.filter((item) => {
+          const key = (item.question || '').trim().toLowerCase();
+          if (!key || seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+        setFaqs(deduped);
+        setLoading(false);
       });
   }, []);
 
@@ -67,7 +77,13 @@ function FAQ() {
       </div>
 
       <div className="space-y-4">
-        {filteredFaqs.length > 0 ? (
+        {loading ? (
+          <div className="space-y-4">
+            {[1, 2, 3, 4].map((n) => (
+              <div key={n} className="h-16 rounded-lg bg-[#111111] animate-pulse border border-white/10" />
+            ))}
+          </div>
+        ) : filteredFaqs.length > 0 ? (
           filteredFaqs.map((faq, index) => {
             const isOpen = openIndex === index;
             return (

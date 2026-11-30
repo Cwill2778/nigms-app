@@ -165,15 +165,15 @@ function NameYourPrice({ hideTitle = false }) {
               {errors.name && <span className="error-text" style={{ color: '#f87171', fontSize: '0.8rem' }}>{errors.name.message}</span>}
             </div>
             <div>
-              <input type="tel" {...register('phone')} placeholder="Phone *" className={errors.phone ? 'input-error' : ''} />
+              <input type="tel" {...register('phone')} placeholder="Phone" className={errors.phone ? 'input-error' : ''} />
               {errors.phone && <span className="error-text" style={{ color: '#f87171', fontSize: '0.8rem' }}>{errors.phone.message}</span>}
             </div>
             <div>
-              <input type="email" {...register('email')} placeholder="Email *" className={errors.email ? 'input-error' : ''} />
+              <input type="email" {...register('email')} placeholder="Email" className={errors.email ? 'input-error' : ''} />
               {errors.email && <span className="error-text" style={{ color: '#f87171', fontSize: '0.8rem' }}>{errors.email.message}</span>}
             </div>
           </div>
-          <p className="text-[11px] text-[#CBD5E1] -mt-1">* Provide at least a phone number or email address so we can respond.</p>
+          <p className="text-[11px] text-[#CBD5E1] -mt-1">Provide at least a phone number or email address so we can respond.</p>
 
           <div className="nyp-upload-row">
             <button type="button" className="nyp-upload-btn" onClick={() => fileInputRef.current?.click()}>

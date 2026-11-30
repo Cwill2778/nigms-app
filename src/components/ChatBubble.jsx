@@ -9,6 +9,18 @@ function ChatBubble() {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [name, setName] = useState('');
+  const [visitorEmail, setVisitorEmail] = useState('');
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      const u = session?.user;
+      if (u) {
+        const fullName = u.user_metadata?.full_name || [u.user_metadata?.first_name, u.user_metadata?.last_name].filter(Boolean).join(' ');
+        setName(fullName || u.email || '');
+        setVisitorEmail(u.email || '');
+      }
+    });
+  }, []);
   const [started, setStarted] = useState(!!localStorage.getItem('nips_chat_id'));
   const [unread, setUnread] = useState(false);
   const messagesEndRef = useRef(null);
@@ -53,7 +65,7 @@ function ChatBubble() {
     e.preventDefault();
     const { data } = await supabase
       .from('chat_conversations')
-      .insert({ visitor_name: name || 'Visitor' })
+      .insert({ visitor_name: name || 'Visitor', ...(visitorEmail ? { visitor_email: visitorEmail } : {}) })
       .select()
       .single();
 
@@ -109,12 +121,16 @@ function ChatBubble() {
           {!started ? (
             <form className="p-6 flex flex-col gap-4 bg-[#111111]" onSubmit={startChat}>
               <p className="text-sm text-center text-white mb-2">Have a question? Chat with us live.</p>
-              <input
-                className="w-full bg-[#0A0A0A] border border-white/10 text-white px-4 py-3 rounded focus:outline-none focus:border-brand-gold text-sm"
-                placeholder="Your name (optional)"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
+              {visitorEmail ? (
+                <p className="text-xs text-center text-[#CBD5E1]">Signed in as <strong className="text-white">{visitorEmail}</strong></p>
+              ) : (
+                <input
+                  className="w-full bg-[#0A0A0A] border border-white/10 text-white px-4 py-3 rounded focus:outline-none focus:border-brand-gold text-sm"
+                  placeholder="Your name (optional)"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              )}
               <button type="submit" className="w-full bg-brand-gold text-[#0A0A0A] hover:opacity-90 text-wood-900 font-heading font-bold uppercase tracking-wider py-3 rounded transition-colors mt-2">
                 Start Chat
               </button>
