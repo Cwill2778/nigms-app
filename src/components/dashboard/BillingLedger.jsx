@@ -1,14 +1,18 @@
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { CreditCard, Receipt, CheckCircle2, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
 import { CHARLES_SIGNATURE_SRC } from './CharlesSignature';
 
 export function BillingLedger({ subscriptions = [], profile, userEmail, userId }) {
+  const navigate = useNavigate();
   const [openingPortal, setOpeningPortal] = useState(false);
   const [invoices, setInvoices] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedReceipt, setSelectedReceipt] = useState(null);
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [dateFilter, setDateFilter] = useState('all');
 
   const activeSub = subscriptions.find((s) => s.status === 'active' || s.status === 'past_due');
   const tierName = activeSub?.subscription_tiers?.name || 'Pay-As-You-Go';
@@ -206,22 +210,72 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId }
       </div>
 
       {/* INVOICE & TRANSACTION HISTORY */}
+      {(() => {
+        const now = Date.now();
+        const filteredInvoices = invoices.filter((tx) => {
+          if (statusFilter === 'paid' && tx.status !== 'paid') return false;
+          if (statusFilter === 'unpaid' && tx.status === 'paid') return false;
+          if (dateFilter !== 'all' && tx.billed_at) {
+            const ageDays = (now - new Date(tx.billed_at).getTime()) / (1000 * 60 * 60 * 24);
+            if (dateFilter === '30d' && ageDays > 30) return false;
+            if (dateFilter === '90d' && ageDays > 90) return false;
+            if (dateFilter === 'year' && new Date(tx.billed_at).getFullYear() !== new Date().getFullYear()) return false;
+          }
+          return true;
+        });
+
+        const handlePayOutstanding = (tx) => {
+          if (tx.hosted_invoice_url) {
+            window.open(tx.hosted_invoice_url, '_blank', 'noopener,noreferrer');
+          } else {
+            navigate('/contact#estimate-form');
+          }
+        };
+
+        return (
       <div className="bg-[#0A0A0A] border border-white/10 rounded-xl overflow-hidden shadow-lg">
-        <div className="p-6 border-b border-white/10 flex justify-between items-center">
-          <h3 className="text-lg font-heading font-bold uppercase tracking-wider text-white">
-            Invoice &amp; Receipt History
-          </h3>
-          <span className="text-xs text-[#CBD5E1] font-number">
-            {invoices.length} Invoices
-          </span>
+        <div className="p-6 border-b border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <h3 className="text-lg font-heading font-bold uppercase tracking-wider text-white">
+              Invoice &amp; Receipt History
+            </h3>
+            <span className="text-xs text-[#CBD5E1] font-number">
+              {filteredInvoices.length} Invoices
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              aria-label="Filter invoices by status"
+              className="bg-[#161616] border border-white/15 rounded-lg px-3 py-1.5 text-xs text-white focus:border-brand-gold focus:outline-none"
+            >
+              <option value="all">All Statuses</option>
+              <option value="paid">Paid</option>
+              <option value="unpaid">Unpaid / Due</option>
+            </select>
+            <select
+              value={dateFilter}
+              onChange={(e) => setDateFilter(e.target.value)}
+              aria-label="Filter invoices by date"
+              className="bg-[#161616] border border-white/15 rounded-lg px-3 py-1.5 text-xs text-white focus:border-brand-gold focus:outline-none"
+            >
+              <option value="all">All Dates</option>
+              <option value="30d">Last 30 Days</option>
+              <option value="90d">Last 90 Days</option>
+              <option value="year">This Year</option>
+            </select>
+          </div>
         </div>
 
         {loading ? (
           <div className="p-10 text-center text-sm text-[#CBD5E1]">Loading billing history...</div>
-        ) : invoices.length === 0 ? (
+        ) : filteredInvoices.length === 0 ? (
           <div className="p-12 text-center space-y-2">
             <Receipt className="w-8 h-8 text-brand-gold mx-auto opacity-80" />
-            <p className="text-white font-semibold text-sm">No invoices recorded yet</p>
+            <p className="text-white font-semibold text-sm">
+              {invoices.length === 0 ? 'No invoices recorded yet' : 'No invoices match your selected filters'}
+            </p>
             <p className="text-xs text-[#CBD5E1] max-w-md mx-auto">
               Completed subscription charges, labor block purchases, and repair receipts will appear here automatically.
             </p>
@@ -243,7 +297,7 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId }
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/10">
-                  {invoices.map((tx) => (
+                  {filteredInvoices.map((tx) => (
                     <tr key={tx.id} className="hover:bg-white/[0.02] transition-colors">
                       <td className="py-4 px-6 font-mono text-xs font-bold text-brand-gold">
                         {tx.invoice_number || tx.id.slice(0, 8).toUpperCase()}
@@ -269,7 +323,16 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId }
                           {tx.status}
                         </span>
                       </td>
-                      <td className="py-4 px-6 text-right">
+                      <td className="py-4 px-6 text-right space-x-3">
+                        {tx.status !== 'paid' && (
+                          <button
+                            type="button"
+                            onClick={() => handlePayOutstanding(tx)}
+                            className="bg-brand-gold text-[#0A0A0A] px-2.5 py-1 rounded text-[11px] font-bold uppercase tracking-wider hover:opacity-90 cursor-pointer"
+                          >
+                            Pay Now
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => setSelectedReceipt(tx)}
@@ -286,7 +349,7 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId }
 
             {/* Mobile Stacked Cards */}
             <div className="md:hidden divide-y divide-white/10">
-              {invoices.map((tx) => (
+              {filteredInvoices.map((tx) => (
                 <div key={tx.id} className="p-4 space-y-2">
                   <div className="flex justify-between items-center">
                     <span className="font-mono text-xs font-bold text-brand-gold">
@@ -303,19 +366,32 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId }
                     <span>{new Date(tx.billed_at).toLocaleDateString()}</span>
                     <span className="text-white font-bold">${(tx.amount_cents / 100).toFixed(2)}</span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedReceipt(tx)}
-                    className="text-xs font-bold uppercase tracking-wider text-brand-gold pt-1 cursor-pointer"
-                  >
-                    View Receipt &rarr;
-                  </button>
+                  <div className="flex items-center gap-3 pt-1">
+                    {tx.status !== 'paid' && (
+                      <button
+                        type="button"
+                        onClick={() => handlePayOutstanding(tx)}
+                        className="bg-brand-gold text-[#0A0A0A] px-3 py-1 rounded text-[11px] font-bold uppercase tracking-wider cursor-pointer"
+                      >
+                        Pay Now
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setSelectedReceipt(tx)}
+                      className="text-xs font-bold uppercase tracking-wider text-brand-gold cursor-pointer"
+                    >
+                      View Receipt &rarr;
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
           </>
         )}
       </div>
+        );
+      })()}
 
       {/* RECEIPT VIEW MODAL */}
       {selectedReceipt && (

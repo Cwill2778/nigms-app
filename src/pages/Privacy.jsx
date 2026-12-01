@@ -1,5 +1,6 @@
 import useScrollReveal from '../hooks/useScrollReveal';
 import usePageMeta from '../hooks/usePageMeta';
+import { SITE_CONFIG } from '../config/site';
 
 function Privacy() {
   useScrollReveal();
@@ -76,7 +77,7 @@ function Privacy() {
           <h2 className="text-xl font-heading font-bold uppercase text-brand-gold mb-3">6. Contact Our Team</h2>
           <p className="text-xs text-[#CBD5E1] font-number">
             Nailed It Property Solutions LLC<br />
-            Floyd County &bull; Rome, GA<br />
+            {SITE_CONFIG.addressDisplay} &bull; {SITE_CONFIG.serviceArea}<br />
             Phone: <a href="tel:+17062378184" className="text-brand-gold hover:underline">(706) 237-8184</a><br />
             Email: <a href="mailto:info@naileditpropertysolutions.com" className="text-brand-gold hover:underline">info@naileditpropertysolutions.com</a>
           </p>

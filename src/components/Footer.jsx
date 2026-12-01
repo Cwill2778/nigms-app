@@ -40,7 +40,7 @@ function Footer() {
               </li>
               <li className="flex items-center justify-center lg:justify-start gap-2">
                 <MapPin className="w-3.5 h-3.5 text-brand-gold shrink-0" />
-                <span>Serving Rome &amp; Floyd County, Georgia</span>
+                <span>{SITE_CONFIG.addressDisplay} &bull; {SITE_CONFIG.serviceArea}</span>
               </li>
             </ul>
           </div>

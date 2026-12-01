@@ -10,14 +10,21 @@ function ChatBubble() {
   const [input, setInput] = useState('');
   const [name, setName] = useState('');
   const [visitorEmail, setVisitorEmail] = useState('');
+  const [accountNumber, setAccountNumber] = useState('');
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
+    supabase.auth.getSession().then(async ({ data: { session } }) => {
       const u = session?.user;
       if (u) {
         const fullName = u.user_metadata?.full_name || [u.user_metadata?.first_name, u.user_metadata?.last_name].filter(Boolean).join(' ');
         setName(fullName || u.email || '');
         setVisitorEmail(u.email || '');
+        const { data: prof } = await supabase
+          .from('customer_profiles')
+          .select('account_number')
+          .eq('id', u.id)
+          .maybeSingle();
+        if (prof?.account_number) setAccountNumber(prof.account_number);
       }
     });
   }, []);

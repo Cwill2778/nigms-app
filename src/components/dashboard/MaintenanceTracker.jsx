@@ -45,10 +45,11 @@ const EMPTY_STAGE_TEXT = {
   completed: 'No completed jobs yet',
 };
 
-export function MaintenanceTracker({ workOrders = [], submissions = [], userId, onRefresh }) {
+export function MaintenanceTracker({ workOrders = [], submissions = [], userId, onRefresh, onRequestRepair }) {
   const [filterUrgency, setFilterUrgency] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [showCompleted, setShowCompleted] = useState(true);
+  const [dateRange, setDateRange] = useState('all');
   const [viewMode, setViewMode] = useState('pipeline'); // 'pipeline' | 'list'
   const [processingId, setProcessingId] = useState(null);
   const [declineTarget, setDeclineTarget] = useState(null); // { id, source, title }
@@ -88,6 +89,15 @@ export function MaintenanceTracker({ workOrders = [], submissions = [], userId, 
 
   const filteredOrders = workOrders.filter((wo) => {
     if (!showCompleted && wo.status === 'completed') return false;
+    if (dateRange !== 'all') {
+      const dt = wo.created_at || wo.scheduled_date;
+      if (dt) {
+        const ageDays = (Date.now() - new Date(dt).getTime()) / (1000 * 60 * 60 * 24);
+        if (dateRange === '30d' && ageDays > 30) return false;
+        if (dateRange === '90d' && ageDays > 90) return false;
+        if (dateRange === 'year' && new Date(dt).getFullYear() !== new Date().getFullYear()) return false;
+      }
+    }
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
       if (!(wo.title || '').toLowerCase().includes(q) && !(wo.description || '').toLowerCase().includes(q)) {
@@ -176,6 +186,17 @@ export function MaintenanceTracker({ workOrders = [], submissions = [], userId, 
           >
             {showCompleted ? 'Hide Completed' : 'Showing Active Only'}
           </button>
+          <select
+            value={dateRange}
+            onChange={(e) => setDateRange(e.target.value)}
+            aria-label="Filter work orders by date range"
+            className="bg-[#161616] border border-white/15 rounded-lg px-3 py-1.5 text-xs text-white focus:border-brand-gold focus:outline-none"
+          >
+            <option value="all">All Dates</option>
+            <option value="30d">Last 30 Days</option>
+            <option value="90d">Last 90 Days</option>
+            <option value="year">This Year</option>
+          </select>
           <div className="flex flex-wrap bg-[#0A0A0A] p-1 rounded-lg border border-white/10 text-xs">
             {['all', 'emergency', 'urgent', 'routine', 'preventative'].map((u) => (
               <button
@@ -326,8 +347,17 @@ export function MaintenanceTracker({ workOrders = [], submissions = [], userId, 
 
                 <div className="space-y-4 flex-1 overflow-y-auto">
                   {stageOrders.length === 0 ? (
-                    <div className="h-36 border border-dashed border-white/10 rounded-lg flex items-center justify-center text-[#9CA3AF] text-xs text-center px-3">
-                      {EMPTY_STAGE_TEXT[stage.key] || 'No jobs in this stage'}
+                    <div className="h-36 border border-dashed border-white/10 rounded-lg flex flex-col items-center justify-center gap-2 text-[#9CA3AF] text-xs text-center px-3">
+                      <span>{EMPTY_STAGE_TEXT[stage.key] || 'No jobs in this stage'}</span>
+                      {onRequestRepair && stage.key === 'requested' && (
+                        <button
+                          type="button"
+                          onClick={onRequestRepair}
+                          className="text-[11px] font-heading font-bold uppercase tracking-wider text-brand-gold hover:text-white border border-brand-gold/40 bg-brand-gold/10 px-2.5 py-1 rounded transition-colors cursor-pointer"
+                        >
+                          + Request Repair
+                        </button>
+                      )}
                     </div>
                   ) : (
                     stageOrders.map((wo) => (

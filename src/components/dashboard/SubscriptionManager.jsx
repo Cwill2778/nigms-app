@@ -125,12 +125,47 @@ export function SubscriptionManager({
   const [selectedPropertyId, setSelectedPropertyId] = useState(properties[0]?.id || '');
   const [completedItems, setCompletedItems] = useState({});
   const [checkingOutId, setCheckingOutId] = useState(null);
+  const [laborLedger, setLaborLedger] = useState([]);
+  const [loadingLedger, setLoadingLedger] = useState(true);
 
   useEffect(() => {
     if (properties.length > 0 && !selectedPropertyId) {
       setSelectedPropertyId(properties[0].id);
     }
   }, [properties, selectedPropertyId]);
+
+  useEffect(() => {
+    let active = true;
+    async function loadLaborLedger() {
+      if (!userId) {
+        if (active) setLoadingLedger(false);
+        return;
+      }
+      const { data: authData } = await supabase.auth.getUser();
+      const email = authData?.user?.email;
+      let customerIdToQuery = userId;
+      if (email) {
+        const { data: crmCust } = await supabase
+          .from('customers')
+          .select('id')
+          .eq('email', email)
+          .maybeSingle();
+        if (crmCust?.id) customerIdToQuery = crmCust.id;
+      }
+      const { data } = await supabase
+        .from('labor_hour_transactions')
+        .select('*')
+        .eq('customer_id', customerIdToQuery)
+        .order('created_at', { ascending: false })
+        .limit(25);
+      if (active) {
+        setLaborLedger(data || []);
+        setLoadingLedger(false);
+      }
+    }
+    loadLaborLedger();
+    return () => { active = false; };
+  }, [userId]);
 
   useEffect(() => {
     if (!selectedPropertyId) return;
@@ -551,6 +586,71 @@ export function SubscriptionManager({
             </Link>
           </div>
         </div>
+      </div>
+
+      {/* SECTION 4: SKILLED LABOR HOURS LEDGER */}
+      <div className="bg-[#111111] border border-white/10 rounded-2xl p-6 md:p-8 space-y-4">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 border-b border-white/10 pb-4">
+          <div>
+            <h3 className="text-xl text-white font-heading font-bold uppercase tracking-wider flex items-center gap-2">
+              <Clock className="w-5 h-5 text-brand-gold" />
+              <span>Skilled Labor Hours Ledger</span>
+            </h3>
+            <p className="text-xs text-[#CBD5E1] mt-1">
+              Bank-account-style transaction history of your credited and used skilled labor hours.
+            </p>
+          </div>
+          {laborLedger.length > 0 && (
+            <span className="text-xs font-number font-bold text-brand-gold bg-brand-gold/10 border border-brand-gold/30 px-3 py-1 rounded-full">
+              Current Balance: {Number(laborLedger[0].running_balance ?? 0).toFixed(2)} hrs
+            </span>
+          )}
+        </div>
+
+        {loadingLedger ? (
+          <p className="text-xs text-[#CBD5E1] py-4">Loading labor ledger...</p>
+        ) : laborLedger.length === 0 ? (
+          <p className="text-xs text-[#CBD5E1] py-4">
+            No labor hour transactions recorded yet. Credits from memberships, labor blocks, or admin adjustments will appear here.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-[#0A0A0A] text-[#CBD5E1] uppercase tracking-wider border-b border-white/10">
+                <tr>
+                  <th className="py-2.5 px-4">Date</th>
+                  <th className="py-2.5 px-4">Type</th>
+                  <th className="py-2.5 px-4">Description</th>
+                  <th className="py-2.5 px-4 text-right">Hours</th>
+                  <th className="py-2.5 px-4 text-right">Balance</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/10">
+                {laborLedger.map((entry) => (
+                  <tr key={entry.id} className="hover:bg-white/[0.02]">
+                    <td className="py-3 px-4 font-number text-[#CBD5E1] whitespace-nowrap">
+                      {new Date(entry.created_at).toLocaleDateString()}
+                    </td>
+                    <td className="py-3 px-4 uppercase font-bold text-white whitespace-nowrap">
+                      {entry.transaction_type?.replace(/_/g, ' ') || 'Adjustment'}
+                    </td>
+                    <td className="py-3 px-4 text-[#e2e8f0]">
+                      {entry.description || 'Skilled labor transaction'}
+                    </td>
+                    <td className={`py-3 px-4 text-right font-number font-bold whitespace-nowrap ${
+                      Number(entry.hours_delta) >= 0 ? 'text-emerald-400' : 'text-red-400'
+                    }`}>
+                      {Number(entry.hours_delta) >= 0 ? '+' : ''}{Number(entry.hours_delta).toFixed(2)} hrs
+                    </td>
+                    <td className="py-3 px-4 text-right font-number font-bold text-white whitespace-nowrap">
+                      {Number(entry.running_balance ?? 0).toFixed(2)} hrs
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -289,6 +289,7 @@ function Dashboard() {
               submissions={submissions}
               userId={session.user.id}
               onRefresh={() => loadData(session.user.id, session)}
+              onRequestRepair={() => setShowRequestModal(true)}
             />
           )}
 
@@ -351,7 +352,12 @@ function Dashboard() {
           )}
 
           {tab === 'support' && (
-            <SupportTab onLogout={handleLogout} />
+            <SupportTab
+              onLogout={handleLogout}
+              userEmail={session.user.email}
+              profile={profile}
+              workOrders={workOrders}
+            />
           )}
 
           {tab === 'settings' && (
@@ -538,7 +544,7 @@ function WelcomeTab({ profile, properties, subscriptions, submissions, workOrder
           <div>
             <h3 className="text-lg font-heading font-bold uppercase tracking-wider text-white mb-2 flex items-center gap-2">
               <ScrollText className="w-5 h-5 text-brand-gold" />
-              <span>The Maintenance Vault</span>
+              <span>The Vault</span>
             </h3>
             <p className="text-xs text-[#CBD5E1] leading-relaxed mb-6">
               Certified service records, verification photos, and one-click Certified Property Dossier export for resale or insurance.
@@ -549,7 +555,7 @@ function WelcomeTab({ profile, properties, subscriptions, submissions, workOrder
             onClick={() => onSelectTab('vault')}
             className="w-full bg-[#161616] hover:bg-white/10 border border-white/15 text-white font-heading font-bold uppercase tracking-wider text-xs py-3 rounded-lg transition-all cursor-pointer"
           >
-            Open Upkeep Vault &rarr;
+            Open The Vault &rarr;
           </button>
         </div>
 
@@ -645,7 +651,95 @@ function WelcomeTab({ profile, properties, subscriptions, submissions, workOrder
 // ----------------------------------------------------------------------------
 // DEDICATED CUSTOMER SERVICE TAB
 // ----------------------------------------------------------------------------
-function SupportTab() {
+function SupportTab({ userEmail, profile, workOrders = [] }) {
+  const [conversationId, setConversationId] = useState(null);
+  const [messages, setMessages] = useState([]);
+  const [loadingThread, setLoadingThread] = useState(true);
+  const [subjectOrder, setSubjectOrder] = useState('');
+  const [replyText, setReplyText] = useState('');
+  const [sending, setSending] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    async function loadThread() {
+      if (!userEmail) {
+        if (active) setLoadingThread(false);
+        return;
+      }
+      const { data: conv } = await supabase
+        .from('chat_conversations')
+        .select('id')
+        .eq('visitor_email', userEmail)
+        .order('updated_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (conv?.id) {
+        if (active) setConversationId(conv.id);
+        const { data: msgs } = await supabase
+          .from('chat_messages')
+          .select('*')
+          .eq('conversation_id', conv.id)
+          .order('created_at', { ascending: true });
+        if (active) setMessages(msgs || []);
+      }
+      if (active) setLoadingThread(false);
+    }
+    loadThread();
+    return () => { active = false; };
+  }, [userEmail]);
+
+  async function handleSendThreadMessage(e) {
+    e.preventDefault();
+    const trimmed = replyText.trim();
+    if (!trimmed || !userEmail) return;
+    setSending(true);
+    try {
+      let convId = conversationId;
+      if (!convId) {
+        const displayName = [profile?.first_name, profile?.last_name].filter(Boolean).join(' ') || userEmail;
+        const { data: newConv, error: convErr } = await supabase
+          .from('chat_conversations')
+          .insert({
+            visitor_name: displayName,
+            visitor_email: userEmail,
+            status: 'open',
+            updated_at: new Date().toISOString(),
+          })
+          .select('id')
+          .single();
+        if (convErr) throw convErr;
+        convId = newConv.id;
+        setConversationId(convId);
+      }
+
+      const fullMessage = subjectOrder ? `[Work Order: ${subjectOrder}] ${trimmed}` : trimmed;
+      const { data: inserted, error: msgErr } = await supabase
+        .from('chat_messages')
+        .insert({
+          conversation_id: convId,
+          sender: 'visitor',
+          message: fullMessage,
+        })
+        .select('*')
+        .single();
+      if (msgErr) throw msgErr;
+
+      await supabase
+        .from('chat_conversations')
+        .update({ updated_at: new Date().toISOString(), status: 'open' })
+        .eq('id', convId);
+
+      setMessages((prev) => [...prev, inserted]);
+      setReplyText('');
+      toast.success('Message sent to our dispatch desk.');
+    } catch (err) {
+      toast.error(err.message || 'Unable to send support message.');
+    } finally {
+      setSending(false);
+    }
+  }
+
   return (
     <div className="space-y-8">
       <div className="border-b border-white/10 pb-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
@@ -744,6 +838,79 @@ function SupportTab() {
           <span>Call Field Dispatch</span>
         </a>
       </div>
+
+      {/* IN-PORTAL THREADED MESSAGING */}
+      <div className="bg-[#0A0A0A] border border-white/10 rounded-xl p-6 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 pb-4">
+          <div>
+            <h3 className="text-lg font-heading font-bold uppercase tracking-wider text-white">
+              In-Portal Dispatch Thread
+            </h3>
+            <p className="text-xs text-[#CBD5E1]">
+              Send a message directly to our Rome dispatch desk and review past replies.
+            </p>
+          </div>
+          {workOrders.length > 0 && (
+            <select
+              value={subjectOrder}
+              onChange={(e) => setSubjectOrder(e.target.value)}
+              aria-label="Optional work order subject"
+              className="bg-[#161616] border border-white/15 rounded-lg px-3 py-1.5 text-xs text-white focus:border-brand-gold focus:outline-none"
+            >
+              <option value="">General Inquiry</option>
+              {workOrders.slice(0, 10).map((wo) => (
+                <option key={wo.id} value={wo.title}>
+                  Re: {wo.title}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+
+        <div className="bg-[#111111] border border-white/10 rounded-lg p-4 max-h-72 overflow-y-auto space-y-3">
+          {loadingThread ? (
+            <p className="text-xs text-[#CBD5E1]">Loading message thread...</p>
+          ) : messages.length === 0 ? (
+            <p className="text-xs text-[#CBD5E1]">
+              No messages yet. Start a thread below to ask about scheduling, estimates, or active work orders.
+            </p>
+          ) : (
+            messages.map((m) => (
+              <div
+                key={m.id}
+                className={`p-3 rounded-lg text-xs max-w-[85%] ${
+                  m.sender === 'visitor'
+                    ? 'ml-auto bg-brand-gold/15 border border-brand-gold/30 text-white'
+                    : 'mr-auto bg-[#161616] border border-white/10 text-[#e2e8f0]'
+                }`}
+              >
+                <div className="flex justify-between gap-4 text-[10px] text-[#9CA3AF] mb-1 font-mono uppercase">
+                  <span>{m.sender === 'visitor' ? 'You' : 'Nailed It Dispatch'}</span>
+                  <span>{new Date(m.created_at).toLocaleString()}</span>
+                </div>
+                <p className="leading-relaxed whitespace-pre-wrap">{m.message}</p>
+              </div>
+            ))
+          )}
+        </div>
+
+        <form onSubmit={handleSendThreadMessage} className="flex flex-col sm:flex-row gap-3">
+          <input
+            type="text"
+            value={replyText}
+            onChange={(e) => setReplyText(e.target.value)}
+            placeholder="Write a message to our dispatch team..."
+            className="flex-1 bg-[#111111] border border-white/15 rounded-lg px-4 py-2.5 text-sm text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold"
+          />
+          <button
+            type="submit"
+            disabled={sending || !replyText.trim()}
+            className="bg-brand-gold text-[#0A0A0A] font-heading font-bold uppercase tracking-wider text-xs px-6 py-2.5 rounded-lg hover:opacity-90 disabled:opacity-50 cursor-pointer"
+          >
+            {sending ? 'Sending...' : 'Send Message'}
+          </button>
+        </form>
+      </div>
     </div>
   );
 }
@@ -756,15 +923,25 @@ function PropertiesTab({ properties, userId, session, profile, onRefresh }) {
   const [editingProperty, setEditingProperty] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [form, setForm] = useState({ label: '', address_line1: '', city: 'Rome', state: 'GA', zip: '', area: '', property_type: 'residential' });
+  const [extraForm, setExtraForm] = useState({ tenant_contact: '', gate_code: '', pet_notes: '', year_built_sqft: '', water_shutoff: '', gas_shutoff: '', breaker_panel: '' });
+  const [propertyMetaMap, setPropertyMetaMap] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem(`nips_property_meta_${userId}`) || '{}');
+    } catch {
+      return {};
+    }
+  });
 
   function openAdd() {
     setEditingProperty(null);
     setForm({ label: '', address_line1: '', city: 'Rome', state: 'GA', zip: '', area: '', property_type: 'residential' });
+    setExtraForm({ tenant_contact: '', gate_code: '', pet_notes: '', year_built_sqft: '', water_shutoff: '', gas_shutoff: '', breaker_panel: '' });
     setShowForm(true);
   }
 
   function openEdit(prop) {
     setEditingProperty(prop);
+    const savedExtra = propertyMetaMap[prop.id] || {};
     setForm({
       label: prop.label || '',
       address_line1: prop.address_line1 || '',
@@ -773,6 +950,15 @@ function PropertiesTab({ properties, userId, session, profile, onRefresh }) {
       zip: prop.zip || '',
       area: prop.area || '',
       property_type: prop.property_type || 'residential',
+    });
+    setExtraForm({
+      tenant_contact: savedExtra.tenant_contact || '',
+      gate_code: savedExtra.gate_code || '',
+      pet_notes: savedExtra.pet_notes || '',
+      year_built_sqft: savedExtra.year_built_sqft || '',
+      water_shutoff: savedExtra.water_shutoff || '',
+      gas_shutoff: savedExtra.gas_shutoff || '',
+      breaker_panel: savedExtra.breaker_panel || '',
     });
     setShowForm(true);
   }
@@ -792,6 +978,7 @@ function PropertiesTab({ properties, userId, session, profile, onRefresh }) {
         }, { onConflict: 'id' });
       }
 
+      let savedId = editingProperty?.id;
       if (editingProperty) {
         const { error } = await supabase
           .from('customer_properties')
@@ -801,11 +988,20 @@ function PropertiesTab({ properties, userId, session, profile, onRefresh }) {
         if (error) throw error;
         toast.success('Property updated!');
       } else {
-        const { error } = await supabase
+        const { data: insertedProp, error } = await supabase
           .from('customer_properties')
-          .insert({ ...form, customer_id: userId });
+          .insert({ ...form, customer_id: userId })
+          .select('id')
+          .single();
         if (error) throw error;
+        savedId = insertedProp?.id;
         toast.success('Property registered successfully!');
+      }
+
+      if (savedId) {
+        const nextMeta = { ...propertyMetaMap, [savedId]: extraForm };
+        setPropertyMetaMap(nextMeta);
+        localStorage.setItem(`nips_property_meta_${userId}`, JSON.stringify(nextMeta));
       }
 
       setShowForm(false);
@@ -887,6 +1083,50 @@ function PropertiesTab({ properties, userId, session, profile, onRefresh }) {
               </div>
             </div>
           </div>
+          <div className="pt-2 border-t border-white/10 space-y-3">
+            <p className="text-xs font-bold text-brand-gold uppercase tracking-wider">
+              Access, Tenant &amp; Utility Shutoff Notes (Optional)
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <input
+                className="w-full bg-[#111111] border border-white/15 rounded-lg p-2.5 text-xs text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold"
+                placeholder="Tenant Contact (Name & Phone)"
+                value={extraForm.tenant_contact}
+                onChange={(e) => setExtraForm({ ...extraForm, tenant_contact: e.target.value })}
+              />
+              <input
+                className="w-full bg-[#111111] border border-white/15 rounded-lg p-2.5 text-xs text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold"
+                placeholder="Lockbox / Gate Code"
+                value={extraForm.gate_code}
+                onChange={(e) => setExtraForm({ ...extraForm, gate_code: e.target.value })}
+              />
+              <input
+                className="w-full bg-[#111111] border border-white/15 rounded-lg p-2.5 text-xs text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold"
+                placeholder="Pet Notes (e.g., Dog in backyard)"
+                value={extraForm.pet_notes}
+                onChange={(e) => setExtraForm({ ...extraForm, pet_notes: e.target.value })}
+              />
+              <input
+                className="w-full bg-[#111111] border border-white/15 rounded-lg p-2.5 text-xs text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold"
+                placeholder="Year Built / Sq Ft (e.g., 1998 • 2,400 sq ft)"
+                value={extraForm.year_built_sqft}
+                onChange={(e) => setExtraForm({ ...extraForm, year_built_sqft: e.target.value })}
+              />
+              <input
+                className="w-full bg-[#111111] border border-white/15 rounded-lg p-2.5 text-xs text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold"
+                placeholder="Water Shutoff Location"
+                value={extraForm.water_shutoff}
+                onChange={(e) => setExtraForm({ ...extraForm, water_shutoff: e.target.value })}
+              />
+              <input
+                className="w-full bg-[#111111] border border-white/15 rounded-lg p-2.5 text-xs text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold"
+                placeholder="Gas Shutoff & Breaker Panel Location"
+                value={extraForm.breaker_panel}
+                onChange={(e) => setExtraForm({ ...extraForm, breaker_panel: e.target.value })}
+              />
+            </div>
+          </div>
+
           <div className="flex justify-end pt-2">
             <button type="submit" disabled={submitting} className="bg-brand-gold text-[#0A0A0A] font-heading font-bold uppercase tracking-wider px-6 py-2.5 rounded-lg transition-colors text-xs disabled:opacity-50 cursor-pointer">
               {submitting ? 'Saving...' : editingProperty ? 'Update Property' : 'Save Property'}
@@ -921,6 +1161,16 @@ function PropertiesTab({ properties, userId, session, profile, onRefresh }) {
                 </div>
                 <p className="text-white font-bold text-sm mb-1">{p.address_line1}</p>
                 <p className="text-[#CBD5E1] text-xs mb-3 font-number">{p.city}, {p.state} {p.zip}</p>
+                {propertyMetaMap[p.id] && Object.values(propertyMetaMap[p.id]).some(Boolean) && (
+                  <div className="text-[11px] text-[#CBD5E1] space-y-1 mb-3 bg-[#111111] p-2.5 rounded border border-white/10">
+                    {propertyMetaMap[p.id].tenant_contact && <p><strong className="text-white">Tenant:</strong> {propertyMetaMap[p.id].tenant_contact}</p>}
+                    {propertyMetaMap[p.id].gate_code && <p><strong className="text-white">Access/Gate:</strong> {propertyMetaMap[p.id].gate_code}</p>}
+                    {propertyMetaMap[p.id].pet_notes && <p><strong className="text-white">Pets:</strong> {propertyMetaMap[p.id].pet_notes}</p>}
+                    {propertyMetaMap[p.id].year_built_sqft && <p><strong className="text-white">Specs:</strong> {propertyMetaMap[p.id].year_built_sqft}</p>}
+                    {propertyMetaMap[p.id].water_shutoff && <p><strong className="text-white">Water Shutoff:</strong> {propertyMetaMap[p.id].water_shutoff}</p>}
+                    {propertyMetaMap[p.id].breaker_panel && <p><strong className="text-white">Gas / Breaker:</strong> {propertyMetaMap[p.id].breaker_panel}</p>}
+                  </div>
+                )}
               </div>
               <div className="flex gap-2 pt-2 border-t border-white/10">
                 {p.area && <span className="bg-[#161616] text-[#CBD5E1] px-2.5 py-0.5 rounded text-[11px] font-mono">{p.area}</span>}
@@ -948,6 +1198,10 @@ function SettingsTab({ profile, userEmail, userId, onRefresh }) {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [updatingPassword, setUpdatingPassword] = useState(false);
+  const [newEmail, setNewEmail] = useState(userEmail || '');
+  const [updatingEmail, setUpdatingEmail] = useState(false);
+  const [authorizedContact, setAuthorizedContact] = useState(() => localStorage.getItem(`nips_authorized_contact_${userId}`) || '');
+  const [signingOutAll, setSigningOutAll] = useState(false);
   const [prefs, setPrefs] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem('nips_notify_prefs') || '{"sms":true,"email":true}');
@@ -955,6 +1209,47 @@ function SettingsTab({ profile, userEmail, userId, onRefresh }) {
       return { sms: true, email: true };
     }
   });
+
+  function togglePref(key) {
+    const next = { ...prefs, [key]: !prefs[key] };
+    setPrefs(next);
+    localStorage.setItem('nips_notify_prefs', JSON.stringify(next));
+    toast.success('Notification preference updated.');
+  }
+
+  function saveAuthorizedContact(e) {
+    e.preventDefault();
+    localStorage.setItem(`nips_authorized_contact_${userId}`, authorizedContact.trim());
+    toast.success('Authorized contact saved.');
+  }
+
+  async function handleUpdateEmail(e) {
+    e.preventDefault();
+    const trimmed = newEmail.trim();
+    if (!trimmed || trimmed === userEmail) return;
+    setUpdatingEmail(true);
+    try {
+      const { error } = await supabase.auth.updateUser({ email: trimmed });
+      if (error) throw error;
+      toast.success('Verification email sent to your new address.');
+    } catch (err) {
+      toast.error(err.message || 'Unable to update email.');
+    } finally {
+      setUpdatingEmail(false);
+    }
+  }
+
+  async function handleSignOutAll() {
+    setSigningOutAll(true);
+    try {
+      const { error } = await supabase.auth.signOut({ scope: 'global' });
+      if (error) throw error;
+      toast.success('Signed out of all active sessions.');
+    } catch (err) {
+      toast.error(err.message || 'Unable to sign out all sessions.');
+      setSigningOutAll(false);
+    }
+  }
 
   useEffect(() => {
     setForm({
@@ -1107,6 +1402,98 @@ function SettingsTab({ profile, userEmail, userId, onRefresh }) {
             {updatingPassword ? 'Updating...' : 'Update Password'}
           </button>
         </form>
+      </div>
+
+      {/* NOTIFICATION PREFERENCES, AUTHORIZED CONTACT, EMAIL CHANGE & SESSIONS */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+        <div className="bg-[#0A0A0A] p-6 md:p-8 rounded-xl border border-white/10 space-y-5">
+          <h3 className="text-lg font-heading font-bold uppercase tracking-wider text-brand-gold">
+            Notification Preferences
+          </h3>
+          <div className="space-y-3 text-sm">
+            <label className="flex items-center justify-between p-3 rounded-lg bg-[#111111] border border-white/10 cursor-pointer">
+              <span className="text-white">SMS Dispatch &amp; Arrival Alerts</span>
+              <input
+                type="checkbox"
+                checked={!!prefs.sms}
+                onChange={() => togglePref('sms')}
+                className="accent-brand-gold w-4 h-4"
+              />
+            </label>
+            <label className="flex items-center justify-between p-3 rounded-lg bg-[#111111] border border-white/10 cursor-pointer">
+              <span className="text-white">Email Estimates, Invoices &amp; Vault Receipts</span>
+              <input
+                type="checkbox"
+                checked={!!prefs.email}
+                onChange={() => togglePref('email')}
+                className="accent-brand-gold w-4 h-4"
+              />
+            </label>
+          </div>
+
+          <form onSubmit={saveAuthorizedContact} className="pt-4 border-t border-white/10 space-y-3">
+            <label className="block text-xs font-bold text-[#CBD5E1] uppercase tracking-wider">
+              Authorized Contact / Co-Owner (Optional)
+            </label>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={authorizedContact}
+                onChange={(e) => setAuthorizedContact(e.target.value)}
+                placeholder="Spouse, Property Manager, or Co-Owner name & phone"
+                className="flex-1 bg-[#111111] border border-white/15 rounded-lg px-3 py-2 text-xs text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold"
+              />
+              <button
+                type="submit"
+                className="bg-[#161616] hover:bg-white/10 border border-white/15 text-white font-heading font-bold uppercase tracking-wider px-4 py-2 rounded-lg text-xs cursor-pointer"
+              >
+                Save
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <div className="bg-[#0A0A0A] p-6 md:p-8 rounded-xl border border-white/10 space-y-6">
+          <form onSubmit={handleUpdateEmail} className="space-y-3">
+            <h3 className="text-lg font-heading font-bold uppercase tracking-wider text-brand-gold">
+              Account Email &amp; Sessions
+            </h3>
+            <label className="block text-xs font-bold text-[#CBD5E1] uppercase tracking-wider">
+              Change Login Email
+            </label>
+            <div className="flex gap-2">
+              <input
+                type="email"
+                value={newEmail}
+                onChange={(e) => setNewEmail(e.target.value)}
+                required
+                className="flex-1 bg-[#111111] border border-white/15 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-brand-gold"
+              />
+              <button
+                type="submit"
+                disabled={updatingEmail || !newEmail.trim() || newEmail.trim() === userEmail}
+                className="bg-brand-gold text-[#0A0A0A] font-heading font-bold uppercase tracking-wider px-4 py-2 rounded-lg text-xs disabled:opacity-50 cursor-pointer"
+              >
+                {updatingEmail ? 'Sending...' : 'Update Email'}
+              </button>
+            </div>
+          </form>
+
+          <div className="pt-4 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-bold text-white uppercase tracking-wider">Active Sessions</p>
+              <p className="text-xs text-[#CBD5E1]">Sign out from all browsers and devices.</p>
+            </div>
+            <button
+              type="button"
+              onClick={handleSignOutAll}
+              disabled={signingOutAll}
+              className="border border-red-500/50 text-red-400 hover:bg-red-950/40 font-heading font-bold uppercase tracking-wider px-4 py-2 rounded-lg text-xs cursor-pointer disabled:opacity-50"
+            >
+              {signingOutAll ? 'Signing Out...' : 'Sign Out Everywhere'}
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );

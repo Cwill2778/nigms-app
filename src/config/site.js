@@ -9,6 +9,7 @@ export const SITE_CONFIG = {
   ownerName: 'Charles Willis',
   ownerTitle: 'Owner & Field Operations',
   serviceArea: 'Rome & Floyd County, GA',
+  addressDisplay: 'PO Box 53, Rome, GA 30162-0053',
   hoursDisplay: 'Mon–Fri 7:00 a.m.–7:00 p.m., Sat–Sun 12:00 p.m.–5:00 p.m.',
   diagnosticPolicy: 'Free online/photo estimates · $100 onsite diagnostic credited 100% toward completed work.',
   workmanshipGuarantee: '90-Day Workmanship Guarantee', // Confirm exact duration (e.g. 30-day or 90-day)

@@ -1,5 +1,6 @@
 import useScrollReveal from '../hooks/useScrollReveal';
 import usePageMeta from '../hooks/usePageMeta';
+import { SITE_CONFIG } from '../config/site';
 
 function Terms() {
   useScrollReveal();
@@ -34,7 +35,7 @@ function Terms() {
               <strong className="text-white">2. Permitted Use &amp; Intellectual Property:</strong> All content, logos, photography, service logs, and software on this Site are the property of Nailed It Property Solutions LLC. You may not copy, scrape, redistribute, or use Site materials for commercial purposes without prior written consent.
             </p>
             <p>
-              <strong className="text-white">3. Service Area:</strong> Unless otherwise arranged in writing, field services are provided within Rome and Floyd County, Georgia, and surrounding communities.
+              <strong className="text-white">3. Service Area &amp; Mailing Address:</strong> Unless otherwise arranged in writing, field services are provided within {SITE_CONFIG.serviceArea} and surrounding communities. Official mailing address: {SITE_CONFIG.addressDisplay}.
             </p>
           </div>
         </section>

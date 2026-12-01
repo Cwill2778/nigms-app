@@ -85,7 +85,7 @@ export function RequestRepairModal({ open, onClose, properties = [], userId, def
 
   return (
     <div className="fixed inset-0 z-[110] bg-black/80 backdrop-blur-sm flex items-start justify-center pt-20 sm:pt-24 p-4 overflow-y-auto">
-      <div className="bg-[#111111] border border-brand-gold/40 rounded-2xl max-w-lg w-full p-6 md:p-8 shadow-2xl space-y-5 mb-8 text-white max-h-[85vh] overflow-y-auto">
+      <div className="bg-[#111111] border border-brand-gold/40 rounded-2xl max-w-lg w-full p-6 md:p-8 pb-0 md:pb-0 shadow-2xl space-y-5 mb-8 text-white max-h-[85vh] overflow-y-auto">
         <div className="flex justify-between items-center border-b border-white/10 pb-4">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-lg bg-brand-gold/15 border border-brand-gold/40 flex items-center justify-center text-brand-gold">
@@ -245,7 +245,7 @@ export function RequestRepairModal({ open, onClose, properties = [], userId, def
             )}
           </div>
 
-          <div className="flex justify-end gap-3 pt-3 border-t border-white/10">
+          <div className="sticky bottom-0 bg-[#111111] flex justify-end gap-3 pt-3 pb-6 md:pb-8 border-t border-white/10">
             <button type="button" onClick={onClose} className="px-4 py-2.5 text-xs font-bold uppercase text-[#CBD5E1] hover:text-white cursor-pointer">
               Cancel
             </button>

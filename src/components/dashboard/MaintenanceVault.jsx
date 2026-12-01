@@ -656,6 +656,40 @@ export function MaintenanceVault({ properties = [], userProfile }) {
                     </table>
                   </div>
 
+                  {/* VERIFICATION PHOTO EVIDENCE */}
+                  {(() => {
+                    const attachedPhotos = dossierRecords.flatMap((r) =>
+                      Array.isArray(r.record_attachments)
+                        ? r.record_attachments.map((att, idx) => ({
+                            key: `${r.id}-${idx}`,
+                            url: typeof att === 'string' ? att : att?.url || att?.publicUrl || '',
+                            label: `${r.service_type} (${new Date(r.service_date).toLocaleDateString()})`,
+                          })).filter((p) => p.url)
+                        : []
+                    );
+                    return (
+                      <div className="ledger-avoid-break">
+                        <h3 className="text-[11px] font-black uppercase tracking-wider text-slate-900 mb-1.5">
+                          Verification Photo Evidence
+                        </h3>
+                        {attachedPhotos.length === 0 ? (
+                          <p className="text-[10px] text-slate-500 italic border border-slate-200 rounded px-3 py-2 bg-slate-50">
+                            No photos uploaded for this record
+                          </p>
+                        ) : (
+                          <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                            {attachedPhotos.slice(0, 8).map((photo) => (
+                              <div key={photo.key} className="border border-slate-300 rounded overflow-hidden bg-slate-50">
+                                <img src={photo.url} alt={photo.label} className="w-full h-16 object-cover" />
+                                <p className="text-[8.5px] text-slate-600 px-1.5 py-0.5 truncate">{photo.label}</p>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
+
                   {/* CERTIFICATE SEAL & SIGNATURE BLOCK */}
                   <div className="ledger-avoid-break pt-3 border-t-2 border-slate-300 grid grid-cols-1 sm:grid-cols-2 gap-4 items-end text-xs text-slate-600">
                     <div className="space-y-1">
