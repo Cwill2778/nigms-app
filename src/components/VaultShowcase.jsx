@@ -66,7 +66,7 @@ function VaultShowcase() {
                   Sample Verified Dossier &bull; WO-2026-0418
                 </p>
                 <h3 className="text-white font-heading font-bold text-lg uppercase tracking-wide mt-0.5">
-                  30165 Horseleg Creek Rd &mdash; Kitchen Leak &amp; Drywall Repair
+                  Horseleg Creek Estate Area (30165) &mdash; Kitchen Leak &amp; Drywall Repair
                 </h3>
               </div>
               <div className="flex items-center gap-2 bg-emerald-950/50 border border-emerald-700/40 px-3 py-1.5 rounded-md">

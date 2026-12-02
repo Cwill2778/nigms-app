@@ -135,9 +135,13 @@ export async function refreshAdminTrackingBypass() {
   }
 }
 
+const IGNORED_SYSTEM_PREFIXES = ['/admin', '/.well-known', '/apple-app-site-association'];
+const IGNORED_SYSTEM_EXACT = new Set(['/robots.txt', '/sitemap.xml']);
+
 function shouldSkipTracking(pathOverride) {
-  const path = pathOverride ?? window.location.pathname;
-  if (path.startsWith('/admin')) return true;
+  const path = (pathOverride ?? window.location.pathname ?? '').toLowerCase();
+  if (!path || IGNORED_SYSTEM_EXACT.has(path)) return true;
+  if (IGNORED_SYSTEM_PREFIXES.some((prefix) => path.startsWith(prefix))) return true;
   if (isAdminBypass) return true;
   if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return true;
   return false;

@@ -6,12 +6,13 @@ import deckRebuild from '../assets/deckBeforeAndAfter.webp';
 import miniBarBA from '../assets/miniBarBeforeAndAfter.PNG';
 import outdoorBefore from '../assets/OutdoorSittingAreaBefore.jpg';
 import outdoorAfter from '../assets/OutdoorSittingAreaAfter.jpg';
-import kitchenWallBefore from '../assets/HarveyKitchenWallBefore.jpg';
-import kitchenWallAfter from '../assets/HarveyKitchenWallAfter.jpg';
+import kitchenWallBefore from '../assets/exteriorHouseRoofSidingBefore.jpg';
+import kitchenWallAfter from '../assets/exteriorAfter.jpg';
 import kitchenBefore from '../assets/kitchenBefore_new.jpg';
 import kitchenAfter from '../assets/kitchenAfter_new.jpg';
 import windowsBefore from '../assets/TripleWindowsBefore.jpg';
 import windowsAfter from '../assets/TripleWindowsAfter.jpg';
+import clocktowerBefore from '../assets/storeFront.webp';
 import clocktowerKitchen from '../assets/clocktowerKitchenAptAfter.jpg';
 
 const CATEGORIES = ['All', 'Repairs', 'Carpentry/Decks', 'Turnovers', 'Appliances'];
@@ -42,11 +43,11 @@ const PROJECTS = [
     combinedImage: miniBarBA,
   },
   {
-    id: 'kitchen-wall',
-    title: 'Water-Damaged Wall & Trim Repair',
+    id: 'exterior-restoration',
+    title: 'Exterior Siding & Trim Restoration',
     category: 'Repairs',
     neighborhood: 'Lindale (30147)',
-    summary: 'Drywall replacement, seamless texture match, and fresh paint after plumbing leak.',
+    summary: 'Replaced weathered siding, repaired fascia trim, and applied protective exterior finish.',
     beforeImage: kitchenWallBefore,
     afterImage: kitchenWallAfter,
   },
@@ -83,7 +84,8 @@ const PROJECTS = [
     category: 'Turnovers',
     neighborhood: 'Rome (30161)',
     summary: 'Make-ready paint, hardware, fixture swaps, and appliance readiness between tenants.',
-    combinedImage: clocktowerKitchen,
+    beforeImage: clocktowerBefore,
+    afterImage: clocktowerKitchen,
   },
 ];
 
@@ -136,6 +138,9 @@ function BeforeAfterGallery({ showLinkToResidential = false }) {
           >
             {project.beforeImage && project.afterImage ? (
               <div className="grid grid-cols-2 h-56 shrink-0 relative">
+                <span className="absolute top-3 left-3 z-10 bg-[#0A0A0A]/85 border border-brand-gold/40 text-brand-gold text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded">
+                  {project.category}
+                </span>
                 <div className="relative overflow-hidden border-r border-black">
                   <img src={project.beforeImage} alt={`${project.title} before`} className="w-full h-full object-cover" />
                   <span className="absolute bottom-2 left-2 bg-black/85 text-white text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded">

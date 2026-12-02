@@ -31,7 +31,7 @@ function Privacy() {
         <div>
           <h2 className="text-xl font-heading font-bold uppercase text-brand-gold mb-3">1. Information We Collect</h2>
           <p className="mb-2">
-            When you register for an account, request service via &ldquo;Name Your Price,&rdquo; or enroll in a maintenance subscription, we collect:
+            When you register for an account, request service via &ldquo;Budget Estimator,&rdquo; or enroll in a maintenance subscription, we collect:
           </p>
           <ul className="list-disc pl-5 space-y-1 text-[#CBD5E1]">
             <li><strong>Contact Details:</strong> Your name, email address, and telephone number.</li>

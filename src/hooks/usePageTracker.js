@@ -34,11 +34,21 @@ function getDeviceInfo() {
   return { device, browser, os };
 }
 
+const IGNORED_PATH_PREFIXES = ['/.well-known', '/apple-app-site-association', '/admin'];
+const IGNORED_EXACT_PATHS = new Set(['/robots.txt', '/sitemap.xml']);
+
+function isIgnoredSystemPath(path) {
+  if (!path) return true;
+  const lower = path.toLowerCase();
+  if (IGNORED_EXACT_PATHS.has(lower)) return true;
+  return IGNORED_PATH_PREFIXES.some((prefix) => lower.startsWith(prefix));
+}
+
 function usePageTracker() {
   const { pathname } = useLocation();
 
   useEffect(() => {
-    if (pathname === '/admin') return;
+    if (isIgnoredSystemPath(pathname)) return;
 
     const { device, browser, os } = getDeviceInfo();
 

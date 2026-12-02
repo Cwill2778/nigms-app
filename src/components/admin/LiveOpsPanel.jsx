@@ -276,7 +276,7 @@ export function LiveOpsPanel({ adminProfile, onNavigate }) {
       </div>
 
       {/* Top KPI Bar */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '14px', minWidth: 0 }}>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5 min-w-0">
         {[
           { label: "Today's Revenue", value: formatMoney(todayRevenueCents), icon: DollarSign, accent: '#10b981' },
           { label: 'MTD Revenue', value: formatMoney(mtdRevenueCents), icon: DollarSign, accent: 'var(--admin-accent)' },

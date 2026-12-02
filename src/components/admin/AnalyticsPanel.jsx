@@ -8,6 +8,16 @@ const RANGES = [
   { id: '30d', label: 'Last 30 Days' },
 ];
 
+const IGNORED_EXACT_PATHS = new Set(['/robots.txt', '/sitemap.xml']);
+const IGNORED_PREFIXES = ['/.well-known', '/apple-app-site-association'];
+
+function isIgnoredProbePath(path) {
+  if (!path) return false;
+  const lower = path.toLowerCase();
+  if (IGNORED_EXACT_PATHS.has(lower)) return true;
+  return IGNORED_PREFIXES.some((prefix) => lower.startsWith(prefix));
+}
+
 function formatDuration(seconds) {
   const s = Math.max(0, Math.round(seconds || 0));
   if (s < 60) return `${s}s`;
@@ -80,6 +90,7 @@ export function AnalyticsPanel() {
   const exitMap = {};
   sessions.forEach((s) => {
     const p = s.exit_page || '/';
+    if (isIgnoredProbePath(p)) return;
     exitMap[p] = (exitMap[p] || 0) + 1;
   });
   const topExitPage = Object.entries(exitMap).sort((a, b) => b[1] - a[1])[0]?.[0] || '—';
@@ -115,6 +126,7 @@ export function AnalyticsPanel() {
   const pageMap = {};
   events.forEach((e) => {
     const p = e.page_path || '/';
+    if (isIgnoredProbePath(p)) return;
     if (!pageMap[p]) pageMap[p] = { path: p, views: 0, dwellSum: 0, dwellCount: 0, exits: exitMap[p] || 0 };
     if (e.event_type === 'page_view') {
       pageMap[p].views += 1;
@@ -174,7 +186,7 @@ export function AnalyticsPanel() {
       )}
 
       {/* Summary KPI Bar */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '14px', minWidth: 0 }}>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5 min-w-0">
         {[
           { label: 'Unique Visitors', value: String(uniqueVisitors), icon: Users },
           { label: 'Total Sessions', value: String(totalSessions), icon: Globe },

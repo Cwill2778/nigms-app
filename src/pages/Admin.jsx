@@ -1372,7 +1372,7 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
                     <div className="detail-field"><span className="detail-label">Email</span><a href={`mailto:${selected.email}`}>{selected.email}</a></div>
                     <div className="detail-field"><span className="detail-label">Phone</span>{selected.phone ? <a href={`tel:${selected.phone}`}>{formatPhone(selected.phone)}</a> : '—'}</div>
                     <div className="detail-field"><span className="detail-label">Secondary</span>{selected.secondary_phone ? formatPhone(selected.secondary_phone) : '—'}</div>
-                    <div className="detail-field"><span className="detail-label">Mailing Address</span>{selected.mailing_address ? `${selected.mailing_address}, ${selected.mailing_city || 'Rome'}, ${selected.mailing_state || 'GA'} ${selected.mailing_zip || ''}` : 'Same as property'}</div>
+                    <div className="detail-field"><span className="detail-label">Mailing Address</span>{selected.mailing_address ? `${selected.mailing_address}, ${selected.mailing_city || 'Rome'}, ${selected.mailing_state || 'GA'} ${selected.mailing_zip || ''}` : 'No mailing address on file'}</div>
                     <div className="detail-field"><span className="detail-label">Subscription</span>{tierLabels[selected.subscription_tier]}</div>
                     <div className="detail-field"><span className="detail-label">Customer Since</span>{new Date(selected.created_at).toLocaleDateString()}</div>
                   </div>
@@ -2226,18 +2226,26 @@ function FAQPanel() {
       <table className="admin-table">
         <thead><tr><th>Question</th><th>Status</th><th>Actions</th></tr></thead>
         <tbody>
-          {faqs.map((f) => (
-            <tr key={f.id}>
-              <td>{f.question.substring(0, 60)}...</td>
-              <td>{f.published ? '✅' : '⏸'}</td>
-              <td>
-                <button className="btn-sm" onClick={() => togglePublish(f.id, f.published)}>
-                  {f.published ? 'Hide' : 'Show'}
-                </button>
-                <button className="btn-sm btn-sm--danger" onClick={() => deleteFaq(f.id)}>Delete</button>
+          {faqs.length === 0 ? (
+            <tr>
+              <td colSpan={3} style={{ textAlign: 'center', color: 'var(--admin-text-sub)', padding: '24px' }}>
+                No FAQs added yet. Use the form above to publish your first FAQ.
               </td>
             </tr>
-          ))}
+          ) : (
+            faqs.map((f) => (
+              <tr key={f.id}>
+                <td>{f.question.substring(0, 60)}...</td>
+                <td>{f.published ? '✅' : '⏸'}</td>
+                <td>
+                  <button className="btn-sm" onClick={() => togglePublish(f.id, f.published)}>
+                    {f.published ? 'Hide' : 'Show'}
+                  </button>
+                  <button className="btn-sm btn-sm--danger" onClick={() => deleteFaq(f.id)}>Delete</button>
+                </td>
+              </tr>
+            ))
+          )}
         </tbody>
       </table>
     </>
@@ -2551,12 +2559,15 @@ function CareersPanel() {
 // Settings Panel
 function SettingsPanel() {
   const [promo, setPromo] = useState({ enabled: false, text: '' });
+  const [isLoading, setIsLoading] = useState(true);
   const [savedMsg, setSavedMsg] = useState('');
 
   useEffect(() => {
-    supabase.from('site_settings').select('*').eq('key', 'promo_banner').single().then(({ data }) => {
-      if (data) setPromo(data.value);
-    });
+    supabase.from('site_settings').select('*').eq('key', 'promo_banner').single()
+      .then(({ data }) => {
+        if (data?.value) setPromo(data.value);
+      })
+      .finally(() => setIsLoading(false));
   }, []);
 
   async function savePromo() {
@@ -2568,6 +2579,9 @@ function SettingsPanel() {
   return (
     <>
       <h2>Site &amp; Operations Settings</h2>
+      {isLoading ? (
+        <p className="empty-state" style={{ maxWidth: '640px' }}>Loading site settings...</p>
+      ) : (
       <div className="admin-form" style={{ maxWidth: '640px' }}>
         <label style={{ display: 'inline-flex', alignItems: 'center', gap: '10px', cursor: 'pointer', marginBottom: '8px' }}>
           <input
@@ -2585,6 +2599,7 @@ function SettingsPanel() {
           {savedMsg && <span style={{ color: '#4caf50', fontSize: '0.85rem', fontWeight: 600 }}>{savedMsg}</span>}
         </div>
       </div>
+      )}
 
       <div style={{ marginTop: '32px', padding: '20px', background: 'var(--admin-panel)', border: '1px solid var(--admin-border)', borderRadius: '6px', maxWidth: '640px' }}>
         <h3 style={{ margin: '0 0 12px 0' }}>Active Business Configuration</h3>

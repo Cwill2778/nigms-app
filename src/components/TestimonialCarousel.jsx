@@ -22,16 +22,20 @@ function TestimonialCarousel() {
   }, [testimonials]);
 
   return (
-    <div className="relative w-full max-w-4xl mx-auto min-h-[250px] flex flex-col justify-center items-center">
-      <div className="overflow-hidden w-full relative h-[200px]">
+    <div className="relative w-full max-w-4xl mx-auto min-h-[260px] flex flex-col justify-center items-center py-4">
+      <div className="w-full relative">
         {testimonials.map((t, i) => (
-          <div 
-            key={i} 
-            className={`transition-opacity duration-1000 ease-in-out absolute inset-0 flex flex-col justify-center items-center w-full ${i === current ? 'opacity-100 z-10' : 'opacity-0 pointer-events-none z-0'}`}
+          <div
+            key={i}
+            className={`transition-opacity duration-700 ease-in-out flex flex-col justify-center items-center w-full py-4 ${
+              i === current
+                ? 'relative opacity-100 z-10'
+                : 'absolute inset-0 opacity-0 pointer-events-none z-0'
+            }`}
           >
             <p className="text-brand-gold text-2xl mb-4 tracking-widest">{'★'.repeat(t.stars)}</p>
             <p className="text-xl md:text-2xl text-white font-body italic leading-relaxed text-center mb-6 max-w-3xl px-4">&ldquo;{t.text}&rdquo;</p>
-            <p className="text-[#a0a0a0] font-heading font-bold uppercase tracking-wider">— {t.name}</p>
+            <p className="text-[#CBD5E1] font-heading font-bold uppercase tracking-wider pb-1">&mdash; {t.name}</p>
           </div>
         ))}
       </div>

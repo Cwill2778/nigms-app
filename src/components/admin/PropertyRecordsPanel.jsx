@@ -18,6 +18,8 @@ export function PropertyRecordsPanel() {
   const [equipment, setEquipment] = useState([]);
 
   const [showLogForm, setShowLogForm] = useState(false);
+  const [editingRecord, setEditingRecord] = useState(null);
+  const [viewingRecord, setViewingRecord] = useState(null);
   const [logForm, setLogForm] = useState({
     service_type: 'Routine Maintenance',
     service_date: new Date().toISOString().split('T')[0],
@@ -25,6 +27,11 @@ export function PropertyRecordsPanel() {
     cost: '',
     performed_by: 'Nailed It Property Solutions',
   });
+
+  function formatPerformedBy(name) {
+    if (!name) return 'Nailed It Property Solutions';
+    return name.replace(/Nailed It Property Services/gi, 'Nailed It Property Solutions');
+  }
 
   const [showEqForm, setShowEqForm] = useState(false);
   const [eqForm, setEqForm] = useState({
@@ -118,22 +125,50 @@ export function PropertyRecordsPanel() {
   async function handleAddLog(e) {
     e.preventDefault();
     const costInCents = logForm.cost ? Math.round(parseFloat(logForm.cost) * 100) : null;
-    const { error } = await supabase.from('property_records').insert({
-      property_id: selectedPropertyId,
+    const payload = {
       service_type: logForm.service_type,
       service_date: logForm.service_date,
       description: logForm.description,
       cost: costInCents,
-      performed_by: logForm.performed_by,
+      performed_by: formatPerformedBy(logForm.performed_by),
       verified: true,
-    });
+    };
+
+    const { error } = editingRecord
+      ? await supabase.from('property_records').update(payload).eq('id', editingRecord.id)
+      : await supabase.from('property_records').insert({ ...payload, property_id: selectedPropertyId });
+
     if (error) {
       alert('Error saving record: ' + error.message);
     } else {
       setShowLogForm(false);
-      setLogForm({ ...logForm, description: '', cost: '' });
-      fetchRecords(selectedPropertyId);
+      setEditingRecord(null);
+      setLogForm({
+        service_type: 'Routine Maintenance',
+        service_date: new Date().toISOString().split('T')[0],
+        description: '',
+        cost: '',
+        performed_by: 'Nailed It Property Solutions',
+      });
+      if (selectedPropertyId) fetchRecords(selectedPropertyId);
       fetchRecentFeed();
+    }
+  }
+
+  function startEditRecord(r) {
+    setEditingRecord(r);
+    setLogForm({
+      service_type: r.service_type || 'Routine Maintenance',
+      service_date: (r.service_date || '').split('T')[0] || new Date().toISOString().split('T')[0],
+      description: r.description || '',
+      cost: r.cost ? (r.cost / 100).toFixed(2) : '',
+      performed_by: formatPerformedBy(r.performed_by),
+    });
+    setMode('logs');
+    setActiveTab('logs');
+    setShowLogForm(true);
+    if (r.property_id && r.property_id !== selectedPropertyId) {
+      setSelectedPropertyId(r.property_id);
     }
   }
 
@@ -267,7 +302,7 @@ export function PropertyRecordsPanel() {
           ) : (
             <div style={{ overflowX: 'auto' }}>
               <table className="admin-table">
-                <thead><tr><th>Date</th><th>Property</th><th>Type</th><th>Description</th><th>Performed By</th><th>Cost</th></tr></thead>
+                <thead><tr><th>Date</th><th>Property</th><th>Type</th><th>Description</th><th>Performed By</th><th>Cost</th><th>Actions</th></tr></thead>
                 <tbody>
                   {filteredFeed.map((r) => (
                     <tr key={r.id}>
@@ -275,8 +310,13 @@ export function PropertyRecordsPanel() {
                       <td>{r.customer_properties?.address_line1 || '—'}</td>
                       <td><span style={{ padding: '2px 8px', background: 'var(--admin-panel)', borderRadius: '10px', fontSize: '0.75rem', color: 'var(--accent)' }}>{r.service_type}</span></td>
                       <td>{r.description}</td>
-                      <td>{r.performed_by}</td>
+                      <td>{formatPerformedBy(r.performed_by)}</td>
                       <td>{r.cost ? `$${(r.cost / 100).toFixed(2)}` : '—'}</td>
+                      <td style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                        <button type="button" className="btn-sm" onClick={() => setViewingRecord(r)}>View</button>
+                        <button type="button" className="btn-sm" onClick={() => startEditRecord(r)}>Edit</button>
+                        <button type="button" className="btn-sm btn-sm--danger" onClick={() => deleteRecord(r.id)}>Delete</button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -346,10 +386,12 @@ export function PropertyRecordsPanel() {
                           <td>{new Date(r.service_date).toLocaleDateString()}</td>
                           <td><span style={{ padding: '2px 8px', background: 'var(--admin-panel)', borderRadius: '10px', fontSize: '0.75rem', color: 'var(--accent)' }}>{r.service_type}</span></td>
                           <td>{r.description}</td>
-                          <td>{r.performed_by}</td>
+                          <td>{formatPerformedBy(r.performed_by)}</td>
                           <td>{r.cost ? `$${(r.cost / 100).toFixed(2)}` : '—'}</td>
-                          <td>
-                            <button className="btn-sm btn-sm--danger" onClick={() => deleteRecord(r.id)}>Del</button>
+                          <td style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                            <button type="button" className="btn-sm" onClick={() => setViewingRecord(r)}>View</button>
+                            <button type="button" className="btn-sm" onClick={() => startEditRecord(r)}>Edit</button>
+                            <button type="button" className="btn-sm btn-sm--danger" onClick={() => deleteRecord(r.id)}>Delete</button>
                           </td>
                         </tr>
                       ))}
@@ -431,6 +473,30 @@ export function PropertyRecordsPanel() {
         </div>
       )}
         </>
+      )}
+      {viewingRecord && (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 250, background: 'rgba(0,0,0,0.75)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}>
+          <div style={{ background: 'var(--admin-panel)', border: '1px solid var(--admin-border)', borderRadius: '8px', maxWidth: '520px', width: '100%', padding: '24px', color: 'var(--admin-text)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', borderBottom: '1px solid var(--admin-border)', paddingBottom: '10px' }}>
+              <h3 style={{ margin: 0 }}>Service Record Details</h3>
+              <button type="button" className="btn-sm" onClick={() => setViewingRecord(null)}>Close</button>
+            </div>
+            <div style={{ display: 'grid', gap: '10px', fontSize: '0.88rem' }}>
+              <div><strong>Date:</strong> {new Date(viewingRecord.service_date).toLocaleDateString()}</div>
+              <div><strong>Type:</strong> {viewingRecord.service_type}</div>
+              <div><strong>Performed By:</strong> {formatPerformedBy(viewingRecord.performed_by)}</div>
+              <div><strong>Cost:</strong> {viewingRecord.cost ? `$${(viewingRecord.cost / 100).toFixed(2)}` : 'Included / N/A'}</div>
+              <div>
+                <strong>Description:</strong>
+                <p style={{ margin: '6px 0 0 0', padding: '10px', background: 'var(--admin-bg)', borderRadius: '4px', lineHeight: 1.5 }}>{viewingRecord.description}</p>
+              </div>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '18px' }}>
+              <button type="button" className="btn-sm" onClick={() => { const r = viewingRecord; setViewingRecord(null); startEditRecord(r); }}>Edit Record</button>
+              <button type="button" className="btn-sm btn-sm--danger" onClick={() => { const id = viewingRecord.id; setViewingRecord(null); deleteRecord(id); }}>Delete</button>
+            </div>
+          </div>
+        </div>
       )}
     </>
   );

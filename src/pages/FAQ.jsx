@@ -80,7 +80,10 @@ function FAQ() {
         {loading ? (
           <div className="space-y-4">
             {[1, 2, 3, 4].map((n) => (
-              <div key={n} className="h-16 rounded-lg bg-[#111111] animate-pulse border border-white/10" />
+              <div key={n} className="rounded-lg bg-[#111111] border border-white/10 px-6 py-5 flex items-center justify-between animate-pulse">
+                <div className="h-4 w-2/3 bg-white/10 rounded" />
+                <div className="h-4 w-4 bg-brand-gold/30 rounded-full" />
+              </div>
             ))}
           </div>
         ) : filteredFaqs.length > 0 ? (

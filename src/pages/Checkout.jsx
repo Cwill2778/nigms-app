@@ -172,7 +172,11 @@ function Checkout() {
 
           <p className="text-xs text-[#CBD5E1] flex items-center justify-center gap-1.5 mt-5">
             <Lock className="w-3.5 h-3.5 text-brand-gold" />
-            <span>Hosted checkout powered by Stripe &bull; Cancel anytime</span>
+            <span>
+              {['core', 'advanced', 'premier'].includes(tier)
+                ? 'Hosted checkout powered by Stripe · Cancel anytime'
+                : 'One-time secure payment via Stripe · 90-Day Workmanship Guarantee'}
+            </span>
           </p>
         </div>
       </div>
