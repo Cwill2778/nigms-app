@@ -17,6 +17,9 @@ export function WorkOrdersPanel() {
   const [view, setView] = useState('list');
   const [layoutMode, setLayoutMode] = useState('list'); // list | schedule
   const [selected, setSelected] = useState(null);
+  const [detailTitle, setDetailTitle] = useState('');
+  const [detailDescription, setDetailDescription] = useState('');
+  const [savingDetails, setSavingDetails] = useState(false);
   const [filterStatus, setFilterStatus] = useState('all');
   const [filterPriority, setFilterPriority] = useState('all');
   const [filterZone, setFilterZone] = useState('all');
@@ -104,7 +107,20 @@ export function WorkOrdersPanel() {
 
   function openDetail(wo) {
     setSelected(wo);
+    setDetailTitle(wo.title || '');
+    setDetailDescription(wo.description || '');
     setView('detail');
+  }
+
+  async function saveTitleAndDescription(e) {
+    e.preventDefault();
+    if (!selected || !detailTitle.trim()) return;
+    setSavingDetails(true);
+    await updateField(selected.id, {
+      title: detailTitle.trim(),
+      description: detailDescription.trim(),
+    });
+    setSavingDetails(false);
   }
 
   const zones = Array.from(new Set([...SERVICE_ZONES.map((z) => z.name), ...orders.map((o) => o.properties?.zone).filter(Boolean)]));
@@ -285,8 +301,19 @@ export function WorkOrdersPanel() {
             {view === 'detail' && selected && (
               <>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '24px', borderBottom: '1px solid var(--admin-border)', paddingBottom: '16px', gap: '12px', flexWrap: 'wrap' }}>
-                  <div>
-                    <h2 style={{ margin: '0 0 8px 0' }}>{selected.title}</h2>
+                  <div style={{ flex: '1 1 280px' }}>
+                    <input
+                      type="text"
+                      value={detailTitle}
+                      onChange={(e) => setDetailTitle(e.target.value)}
+                      onBlur={() => {
+                        if (detailTitle.trim() && detailTitle.trim() !== selected.title) {
+                          updateField(selected.id, { title: detailTitle.trim() });
+                        }
+                      }}
+                      aria-label="Work order title"
+                      style={{ width: '100%', fontSize: '1.25rem', fontWeight: 700, padding: '6px 10px', marginBottom: '8px', background: 'var(--admin-bg)', color: 'var(--admin-text)', border: '1px solid var(--admin-border)', borderRadius: '4px' }}
+                    />
                     <div style={{ display: 'flex', gap: '12px', fontSize: '0.8rem', flexWrap: 'wrap' }}>
                       <span style={{ color: PRIORITY_COLORS[selected.priority] }}>{selected.priority.toUpperCase()}</span>
                       <span>{selected.properties?.address_line_1 || 'No Property'}</span>
@@ -307,7 +334,20 @@ export function WorkOrdersPanel() {
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '24px' }}>
                   <div>
                     <h3 style={{ fontSize: '1rem', marginBottom: '12px', borderBottom: '1px solid var(--admin-border)', paddingBottom: '8px' }}>Details</h3>
-                    <p style={{ background: 'var(--admin-bg)', padding: '16px', borderRadius: '4px', fontSize: '0.9rem', lineHeight: 1.6 }}>{selected.description}</p>
+                    <form onSubmit={saveTitleAndDescription} style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      <textarea
+                        value={detailDescription}
+                        onChange={(e) => setDetailDescription(e.target.value)}
+                        rows={4}
+                        placeholder="Work order description..."
+                        style={{ width: '100%', padding: '12px', background: 'var(--admin-bg)', color: 'var(--admin-text)', border: '1px solid var(--admin-border)', borderRadius: '4px', fontSize: '0.9rem', lineHeight: 1.5 }}
+                      />
+                      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                        <button type="submit" className="btn-sm" disabled={savingDetails || !detailTitle.trim()}>
+                          {savingDetails ? 'Saving...' : 'Save Title & Description'}
+                        </button>
+                      </div>
+                    </form>
 
                     <h3 style={{ fontSize: '1rem', marginTop: '24px', marginBottom: '12px', borderBottom: '1px solid var(--admin-border)', paddingBottom: '8px' }}>Technician Notes</h3>
                     <textarea

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
 import {
   LayoutDashboard, Inbox, Wrench, Users, ShieldCheck, Box, CreditCard,
@@ -60,6 +60,8 @@ function Admin() {
   const [globalSearch, setGlobalSearch] = useState('');
   const [searchResults, setSearchResults] = useState([]);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [isSearching, setIsSearching] = useState(false);
+  const searchRef = useRef(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -115,16 +117,32 @@ function Admin() {
     }
   }
 
+  useEffect(() => {
+    function handleOutsideClick(e) {
+      if (searchRef.current && !searchRef.current.contains(e.target)) {
+        setSearchOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, []);
+
   // Global header search across customers, quotes, and contact forms
   useEffect(() => {
     const q = globalSearch.trim();
     if (!session || q.length < 2) {
       setSearchResults([]);
+      setIsSearching(false);
       return;
     }
+    setIsSearching(true);
     const timer = setTimeout(async () => {
       const [{ data: custs }, { data: quotes }, { data: contacts }] = await Promise.all([
-        supabase.from('customers').select('id, first_name, last_name, email').or(`first_name.ilike.%${q}%,last_name.ilike.%${q}%,email.ilike.%${q}%`).limit(4),
+        supabase
+          .from('customers')
+          .select('id, first_name, last_name, email, account_number, phone')
+          .or(`first_name.ilike.%${q}%,last_name.ilike.%${q}%,email.ilike.%${q}%,account_number.ilike.%${q}%,phone.ilike.%${q}%`)
+          .limit(6),
         supabase.from('name_your_price').select('id, customer_name, offered_price').ilike('customer_name', `%${q}%`).limit(3),
         supabase.from('contact_submissions').select('id, name, phone, email').or(`name.ilike.%${q}%,email.ilike.%${q}%`).limit(3),
       ]);
@@ -132,8 +150,9 @@ function Admin() {
         ...(custs || []).map((c) => ({
           id: `c-${c.id}`,
           type: 'Customer',
-          label: `${c.first_name} ${c.last_name}`,
-          sub: c.email,
+          label: `${c.first_name || ''} ${c.last_name || ''}`.trim() || c.email,
+          sub: [c.account_number, c.email].filter(Boolean).join(' · '),
+          queryValue: c.email || `${c.first_name || ''} ${c.last_name || ''}`.trim(),
           tab: 'crm',
           subtab: '',
         })),
@@ -155,6 +174,7 @@ function Admin() {
         })),
       ];
       setSearchResults(results);
+      setIsSearching(false);
       setSearchOpen(true);
     }, 250);
     return () => clearTimeout(timer);
@@ -348,10 +368,12 @@ function Admin() {
         {/* Slim Top Utility Bar */}
         <div className="admin-top-bar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '16px', padding: '12px 32px', borderBottom: '1px solid var(--admin-border)', background: 'var(--admin-panel)', flexWrap: 'wrap' }}>
           <form
+            ref={searchRef}
             onSubmit={(e) => {
               e.preventDefault();
               if (searchResults.length > 0) {
                 const top = searchResults[0];
+                if (top.queryValue) setGlobalSearch(top.queryValue);
                 setSearchOpen(false);
                 goToTab(top.tab, top.subtab);
               } else if (globalSearch.trim()) {
@@ -365,14 +387,16 @@ function Admin() {
             <input
               type="text"
               value={globalSearch}
-              onFocus={() => searchResults.length > 0 && setSearchOpen(true)}
+              onFocus={() => globalSearch.trim().length >= 2 && setSearchOpen(true)}
               onChange={(e) => { setGlobalSearch(e.target.value); setSearchOpen(true); }}
               placeholder="Search customers, leads, or jump to CRM..."
               style={{ width: '100%', padding: '7px 12px 7px 34px', background: 'var(--admin-bg)', color: 'var(--admin-text)', border: '1px solid var(--admin-border)', borderRadius: '4px', fontSize: '0.82rem' }}
             />
             {searchOpen && globalSearch.trim().length >= 2 && (
               <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, marginTop: '4px', background: 'var(--admin-panel)', border: '1px solid var(--admin-border)', borderRadius: '6px', boxShadow: '0 12px 28px rgba(0,0,0,0.6)', zIndex: 200, maxHeight: '280px', overflowY: 'auto' }}>
-                {searchResults.length === 0 ? (
+                {isSearching ? (
+                  <div style={{ padding: '10px 12px', fontSize: '0.8rem', color: 'var(--admin-text-sub)' }}>Searching...</div>
+                ) : searchResults.length === 0 ? (
                   <div style={{ padding: '10px 12px', fontSize: '0.8rem', color: 'var(--admin-text-sub)' }}>No matches found. Press Enter to filter CRM.</div>
                 ) : (
                   searchResults.map((res) => (
@@ -380,6 +404,7 @@ function Admin() {
                       key={res.id}
                       type="button"
                       onClick={() => {
+                        if (res.queryValue) setGlobalSearch(res.queryValue);
                         setSearchOpen(false);
                         goToTab(res.tab, res.subtab);
                       }}
@@ -611,11 +636,11 @@ function BillingPanel() {
 
   const tierMeta = {
     core: { label: 'Core ($49/mo)', price: 49, hours: 0 },
-    advanced: { label: 'Advanced ($129/mo)', price: 129, hours: 5 },
-    premier: { label: 'Premier ($199/mo)', price: 199, hours: 8 },
+    advanced: { label: 'Advanced ($129/mo)', price: 129, hours: 2 },
+    premier: { label: 'Premier ($199/mo)', price: 199, hours: 5 },
     // Legacy fallbacks if old rows exist in DB
     essential: { label: 'Core / Legacy ($49/mo)', price: 49, hours: 0 },
-    proactive: { label: 'Premier / Legacy ($199/mo)', price: 199, hours: 8 },
+    proactive: { label: 'Premier / Legacy ($199/mo)', price: 199, hours: 5 },
   };
 
   const normalizeTier = (t) => {
@@ -2578,7 +2603,9 @@ function SettingsPanel() {
 // Chat Panel
 function ChatPanel({ adminProfile }) {
   const [conversations, setConversations] = useState([]);
+  const [loadingConvos, setLoadingConvos] = useState(true);
   const [activeConvo, setActiveConvo] = useState(null);
+  const activeConvoRef = useRef(null);
   const [messages, setMessages] = useState([]);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [chatError, setChatError] = useState('');
@@ -2590,15 +2617,20 @@ function ChatPanel({ adminProfile }) {
   const [lookupLoading, setLookupLoading] = useState(false);
 
   useEffect(() => {
+    activeConvoRef.current = activeConvo;
+  }, [activeConvo]);
+
+  useEffect(() => {
     fetchConversations();
 
+    const channelName = `admin-chat-${Math.random().toString(36).slice(2, 9)}`;
     const channel = supabase
-      .channel('admin-chat')
+      .channel(channelName)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_conversations' }, () => {
         fetchConversations();
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_messages' }, (payload) => {
-        if (activeConvo && payload.new && payload.new.conversation_id === activeConvo) {
+        if (activeConvoRef.current && payload.new && payload.new.conversation_id === activeConvoRef.current) {
           setMessages((prev) => {
             if (prev.some(m => m.id === payload.new.id)) return prev;
             return [...prev, payload.new];
@@ -2609,7 +2641,7 @@ function ChatPanel({ adminProfile }) {
       .subscribe();
 
     return () => { supabase.removeChannel(channel); };
-  }, [activeConvo]);
+  }, []);
 
   async function fetchConversations() {
     const { data, error } = await supabase
@@ -2618,6 +2650,7 @@ function ChatPanel({ adminProfile }) {
       .order('updated_at', { ascending: false });
     if (error) {
       setChatError(error.message);
+      setLoadingConvos(false);
       return;
     }
     const sorted = [...(data || [])].sort((a, b) => {
@@ -2626,6 +2659,7 @@ function ChatPanel({ adminProfile }) {
       return new Date(b.updated_at || b.created_at) - new Date(a.updated_at || a.created_at);
     });
     setConversations(sorted);
+    setLoadingConvos(false);
   }
 
   async function openConvo(id) {
@@ -2699,9 +2733,14 @@ function ChatPanel({ adminProfile }) {
 
   return (
     <div style={{ display: 'flex', gap: '16px', minHeight: '400px', minWidth: 0, flexWrap: 'wrap' }}>
-      <div style={{ width: '210px', flexShrink: 0, borderRight: '1px solid var(--admin-border)', paddingRight: '12px' }}>
+      <div style={{ width: '200px', flex: '0 1 200px', borderRight: '1px solid var(--admin-border)', paddingRight: '12px' }}>
         <h3 style={{ marginBottom: '12px' }}>Conversations</h3>
-        {conversations.length === 0 && <p style={{ fontSize: '0.8rem' }}>No conversations yet.</p>}
+        {chatError && !activeConvo && <p style={{ color: '#f44336', fontSize: '0.78rem', marginBottom: '8px' }}>{chatError}</p>}
+        {loadingConvos ? (
+          <p style={{ fontSize: '0.8rem', color: 'var(--admin-text-sub)' }}>Loading conversations...</p>
+        ) : conversations.length === 0 ? (
+          <p style={{ fontSize: '0.8rem' }}>No conversations yet.</p>
+        ) : null}
         {conversations.map((c) => (
           <button
             key={c.id}
@@ -2728,12 +2767,12 @@ function ChatPanel({ adminProfile }) {
           </button>
         ))}
       </div>
-      <div style={{ flex: 1, minWidth: 0, display: 'flex', gap: '16px', flexWrap: 'wrap' }}>
+      <div style={{ flex: '1 1 300px', minWidth: 0, display: 'flex', gap: '16px', flexWrap: 'wrap' }}>
         {!activeConvo ? (
           <p style={{ fontSize: '0.85rem', color: 'var(--admin-text-sub)' }}>Select a conversation to view messages.</p>
         ) : (
           <>
-            <div style={{ flex: '2 1 280px', minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+            <div style={{ flex: '2 1 260px', minWidth: '240px', display: 'flex', flexDirection: 'column' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', gap: '8px', flexWrap: 'wrap' }}>
                 <h3 style={{ margin: 0 }}>Messages</h3>
                 <button
@@ -2788,25 +2827,25 @@ function ChatPanel({ adminProfile }) {
                   );
                 })}
               </div>
-              <form onSubmit={sendReply} style={{ display: 'flex', gap: '8px', minWidth: 0 }}>
+              <form onSubmit={sendReply} style={{ display: 'flex', gap: '8px', minWidth: 0, flexWrap: 'wrap' }}>
                 <input
                   value={reply}
                   onChange={(e) => setReply(e.target.value)}
                   placeholder="Type a reply..."
-                  style={{ flex: 1, minWidth: 0, width: '100%', padding: '10px 12px', border: '1px solid var(--admin-border)', borderRadius: '2px', background: 'var(--admin-panel)', color: 'var(--admin-text)', fontSize: '0.85rem' }}
+                  style={{ flex: '1 1 180px', minWidth: '180px', width: '100%', padding: '10px 12px', border: '1px solid var(--admin-border)', borderRadius: '2px', background: 'var(--admin-panel)', color: 'var(--admin-text)', fontSize: '0.85rem' }}
                 />
                 <button type="submit" className="cta-button" style={{ padding: '10px 14px', fontSize: '0.8rem', flexShrink: 0 }}>Send</button>
               </form>
             </div>
 
-            <div style={{ flex: '1 1 200px', minWidth: 0, borderLeft: '1px solid var(--admin-border)', paddingLeft: '14px', overflow: 'hidden' }}>
+            <div style={{ flex: '1 1 220px', minWidth: '220px', borderLeft: '1px solid var(--admin-border)', paddingLeft: '14px', overflow: 'hidden' }}>
               <h3 style={{ marginBottom: '12px' }}>Customer Lookup</h3>
-              <form onSubmit={(e) => { e.preventDefault(); handleLookup(); }} style={{ display: 'flex', gap: '6px', marginBottom: '16px', minWidth: 0, width: '100%' }}>
+              <form onSubmit={(e) => { e.preventDefault(); handleLookup(); }} style={{ display: 'flex', gap: '6px', marginBottom: '16px', minWidth: 0, width: '100%', flexWrap: 'wrap' }}>
                 <input
                   value={lookupEmail}
                   onChange={(e) => setLookupEmail(e.target.value)}
                   placeholder="Email..."
-                  style={{ flex: 1, minWidth: 0, width: '100%', padding: '6px 8px', border: '1px solid var(--admin-border)', borderRadius: '2px', background: 'var(--admin-panel)', color: 'var(--admin-text)', fontSize: '0.8rem' }}
+                  style={{ flex: '1 1 140px', minWidth: '140px', width: '100%', padding: '6px 8px', border: '1px solid var(--admin-border)', borderRadius: '2px', background: 'var(--admin-panel)', color: 'var(--admin-text)', fontSize: '0.8rem' }}
                 />
                 <button type="submit" className="cta-button" style={{ padding: '6px 10px', fontSize: '0.7rem', flexShrink: 0 }}>Search</button>
               </form>

@@ -168,7 +168,13 @@ function Login() {
 
               <div className="mt-8 pt-6 border-t border-white/10 text-center">
                 <p className="text-[#CBD5E1] font-body text-sm">
-                  Don&rsquo;t have an account? <Link to="/signup" className="text-brand-gold hover:text-white transition-colors ml-2 font-bold tracking-wider uppercase">Create one</Link>
+                  Don&rsquo;t have an account?{' '}
+                  <Link
+                    to={searchParams.get('redirect') ? `/signup?redirect=${encodeURIComponent(searchParams.get('redirect'))}` : '/signup'}
+                    className="text-brand-gold hover:text-white transition-colors ml-2 font-bold tracking-wider uppercase"
+                  >
+                    Create one
+                  </Link>
                 </p>
               </div>
             </>

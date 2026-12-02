@@ -43,6 +43,8 @@ export function LiveOpsPanel({ adminProfile, onNavigate }) {
   const [openOrders, setOpenOrders] = useState([]);
   const [paidInvoices, setPaidInvoices] = useState([]);
   const [mtdLaborHours, setMtdLaborHours] = useState(0);
+  const [mtdLaborPackCents, setMtdLaborPackCents] = useState(0);
+  const [activeSubMrrCents, setActiveSubMrrCents] = useState(0);
   const [feedFilter, setFeedFilter] = useState('all');
   const [realtimeStatus, setRealtimeStatus] = useState('connecting'); // 'live' | 'connecting' | 'offline'
 
@@ -63,12 +65,14 @@ export function LiveOpsPanel({ adminProfile, onNavigate }) {
       { data: woData },
       { data: blockData },
       { data: invData },
+      { data: subCustData },
     ] = await Promise.all([
       supabase.from('admin_activity_feed').select('*').order('created_at', { ascending: false }).limit(60),
       supabase.from('tech_presence').select('*').order('updated_at', { ascending: false }),
       supabase.from('work_orders').select('id, title, status, priority').not('status', 'in', '("completed","cancelled")').order('created_at', { ascending: false }),
-      supabase.from('labor_block_purchases').select('total_hours, created_at').gte('created_at', startOfMonth.toISOString()),
+      supabase.from('labor_block_purchases').select('total_hours, price_cents, created_at').gte('created_at', startOfMonth.toISOString()),
       supabase.from('billing_invoices').select('amount_cents, billed_at').eq('status', 'paid').gte('billed_at', startOfMonth.toISOString()),
+      supabase.from('customers').select('subscription_tier, subscription_status').neq('subscription_tier', 'none'),
     ]);
 
     setFeed(feedData || []);
@@ -77,6 +81,20 @@ export function LiveOpsPanel({ adminProfile, onNavigate }) {
     setPaidInvoices(invData || []);
     const hoursSum = (blockData || []).reduce((acc, row) => acc + (Number(row.total_hours) || 0), 0);
     setMtdLaborHours(hoursSum);
+
+    const packPriceByHours = { 5: 42500, 10: 80000, 20: 150000 };
+    const packCents = (blockData || []).reduce((acc, row) => {
+      if (row.price_cents) return acc + Number(row.price_cents);
+      return acc + (packPriceByHours[Number(row.total_hours)] || 0);
+    }, 0);
+    setMtdLaborPackCents(packCents);
+
+    const tierPriceCents = { core: 4900, essential: 4900, advanced: 12900, premier: 19900, proactive: 19900 };
+    const mrrCents = (subCustData || []).reduce((acc, c) => {
+      if (c.subscription_status && c.subscription_status !== 'active') return acc;
+      return acc + (tierPriceCents[c.subscription_tier] || 0);
+    }, 0);
+    setActiveSubMrrCents(mrrCents);
 
     if (adminProfile?.id && techData) {
       const mine = techData.find((t) => t.tech_id === adminProfile.id);
@@ -198,7 +216,8 @@ export function LiveOpsPanel({ adminProfile, onNavigate }) {
   const invoiceMtdCents = paidInvoices.reduce((sum, inv) => sum + (inv.amount_cents || 0), 0);
 
   const todayRevenueCents = feedTodayRevenueCents > 0 ? feedTodayRevenueCents : invoiceTodayCents;
-  const mtdRevenueCents = feedMtdRevenueCents > 0 ? feedMtdRevenueCents : invoiceMtdCents;
+  const collectedMtdCents = Math.max(feedMtdRevenueCents, invoiceMtdCents);
+  const mtdRevenueCents = collectedMtdCents > 0 ? collectedMtdCents : (activeSubMrrCents + mtdLaborPackCents);
 
   const activeTechsCount = techs.filter((t) => ['available', 'en_route', 'on_site'].includes(t.status)).length;
 

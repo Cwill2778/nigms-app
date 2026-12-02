@@ -216,13 +216,21 @@ function Contact() {
               Upload photos or short videos below. Great for standard repairs, drywall, doors, fixtures, and punch lists where we can quote from photos within 2 business hours.
             </p>
           </div>
-          <div className="bg-[#111111] border border-white/15 rounded-xl p-6">
-            <span className="text-[11px] font-bold uppercase tracking-widest text-emerald-400">Option 2 &bull; In-Person</span>
-            <h3 className="text-xl text-white font-heading font-bold uppercase tracking-wide mt-1 mb-2 font-number">$100 Onsite Evaluation (100% Credited)</h3>
-            <p className="text-sm text-[#CBD5E1] leading-relaxed">
-              Best for hidden leaks, appliance diagnostics, structural checks, or multi-room scopes. Your <span className="font-number font-bold text-white">$100</span> fee is credited <span className="font-number font-bold text-white">100%</span> toward your completed repair.
-            </p>
-          </div>
+          <Link
+            to="/checkout?tier=diagnostic"
+            className="block group bg-[#111111] border border-emerald-500/40 hover:border-emerald-400 rounded-xl p-6 transition-all hover:bg-[#151a18] flex flex-col justify-between"
+          >
+            <div>
+              <span className="text-[11px] font-bold uppercase tracking-widest text-emerald-400">Option 2 &bull; In-Person</span>
+              <h3 className="text-xl text-white group-hover:text-emerald-300 font-heading font-bold uppercase tracking-wide mt-1 mb-2 font-number transition-colors">$100 Onsite Evaluation (100% Credited)</h3>
+              <p className="text-sm text-[#CBD5E1] leading-relaxed mb-4">
+                Best for hidden leaks, appliance diagnostics, structural checks, or multi-room scopes. Your <span className="font-number font-bold text-white">$100</span> fee is credited <span className="font-number font-bold text-white">100%</span> toward your completed repair.
+              </p>
+            </div>
+            <span className="inline-flex items-center justify-center bg-emerald-500/15 group-hover:bg-emerald-500 text-emerald-300 group-hover:text-[#0A0A0A] border border-emerald-500/40 font-heading font-bold uppercase tracking-wider text-xs px-4 py-2.5 rounded-lg transition-all w-fit">
+              Book $100 Onsite Evaluation &rarr;
+            </span>
+          </Link>
         </div>
       </section>
 

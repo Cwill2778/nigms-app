@@ -65,25 +65,49 @@ export function CertifiedRecordBuilder({
     setSnapshotMsg('');
 
     try {
+      let { data: crmCustomer } = await supabase
+        .from('customers')
+        .select('*')
+        .eq('id', selectedCustomerId)
+        .maybeSingle();
+
+      let profile = null;
+      if (crmCustomer?.email) {
+        const { data: profMatch } = await supabase
+          .from('customer_profiles')
+          .select('*')
+          .ilike('email', crmCustomer.email)
+          .maybeSingle();
+        profile = profMatch || null;
+      } else {
+        const { data: profById } = await supabase
+          .from('customer_profiles')
+          .select('*')
+          .eq('id', selectedCustomerId)
+          .maybeSingle();
+        profile = profById || null;
+        if (profile?.email) {
+          const { data: crmMatch } = await supabase
+            .from('customers')
+            .select('*')
+            .ilike('email', profile.email)
+            .maybeSingle();
+          crmCustomer = crmMatch || null;
+        }
+      }
+
+      const portalCustomerId = profile?.id || selectedCustomerId;
       const [
-        { data: profile },
         { data: subs },
         { data: blocks },
         { data: invoices },
         { data: portalProps },
       ] = await Promise.all([
-        supabase.from('customer_profiles').select('*').eq('id', selectedCustomerId).maybeSingle(),
-        supabase.from('customer_subscriptions').select('*, subscription_tiers(*)').eq('customer_id', selectedCustomerId).order('created_at', { ascending: false }),
-        supabase.from('labor_block_purchases').select('*').eq('customer_id', selectedCustomerId).order('created_at', { ascending: false }),
-        supabase.from('billing_invoices').select('*').eq('customer_id', selectedCustomerId).order('billed_at', { ascending: false }),
-        supabase.from('customer_properties').select('*').eq('customer_id', selectedCustomerId).order('created_at', { ascending: true }),
+        supabase.from('customer_subscriptions').select('*, subscription_tiers(*)').eq('customer_id', portalCustomerId).order('created_at', { ascending: false }),
+        supabase.from('labor_block_purchases').select('*').eq('customer_id', portalCustomerId).order('created_at', { ascending: false }),
+        supabase.from('billing_invoices').select('*').eq('customer_id', portalCustomerId).order('billed_at', { ascending: false }),
+        supabase.from('customer_properties').select('*').eq('customer_id', portalCustomerId).order('created_at', { ascending: true }),
       ]);
-
-      let crmCustomer = null;
-      if (profile?.email) {
-        const { data: crmMatch } = await supabase.from('customers').select('*').ilike('email', profile.email).maybeSingle();
-        crmCustomer = crmMatch || null;
-      }
 
       let crmProps = [];
       let crmAssets = [];

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Eye, EyeOff } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import usePageMeta from '../hooks/usePageMeta';
@@ -7,6 +7,9 @@ import usePageMeta from '../hooks/usePageMeta';
 function Signup() {
   usePageMeta('Create Account | Nailed It Property Solutions', 'Create a new Nailed It Property Solutions account.');
 
+  const [searchParams] = useSearchParams();
+  const redirectParam = searchParams.get('redirect');
+  const safeRedirect = redirectParam && redirectParam.startsWith('/') ? redirectParam : '/dashboard';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -39,7 +42,7 @@ function Signup() {
         email,
         password,
         options: {
-          emailRedirectTo: `${window.location.origin}/dashboard`,
+          emailRedirectTo: `${window.location.origin}${safeRedirect}`,
           data: {
             first_name: firstName,
             last_name: lastName
@@ -50,9 +53,9 @@ function Signup() {
       if (signUpError) throw signUpError;
 
       if (data.session) {
-        navigate('/dashboard');
+        navigate(safeRedirect);
       } else if (data.user) {
-        navigate('/check-email', { state: { email } });
+        navigate('/check-email', { state: { email, redirect: safeRedirect } });
       }
     } catch (error) {
       console.error('Signup error:', error);

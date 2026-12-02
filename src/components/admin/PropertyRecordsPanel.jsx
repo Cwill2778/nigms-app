@@ -59,7 +59,10 @@ export function PropertyRecordsPanel() {
   }, [selectedPropertyId]);
 
   async function fetchCustomers() {
-    const { data } = await supabase.from('customer_profiles').select('id, first_name, last_name, email').order('last_name');
+    const { data } = await supabase
+      .from('customers')
+      .select('id, first_name, last_name, email, account_number')
+      .order('last_name');
     setCustomers(data || []);
   }
 
@@ -75,8 +78,31 @@ export function PropertyRecordsPanel() {
   }
 
   async function fetchProperties(customerId) {
-    const { data } = await supabase.from('customer_properties').select('*').eq('customer_id', customerId);
-    setProperties(data || []);
+    const cust = customers.find((c) => c.id === customerId);
+    let portalId = customerId;
+    if (cust?.email) {
+      const { data: prof } = await supabase
+        .from('customer_profiles')
+        .select('id')
+        .ilike('email', cust.email)
+        .maybeSingle();
+      if (prof?.id) portalId = prof.id;
+    }
+    const [{ data: portalProps }, { data: crmProps }] = await Promise.all([
+      supabase.from('customer_properties').select('*').eq('customer_id', portalId),
+      supabase.from('properties').select('*').eq('owner_id', customerId),
+    ]);
+    const combined = [...(portalProps || [])];
+    for (const cp of crmProps || []) {
+      const addr = cp.address_line_1 || '';
+      if (!combined.some((p) => (p.address_line1 || '').toLowerCase() === addr.toLowerCase())) {
+        combined.push({
+          ...cp,
+          address_line1: addr,
+        });
+      }
+    }
+    setProperties(combined);
   }
 
   async function fetchRecords(propertyId) {
