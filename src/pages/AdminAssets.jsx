@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
+import { UpcomingPmDuePanel } from '../components/admin/UpcomingPmDuePanel';
 
 const CATEGORIES = ['hvac', 'plumbing', 'electrical', 'structural', 'appliance', 'exterior', 'roofing', 'flooring', 'other'];
 const CONDITIONS = ['good', 'fair', 'poor', 'failed', 'unknown'];
@@ -208,6 +209,8 @@ export function AssetsPanel() {
         <h2>Assets ({filtered.length})</h2>
         <button className="cta-button" style={{ padding: '8px 16px', fontSize: '0.8rem' }} onClick={() => { resetForm(); setView('add'); }}>+ Add Asset</button>
       </div>
+
+      <UpcomingPmDuePanel onScheduled={fetchAssets} />
 
       {(overdueCount > 0 || dueSoonCount > 0) && (
         <div style={{ display: 'flex', gap: '12px', marginBottom: '16px', flexWrap: 'wrap' }}>

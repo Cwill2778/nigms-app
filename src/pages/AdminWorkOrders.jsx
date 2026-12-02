@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 import { SERVICE_ZONES } from '../config/serviceZones';
 import { DispatchCalendar } from '../components/admin/DispatchCalendar';
 import { WorkOrderFieldSheet } from '../components/admin/WorkOrderFieldSheet';
+import { UpcomingPmDuePanel } from '../components/admin/UpcomingPmDuePanel';
 
 const STATUS_COLORS = { pending: '#ff8a00', scheduled: '#2196f3', in_progress: '#9c27b0', completed: '#4caf50', cancelled: '#999', on_hold: '#ff9800' };
 const PRIORITY_COLORS = { routine: '#4caf50', important: '#2196f3', urgent: '#ff9800', emergency: '#f44336' };
@@ -163,6 +164,8 @@ export function WorkOrdersPanel() {
             <button className="cta-button" style={{ padding: '8px 16px', fontSize: '0.8rem' }} onClick={() => { setView('add'); setSelected(null); }}>+ New Order</button>
           </div>
         </div>
+
+        <UpcomingPmDuePanel onScheduled={fetchOrders} />
 
         <div style={{ display: 'flex', gap: '12px', marginBottom: '20px', flexWrap: 'wrap' }}>
           <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} style={{ padding: '8px', borderRadius: '4px', border: '1px solid var(--admin-border)', background: 'var(--admin-panel)', color: 'var(--admin-text)' }}>

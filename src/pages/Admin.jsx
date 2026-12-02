@@ -827,6 +827,54 @@ function TeamPanel({ currentAdmin }) {
     fetchAdmins();
   }
 
+  const [editingTech, setEditingTech] = useState(null);
+  const [techForm, setTechForm] = useState({ assigned_zones: [], skills: '', hourly_rate: '', availability: '' });
+
+  function openTechConfig(a) {
+    let saved = {};
+    try {
+      saved = JSON.parse(localStorage.getItem(`nips_tech_cfg_${a.id}`) || '{}');
+    } catch {
+      saved = {};
+    }
+    setEditingTech(a);
+    setTechForm({
+      assigned_zones: Array.isArray(a.assigned_zones) ? a.assigned_zones : (saved.assigned_zones || []),
+      skills: a.skills || saved.skills || '',
+      hourly_rate: a.hourly_rate ?? saved.hourly_rate ?? '',
+      availability: a.availability || saved.availability || 'Mon–Fri 8am–5pm',
+    });
+  }
+
+  function toggleTechZone(zoneName) {
+    setTechForm((prev) => ({
+      ...prev,
+      assigned_zones: prev.assigned_zones.includes(zoneName)
+        ? prev.assigned_zones.filter((z) => z !== zoneName)
+        : [...prev.assigned_zones, zoneName],
+    }));
+  }
+
+  async function saveTechConfig(e) {
+    e.preventDefault();
+    if (!editingTech) return;
+    const payload = {
+      assigned_zones: techForm.assigned_zones,
+      skills: techForm.skills.trim(),
+      hourly_rate: techForm.hourly_rate ? parseFloat(techForm.hourly_rate) : 0,
+      availability: techForm.availability.trim(),
+    };
+    localStorage.setItem(`nips_tech_cfg_${editingTech.id}`, JSON.stringify(payload));
+    const { error } = await supabase.from('admin_profiles').update(payload).eq('id', editingTech.id);
+    if (error) {
+      toast.info('Saved technician config locally (run PM/Settings SQL migration to persist in DB).');
+    } else {
+      toast.success('Technician configuration saved.');
+    }
+    setEditingTech(null);
+    fetchAdmins();
+  }
+
   async function handleAddStaff(e) {
     e.preventDefault();
     if (!staffForm.first_name || !staffForm.email) return;
@@ -887,13 +935,19 @@ function TeamPanel({ currentAdmin }) {
       ) : (
         <div style={{ overflowX: 'auto' }}>
           <table className="admin-table">
-            <thead><tr><th>Name</th><th>Employee ID</th><th>Email</th><th>Role</th><th>Added</th></tr></thead>
+            <thead><tr><th>Name</th><th>Employee ID</th><th>Email</th><th>Role</th><th>Zones &amp; Skills</th><th>Rate / Availability</th><th>Config</th></tr></thead>
             <tbody>
               {admins.map((a) => {
                 const isSelf = (currentAdmin?.id && a.id === currentAdmin.id) || (currentAdmin?.user_id && a.user_id === currentAdmin.user_id);
                 const isLastAdmin = (a.role || 'admin') === 'admin' && adminCount <= 1;
                 const locked = isSelf || isLastAdmin;
                 const empDisplay = a.employee_id ? (a.employee_id.startsWith('EMP-') ? a.employee_id : `EMP-${a.employee_id}`) : '—';
+                let localCfg = {};
+                try { localCfg = JSON.parse(localStorage.getItem(`nips_tech_cfg_${a.id}`) || '{}'); } catch { localCfg = {}; }
+                const zones = (Array.isArray(a.assigned_zones) && a.assigned_zones.length > 0) ? a.assigned_zones : (localCfg.assigned_zones || []);
+                const skills = a.skills || localCfg.skills || '—';
+                const rate = a.hourly_rate || localCfg.hourly_rate || 0;
+                const avail = a.availability || localCfg.availability || 'Mon–Fri 8am–5pm';
                 return (
                   <tr key={a.id}>
                     <td style={{ fontWeight: 600 }}>{a.first_name} {a.last_name} {isSelf && <span style={{ fontSize: '0.7rem', color: 'var(--admin-accent)' }}>(You)</span>}</td>
@@ -912,12 +966,55 @@ function TeamPanel({ currentAdmin }) {
                         <option value="technician">Technician</option>
                       </select>
                     </td>
-                    <td>{new Date(a.created_at).toLocaleDateString()}</td>
+                    <td style={{ fontSize: '0.76rem' }}>
+                      <div>{zones.length > 0 ? zones.join(', ') : 'All Zones'}</div>
+                      <div style={{ color: 'var(--admin-text-sub)' }}>{skills}</div>
+                    </td>
+                    <td style={{ fontSize: '0.76rem' }}>
+                      <div>{rate ? `$${Number(rate).toFixed(2)}/hr` : '—'}</div>
+                      <div style={{ color: 'var(--admin-text-sub)' }}>{avail}</div>
+                    </td>
+                    <td>
+                      <button type="button" className="btn-sm" onClick={() => openTechConfig(a)}>Configure</button>
+                    </td>
                   </tr>
                 );
               })}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {editingTech && (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 300, background: 'rgba(0,0,0,0.8)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}>
+          <form onSubmit={saveTechConfig} className="admin-form" style={{ background: 'var(--admin-card)', border: '1px solid var(--admin-accent)', borderRadius: '8px', maxWidth: '540px', width: '100%', padding: '24px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+              <h3 style={{ margin: 0 }}>Technician Config — {editingTech.first_name} {editingTech.last_name}</h3>
+              <button type="button" className="btn-sm" onClick={() => setEditingTech(null)}>Close</button>
+            </div>
+            <label>Assigned Service Zones</label>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '12px' }}>
+              {SERVICE_ZONES.map((z) => (
+                <label key={z.id} style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.78rem', padding: '4px 8px', background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', borderRadius: '4px', cursor: 'pointer' }}>
+                  <input type="checkbox" checked={techForm.assigned_zones.includes(z.name)} onChange={() => toggleTechZone(z.name)} style={{ width: '14px', height: '14px', margin: 0 }} />
+                  <span>{z.name}</span>
+                </label>
+              ))}
+            </div>
+            <label>Skills / Trades</label>
+            <input placeholder="e.g. Plumbing, Electrical, Drywall, Appliances" value={techForm.skills} onChange={(e) => setTechForm({ ...techForm, skills: e.target.value })} />
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+              <div>
+                <label>Hourly Cost Rate ($/hr)</label>
+                <input type="number" step="0.5" min="0" placeholder="35.00" value={techForm.hourly_rate} onChange={(e) => setTechForm({ ...techForm, hourly_rate: e.target.value })} />
+              </div>
+              <div>
+                <label>Weekly Availability</label>
+                <input placeholder="Mon–Fri 8am–5pm" value={techForm.availability} onChange={(e) => setTechForm({ ...techForm, availability: e.target.value })} />
+              </div>
+            </div>
+            <button type="submit" className="cta-button" style={{ marginTop: '12px' }}>Save Technician Config</button>
+          </form>
         </div>
       )}
     </>
@@ -2222,7 +2319,8 @@ function ReviewsPanel() {
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -2309,6 +2407,81 @@ function ContactsPanel() {
   const [selectedContact, setSelectedContact] = useState(null);
   const [signedAttachments, setSignedAttachments] = useState([]);
   const [converting, setConverting] = useState(false);
+  const [leadStatusMap, setLeadStatusMap] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('nips_contact_lead_status') || '{}'); } catch { return {}; }
+  });
+  const [quickEstTarget, setQuickEstTarget] = useState(null);
+  const [quickEstAmount, setQuickEstAmount] = useState('');
+  const [quickEstNotes, setQuickEstNotes] = useState('');
+
+  const LEAD_PILLS = ['new', 'contacted', 'quoted', 'won', 'lost'];
+  const LEAD_COLORS = { new: '#ff8a00', contacted: '#2196f3', quoted: '#a855f7', won: '#10b981', lost: '#ef4444' };
+
+  function getContactStage(c) {
+    return c.lead_status || leadStatusMap[c.id] || (c.read ? 'contacted' : 'new');
+  }
+
+  async function setContactStage(c, stage) {
+    const nextMap = { ...leadStatusMap, [c.id]: stage };
+    setLeadStatusMap(nextMap);
+    localStorage.setItem('nips_contact_lead_status', JSON.stringify(nextMap));
+    await supabase.from('contact_submissions').update({ lead_status: stage, read: stage !== 'new' }).eq('id', c.id);
+    fetchContacts();
+  }
+
+  async function convertContactToCrmOnly(c) {
+    setConverting(true);
+    try {
+      const parts = (c.name || '').trim().split(/\s+/);
+      const firstName = parts[0] || 'Client';
+      const lastName = parts.slice(1).join(' ') || 'Lead';
+      const emailVal = c.email && c.email !== 'Not provided' ? c.email.trim() : `lead-${Date.now()}@naileditpropertysolutions.com`;
+      const { data: existing } = await supabase.from('customers').select('id').eq('email', emailVal).limit(1);
+      if (existing && existing.length > 0) {
+        toast.info('Customer already exists in CRM.');
+      } else {
+        const { error } = await supabase.from('customers').insert({
+          first_name: firstName,
+          last_name: lastName,
+          email: emailVal,
+          phone: c.phone || null,
+          role: 'homeowner',
+          status: 'lead',
+          subscription_tier: 'none',
+        });
+        if (error) throw error;
+        toast.success(`Added ${c.name} to CRM!`);
+      }
+      await setContactStage(c, 'contacted');
+    } catch (err) {
+      toast.error(err.message || 'Could not convert to CRM.');
+    } finally {
+      setConverting(false);
+    }
+  }
+
+  function handleSendQuickEstimate(e) {
+    e.preventDefault();
+    if (!quickEstTarget) return;
+    const diagUrl = `${window.location.origin}/checkout?tier=diagnostic`;
+    const body = encodeURIComponent(
+      `Hello ${quickEstTarget.name || 'Client'},\n\n` +
+      `Thank you for reaching out to Nailed It Property Solutions.\n` +
+      (quickEstAmount ? `Estimated Scope: $${quickEstAmount}\n` : '') +
+      (quickEstNotes ? `Notes: ${quickEstNotes}\n\n` : '\n') +
+      `To book your $100 Onsite Evaluation (credited 100% toward completed work), use this link:\n${diagUrl}\n\n` +
+      `Best regards,\nNailed It Property Solutions\n(706) 237-8184`
+    );
+    navigator.clipboard?.writeText(diagUrl);
+    if (quickEstTarget.email && quickEstTarget.email !== 'Not provided') {
+      window.open(`mailto:${quickEstTarget.email}?subject=${encodeURIComponent('Your Estimate & Booking Link — Nailed It Property Solutions')}&body=${body}`, '_blank');
+    }
+    setContactStage(quickEstTarget, 'quoted');
+    setQuickEstTarget(null);
+    setQuickEstAmount('');
+    setQuickEstNotes('');
+    toast.success('Quick Estimate prepared & lead marked QUOTED.');
+  }
 
   useEffect(() => {
     fetchContacts();
@@ -2455,12 +2628,20 @@ function ContactsPanel() {
               </tr>
             </thead>
             <tbody>
-              {contacts.map((c) => (
-                <tr key={c.id} style={{ background: c.read ? 'transparent' : 'rgba(255, 138, 0, 0.05)' }}>
+              {contacts.map((c) => {
+                const stage = getContactStage(c);
+                return (
+                <tr key={c.id} style={{ background: stage === 'new' ? 'rgba(255, 138, 0, 0.05)' : 'transparent' }}>
                   <td>
-                    <span className={`status-badge status-badge--${c.read ? 'closed' : 'new'}`} style={{ fontSize: '0.7rem' }}>
-                      {c.read ? 'Read' : 'New'}
-                    </span>
+                    <select
+                      value={stage}
+                      onChange={(e) => setContactStage(c, e.target.value)}
+                      style={{ fontSize: '0.7rem', padding: '3px 6px', borderRadius: '4px', background: LEAD_COLORS[stage] || '#555', color: '#fff', fontWeight: 700, border: 'none', textTransform: 'uppercase', cursor: 'pointer' }}
+                    >
+                      {LEAD_PILLS.map((p) => (
+                        <option key={p} value={p} style={{ background: '#1a1a1d', color: '#fff' }}>{p.toUpperCase()}</option>
+                      ))}
+                    </select>
                   </td>
                   <td style={{ fontWeight: c.read ? 'normal' : 'bold' }}>{c.name}</td>
                   <td>
@@ -2496,7 +2677,8 @@ function ContactsPanel() {
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -2506,7 +2688,24 @@ function ContactsPanel() {
         <div style={{ marginTop: '20px', padding: '20px', background: 'var(--admin-panel)', border: '1px solid var(--admin-accent)', borderRadius: '6px', minWidth: 0 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '10px' }}>
             <h3 style={{ margin: 0, color: 'var(--admin-accent)' }}>Message from {selectedContact.name}</h3>
-            <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn-sm"
+                disabled={converting}
+                onClick={() => convertContactToCrmOnly(selectedContact)}
+                style={{ padding: '6px 12px', fontSize: '0.75rem' }}
+              >
+                Convert to CRM Client
+              </button>
+              <button
+                type="button"
+                className="btn-sm"
+                onClick={() => setQuickEstTarget(selectedContact)}
+                style={{ padding: '6px 12px', fontSize: '0.75rem', borderColor: '#a855f7', color: '#e9d5ff' }}
+              >
+                Send Quick Estimate
+              </button>
               <button
                 type="button"
                 className="cta-button"
@@ -2556,6 +2755,22 @@ function ContactsPanel() {
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {quickEstTarget && (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 300, background: 'rgba(0,0,0,0.8)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}>
+          <form onSubmit={handleSendQuickEstimate} className="admin-form" style={{ background: 'var(--admin-card)', border: '1px solid var(--admin-accent)', borderRadius: '8px', maxWidth: '460px', width: '100%', padding: '24px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+              <h3 style={{ margin: 0 }}>Send Quick Estimate — {quickEstTarget.name}</h3>
+              <button type="button" className="btn-sm" onClick={() => setQuickEstTarget(null)}>Close</button>
+            </div>
+            <label>Estimated Scope Price ($ optional)</label>
+            <input type="number" step="1" placeholder="e.g. 275" value={quickEstAmount} onChange={(e) => setQuickEstAmount(e.target.value)} />
+            <label>Scope Notes</label>
+            <textarea rows={3} placeholder="Brief scope summary..." value={quickEstNotes} onChange={(e) => setQuickEstNotes(e.target.value)} />
+            <button type="submit" className="cta-button">Send Estimate &amp; $100 Diagnostic Link</button>
+          </form>
         </div>
       )}
     </div>
@@ -2608,20 +2823,58 @@ function CareersPanel() {
 // Settings Panel
 function SettingsPanel() {
   const [promo, setPromo] = useState({ enabled: false, text: '' });
+  const [biz, setBiz] = useState({
+    business_hours: 'Mon–Fri 7:00 a.m.–7:00 p.m., Sat–Sun 12:00 p.m.–5:00 p.m.',
+    default_tax_rate: '0.07',
+    invoice_prefix: 'NIPS-INV',
+    invoice_terms: 'Due upon receipt. 90-Day Workmanship Guarantee.',
+    sms_template: 'Hi {{first_name}}, Nailed It Property Solutions is en route for {{task}}.',
+    email_template: 'Hello {{first_name}}, your service record and invoice are ready in your Client Portal.',
+  });
   const [isLoading, setIsLoading] = useState(true);
   const [savedMsg, setSavedMsg] = useState('');
 
   useEffect(() => {
-    supabase.from('site_settings').select('*').eq('key', 'promo_banner').single()
-      .then(({ data }) => {
-        if (data?.value) setPromo(data.value);
+    Promise.all([
+      supabase.from('site_settings').select('*').eq('key', 'promo_banner').maybeSingle(),
+      supabase.from('business_settings').select('*').eq('id', 'default').maybeSingle(),
+      supabase.from('site_settings').select('*').eq('key', 'business_config').maybeSingle(),
+    ])
+      .then(([{ data: promoRes }, { data: bizRes }, { data: fallbackBiz }]) => {
+        if (promoRes?.value) setPromo(promoRes.value);
+        const cfg = bizRes || fallbackBiz?.value;
+        if (cfg) {
+          setBiz((prev) => ({
+            business_hours: cfg.business_hours || prev.business_hours,
+            default_tax_rate: String(cfg.default_tax_rate ?? prev.default_tax_rate),
+            invoice_prefix: cfg.invoice_prefix || prev.invoice_prefix,
+            invoice_terms: cfg.invoice_terms || prev.invoice_terms,
+            sms_template: cfg.sms_template || prev.sms_template,
+            email_template: cfg.email_template || prev.email_template,
+          }));
+        }
       })
       .finally(() => setIsLoading(false));
   }, []);
 
   async function savePromo() {
-    await supabase.from('site_settings').upsert({ key: 'promo_banner', value: promo, updated_at: new Date().toISOString() });
+    const bizPayload = {
+      id: 'default',
+      business_hours: biz.business_hours,
+      default_tax_rate: parseFloat(biz.default_tax_rate) || 0.07,
+      invoice_prefix: biz.invoice_prefix.trim() || 'NIPS-INV',
+      invoice_terms: biz.invoice_terms,
+      sms_template: biz.sms_template,
+      email_template: biz.email_template,
+      updated_at: new Date().toISOString(),
+    };
+    await Promise.all([
+      supabase.from('site_settings').upsert({ key: 'promo_banner', value: promo, updated_at: new Date().toISOString() }),
+      supabase.from('site_settings').upsert({ key: 'business_config', value: bizPayload, updated_at: new Date().toISOString() }),
+      supabase.from('business_settings').upsert(bizPayload),
+    ]);
     setSavedMsg('Settings saved!');
+    toast.success('Site & business settings saved.');
     setTimeout(() => setSavedMsg(''), 3000);
   }
 
@@ -2629,9 +2882,9 @@ function SettingsPanel() {
     <>
       <h2>Site &amp; Operations Settings</h2>
       {isLoading ? (
-        <p className="empty-state" style={{ maxWidth: '640px' }}>Loading site settings...</p>
+        <p className="empty-state" style={{ maxWidth: '720px' }}>Loading site settings...</p>
       ) : (
-      <div className="admin-form" style={{ maxWidth: '640px' }}>
+      <div className="admin-form" style={{ maxWidth: '720px' }}>
         <label style={{ display: 'inline-flex', alignItems: 'center', gap: '10px', cursor: 'pointer', marginBottom: '8px' }}>
           <input
             type="checkbox"
@@ -2643,8 +2896,34 @@ function SettingsPanel() {
         </label>
         <label>Banner Text</label>
         <textarea value={promo.text} onChange={(e) => setPromo({ ...promo, text: e.target.value })} placeholder="Enter announcement banner text..." />
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <button className="cta-button" onClick={savePromo}>Save Settings</button>
+
+        <h3 style={{ marginTop: '16px', marginBottom: '4px' }}>Business &amp; Billing Configuration</h3>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
+          <div>
+            <label>Business Hours</label>
+            <input value={biz.business_hours} onChange={(e) => setBiz({ ...biz, business_hours: e.target.value })} />
+          </div>
+          <div>
+            <label>Default Materials Sales Tax Rate (GA/Floyd)</label>
+            <input type="number" step="0.001" min="0" value={biz.default_tax_rate} onChange={(e) => setBiz({ ...biz, default_tax_rate: e.target.value })} />
+          </div>
+          <div>
+            <label>Invoice Prefix</label>
+            <input value={biz.invoice_prefix} onChange={(e) => setBiz({ ...biz, invoice_prefix: e.target.value })} />
+          </div>
+        </div>
+
+        <label>Default Invoice Terms</label>
+        <input value={biz.invoice_terms} onChange={(e) => setBiz({ ...biz, invoice_terms: e.target.value })} />
+
+        <label>SMS Notification Template</label>
+        <textarea rows={2} value={biz.sms_template} onChange={(e) => setBiz({ ...biz, sms_template: e.target.value })} />
+
+        <label>Email Notification Template</label>
+        <textarea rows={2} value={biz.email_template} onChange={(e) => setBiz({ ...biz, email_template: e.target.value })} />
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginTop: '8px' }}>
+          <button className="cta-button" onClick={savePromo}>Save All Settings</button>
           {savedMsg && <span style={{ color: '#4caf50', fontSize: '0.85rem', fontWeight: 600 }}>{savedMsg}</span>}
         </div>
       </div>
@@ -3061,7 +3340,65 @@ function QuotesPanel() {
     return data?.publicUrl || '';
   }
 
-  const statusColors = { new: '#ff8a00', viewed: '#2196f3', accepted: '#4caf50', countered: '#ff9800', declined: '#f44336' };
+  const statusColors = {
+    new: '#ff8a00',
+    viewed: '#2196f3',
+    contacted: '#2196f3',
+    quoted: '#a855f7',
+    accepted: '#10b981',
+    won: '#10b981',
+    countered: '#ff9800',
+    declined: '#f44336',
+    lost: '#f44336',
+  };
+
+  async function convertQuoteToCrmOnly(s) {
+    setConverting(true);
+    try {
+      const parts = (s.customer_name || '').trim().split(/\s+/);
+      const firstName = parts[0] || 'Client';
+      const lastName = parts.slice(1).join(' ') || 'Lead';
+      const emailVal = s.customer_email || `quote-${Date.now()}@naileditpropertysolutions.com`;
+      const { data: existing } = await supabase.from('customers').select('id').eq('email', emailVal).limit(1);
+      if (existing && existing.length > 0) {
+        toast.info('Customer already exists in CRM.');
+      } else {
+        const { error } = await supabase.from('customers').insert({
+          first_name: firstName,
+          last_name: lastName,
+          email: emailVal,
+          phone: s.customer_phone || null,
+          role: 'homeowner',
+          status: 'lead',
+          subscription_tier: 'none',
+        });
+        if (error) throw error;
+        toast.success(`Added ${s.customer_name} to CRM!`);
+      }
+    } catch (err) {
+      toast.error(err.message || 'Could not convert to CRM.');
+    } finally {
+      setConverting(false);
+    }
+  }
+
+  function sendQuoteEstimateEmail(s) {
+    const diagUrl = `${window.location.origin}/checkout?tier=diagnostic`;
+    const price = counterPrice ? `$${counterPrice}` : `$${((s.offered_price || 0) / 100).toFixed(0)}`;
+    const body = encodeURIComponent(
+      `Hello ${s.customer_name},\n\n` +
+      `We reviewed your Budget Estimator request (${price}).\n` +
+      (adminNotes ? `Notes: ${adminNotes}\n\n` : '\n') +
+      `Book your $100 Onsite Evaluation (100% credited toward completed work) here:\n${diagUrl}\n\n` +
+      `Nailed It Property Solutions · (706) 237-8184`
+    );
+    navigator.clipboard?.writeText(diagUrl);
+    if (s.customer_email) {
+      window.open(`mailto:${s.customer_email}?subject=${encodeURIComponent('Quick Estimate & Booking Link — Nailed It Property Solutions')}&body=${body}`, '_blank');
+    }
+    updateStatus(s.id, 'quoted');
+    toast.success('Quick Estimate email opened & status marked QUOTED.');
+  }
 
   if (selected) {
     const s = submissions.find((sub) => sub.id === selected);
@@ -3128,12 +3465,14 @@ function QuotesPanel() {
                 />
               </div>
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                <button className="cta-button" style={{ padding: '10px 16px', fontSize: '0.8rem' }} onClick={() => updateStatus(s.id, 'accepted')}>Accept Price</button>
+                <button className="cta-button" style={{ padding: '10px 16px', fontSize: '0.8rem' }} onClick={() => updateStatus(s.id, 'won')}>Mark Won</button>
+                <button className="cta-button" style={{ padding: '10px 16px', fontSize: '0.8rem', background: '#a855f7' }} onClick={() => sendQuoteEstimateEmail(s)}>Send Quick Estimate</button>
                 <button className="cta-button" style={{ padding: '10px 16px', fontSize: '0.8rem', background: '#ff9800' }} onClick={() => updateStatus(s.id, 'countered')}>Send Counter</button>
+                <button className="btn-sm" disabled={converting} onClick={() => convertQuoteToCrmOnly(s)}>Convert to CRM Client</button>
                 <button className="cta-button" style={{ padding: '10px 16px', fontSize: '0.8rem', background: '#2563eb' }} disabled={converting} onClick={() => convertQuoteToWorkOrder(s)}>
                   {converting ? 'Converting...' : 'Convert to Work Order'}
                 </button>
-                <button className="btn-sm btn-sm--danger" onClick={() => updateStatus(s.id, 'declined')}>Decline</button>
+                <button className="btn-sm btn-sm--danger" onClick={() => updateStatus(s.id, 'lost')}>Mark Lost</button>
               </div>
             </div>
           </div>
@@ -3164,7 +3503,17 @@ function QuotesPanel() {
                 <tr key={s.id}>
                   <td>{s.customer_name}</td>
                   <td style={{ fontWeight: 600, color: 'var(--accent)' }}>${(s.offered_price / 100).toFixed(0)}</td>
-                  <td><span style={{ background: statusColors[s.status] || 'var(--border)', color: '#fff', padding: '2px 8px', borderRadius: '3px', fontSize: '0.7rem' }}>{s.status}</span></td>
+                  <td>
+                    <select
+                      value={s.status || 'new'}
+                      onChange={(e) => updateStatus(s.id, e.target.value)}
+                      style={{ background: statusColors[s.status] || '#555', color: '#fff', padding: '3px 8px', borderRadius: '3px', fontSize: '0.7rem', border: 'none', fontWeight: 700, textTransform: 'uppercase', cursor: 'pointer' }}
+                    >
+                      {['new', 'contacted', 'quoted', 'won', 'lost', 'viewed', 'countered', 'accepted', 'declined'].map((st) => (
+                        <option key={st} value={st} style={{ background: '#1a1a1d', color: '#fff' }}>{st.toUpperCase()}</option>
+                      ))}
+                    </select>
+                  </td>
                   <td>{new Date(s.created_at).toLocaleDateString()}</td>
                   <td>
                     <div style={{ display: 'flex', gap: '6px' }}>
@@ -3173,7 +3522,8 @@ function QuotesPanel() {
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
