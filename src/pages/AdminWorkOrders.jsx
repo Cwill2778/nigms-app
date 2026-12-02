@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react';
 import { Calendar, List, Trash2 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { SERVICE_ZONES } from '../config/serviceZones';
+import { DispatchCalendar } from '../components/admin/DispatchCalendar';
+import { WorkOrderFieldSheet } from '../components/admin/WorkOrderFieldSheet';
 
 const STATUS_COLORS = { pending: '#ff8a00', scheduled: '#2196f3', in_progress: '#9c27b0', completed: '#4caf50', cancelled: '#999', on_hold: '#ff9800' };
 const PRIORITY_COLORS = { routine: '#4caf50', important: '#2196f3', urgent: '#ff9800', emergency: '#f44336' };
@@ -180,29 +182,12 @@ export function WorkOrdersPanel() {
         {loading ? (
           <p className="empty-state">Loading work orders...</p>
         ) : layoutMode === 'schedule' ? (
-          scheduledOrders.length === 0 ? (
-            <p className="empty-state">No scheduled work orders match your filters. Add a Scheduled Date to a work order to see it on the schedule.</p>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              {scheduledOrders.map((wo) => (
-                <div key={wo.id} onClick={() => openDetail(wo)} style={{ background: 'var(--admin-panel)', padding: '14px 16px', borderRadius: '6px', border: '1px solid var(--admin-border)', borderLeft: `4px solid ${PRIORITY_COLORS[wo.priority] || 'var(--admin-border)'}`, cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
-                  <div>
-                    <div style={{ fontSize: '0.75rem', color: 'var(--admin-accent)', fontWeight: 700, marginBottom: '4px' }}>
-                      {wo.scheduled_date} {wo.scheduled_time ? `· ${wo.scheduled_time}` : ''} {wo.properties?.zone ? `· ${wo.properties.zone}` : ''}
-                    </div>
-                    <h4 style={{ margin: '0 0 4px 0', fontSize: '0.95rem', color: 'var(--admin-text)' }}>{wo.title}</h4>
-                    <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--admin-text-sub)' }}>
-                      {wo.properties?.address_line_1 || 'No Property'} · {wo.customers?.first_name} {wo.customers?.last_name}
-                    </p>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <span style={{ fontSize: '0.75rem', color: 'var(--admin-text-sub)' }}>{wo.assigned_technician || 'Unassigned'}</span>
-                    <span style={{ fontSize: '0.7rem', padding: '2px 8px', borderRadius: '3px', background: STATUS_COLORS[wo.status] || '#555', color: '#fff', fontWeight: 'bold' }}>{wo.status.toUpperCase().replace('_', ' ')}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )
+          <DispatchCalendar
+            orders={filtered}
+            onSelectOrder={openDetail}
+            statusColors={STATUS_COLORS}
+            priorityColors={PRIORITY_COLORS}
+          />
         ) : filtered.length === 0 ? (
           <p className="empty-state">No work orders found.</p>
         ) : (
@@ -373,17 +358,31 @@ export function WorkOrdersPanel() {
                         {technicians.map((t) => <option key={t} value={t}>{t}</option>)}
                       </select>
                     </div>
-                    <div>
-                      <label style={{ display: 'block', marginBottom: '4px', fontSize: '0.75rem', color: 'var(--admin-text-sub)' }}>Est. Hours</label>
-                      <input
-                        type="number"
-                        step="0.5"
-                        min="0"
-                        defaultValue={selected.estimated_hours ?? ''}
-                        onBlur={(e) => updateField(selected.id, { estimated_hours: e.target.value ? parseFloat(e.target.value) : null })}
-                        placeholder="e.g. 1.5"
-                        style={{ width: '100%', padding: '7px', background: 'var(--admin-panel)', color: 'var(--admin-text)', border: '1px solid var(--admin-border)', borderRadius: '4px' }}
-                      />
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                      <div>
+                        <label style={{ display: 'block', marginBottom: '4px', fontSize: '0.75rem', color: 'var(--admin-text-sub)' }}>Est. Hours</label>
+                        <input
+                          type="number"
+                          step="0.5"
+                          min="0"
+                          defaultValue={selected.estimated_hours ?? ''}
+                          onBlur={(e) => updateField(selected.id, { estimated_hours: e.target.value ? parseFloat(e.target.value) : null })}
+                          placeholder="e.g. 1.5"
+                          style={{ width: '100%', padding: '7px', background: 'var(--admin-panel)', color: 'var(--admin-text)', border: '1px solid var(--admin-border)', borderRadius: '4px' }}
+                        />
+                      </div>
+                      <div>
+                        <label style={{ display: 'block', marginBottom: '4px', fontSize: '0.75rem', color: 'var(--admin-text-sub)' }}>Actual Hours</label>
+                        <input
+                          type="number"
+                          step="0.25"
+                          min="0"
+                          defaultValue={selected.actual_hours ?? ''}
+                          onBlur={(e) => updateField(selected.id, { actual_hours: e.target.value ? parseFloat(e.target.value) : null })}
+                          placeholder="e.g. 2.0"
+                          style={{ width: '100%', padding: '7px', background: 'var(--admin-panel)', color: 'var(--admin-text)', border: '1px solid var(--admin-border)', borderRadius: '4px' }}
+                        />
+                      </div>
                     </div>
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
                       <div>
@@ -409,6 +408,7 @@ export function WorkOrdersPanel() {
                     <div><strong>Created:</strong> {new Date(selected.created_at).toLocaleString()}</div>
                   </div>
                 </div>
+                <WorkOrderFieldSheet order={selected} onUpdateField={updateField} />
               </>
             )}
 

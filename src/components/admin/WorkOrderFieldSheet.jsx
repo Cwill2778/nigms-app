@@ -1,0 +1,424 @@
+import { useState, useEffect } from 'react';
+import { Plus, Trash2, Upload, FileText, Clock, CheckSquare, PenTool } from 'lucide-react';
+import { toast } from 'sonner';
+import { supabase } from '../../lib/supabase';
+
+const FLOYD_COUNTY_TAX_RATE = 0.07;
+
+function generateInvoiceNumber() {
+  const d = new Date();
+  const ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+  const rand = Math.random().toString(36).substring(2, 6).toUpperCase();
+  return `NIPS-INV-${ymd}-${rand}`;
+}
+
+export function WorkOrderFieldSheet({ order, onUpdateField }) {
+  const storageKey = `nips_wo_field_${order.id}`;
+
+  const [materials, setMaterials] = useState([]);
+  const [matForm, setMatForm] = useState({ item_name: '', quantity: '1', unit_cost: '', billable_price: '', taxable: true });
+  const [checklist, setChecklist] = useState(() => {
+    if (Array.isArray(order.checklist)) return order.checklist;
+    try {
+      return JSON.parse(localStorage.getItem(`${storageKey}_checklist`) || '[]');
+    } catch {
+      return [];
+    }
+  });
+  const [newCheckItem, setNewCheckItem] = useState('');
+  const [signoffName, setSignoffName] = useState(() => order.signoff_name || localStorage.getItem(`${storageKey}_signoff_name`) || '');
+  const [signedOffAt, setSignedOffAt] = useState(() => order.signed_off_at || localStorage.getItem(`${storageKey}_signed_off_at`) || '');
+
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [photos, setPhotos] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem(`${storageKey}_photos`) || '[]');
+    } catch {
+      return [];
+    }
+  });
+  const [generatingInvoice, setGeneratingInvoice] = useState(false);
+  const [deductingHours, setDeductingHours] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    async function loadMaterials() {
+      const { data, error } = await supabase
+        .from('work_order_materials')
+        .select('*')
+        .eq('work_order_id', order.id)
+        .order('created_at', { ascending: true });
+      if (!error && active && data) {
+        setMaterials(data);
+      } else if (active) {
+        try {
+          setMaterials(JSON.parse(localStorage.getItem(`${storageKey}_materials`) || '[]'));
+        } catch {
+          setMaterials([]);
+        }
+      }
+    }
+    loadMaterials();
+    return () => { active = false; };
+  }, [order.id, storageKey]);
+
+  async function handleAddMaterial(e) {
+    e.preventDefault();
+    if (!matForm.item_name.trim()) return;
+    const row = {
+      work_order_id: order.id,
+      item_name: matForm.item_name.trim(),
+      quantity: parseFloat(matForm.quantity) || 1,
+      unit_cost: parseFloat(matForm.unit_cost) || 0,
+      billable_price: parseFloat(matForm.billable_price) || 0,
+      taxable: Boolean(matForm.taxable),
+    };
+    const { data, error } = await supabase.from('work_order_materials').insert(row).select('*').single();
+    if (!error && data) {
+      setMaterials((prev) => [...prev, data]);
+    } else {
+      const localRow = { id: crypto.randomUUID(), ...row };
+      const next = [...materials, localRow];
+      setMaterials(next);
+      localStorage.setItem(`${storageKey}_materials`, JSON.stringify(next));
+    }
+    setMatForm({ item_name: '', quantity: '1', unit_cost: '', billable_price: '', taxable: true });
+    toast.success('Material added.');
+  }
+
+  async function handleDeleteMaterial(id) {
+    await supabase.from('work_order_materials').delete().eq('id', id);
+    const next = materials.filter((m) => m.id !== id);
+    setMaterials(next);
+    localStorage.setItem(`${storageKey}_materials`, JSON.stringify(next));
+  }
+
+  function persistChecklist(next) {
+    setChecklist(next);
+    localStorage.setItem(`${storageKey}_checklist`, JSON.stringify(next));
+    supabase.from('work_orders').update({ checklist: next }).eq('id', order.id).then(() => {});
+  }
+
+  function handleAddCheckItem(e) {
+    e.preventDefault();
+    if (!newCheckItem.trim()) return;
+    persistChecklist([...checklist, { id: crypto.randomUUID(), text: newCheckItem.trim(), done: false }]);
+    setNewCheckItem('');
+  }
+
+  function handleToggleCheck(id) {
+    persistChecklist(checklist.map((item) => (item.id === id ? { ...item, done: !item.done } : item)));
+  }
+
+  function handleCaptureSignoff() {
+    if (!signoffName.trim()) {
+      toast.error('Enter customer name for sign-off.');
+      return;
+    }
+    const ts = new Date().toISOString();
+    setSignedOffAt(ts);
+    localStorage.setItem(`${storageKey}_signoff_name`, signoffName.trim());
+    localStorage.setItem(`${storageKey}_signed_off_at`, ts);
+    onUpdateField(order.id, { signoff_name: signoffName.trim(), signed_off_at: ts });
+    toast.success('Customer sign-off recorded.');
+  }
+
+  async function handlePhotoUpload(e, stage) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingPhoto(true);
+    try {
+      const ext = file.name.split('.').pop() || 'jpg';
+      const path = `work-orders/${order.id}/${stage}-${Date.now()}.${ext}`;
+      const { error: upErr } = await supabase.storage.from('nyp-attachments').upload(path, file);
+      if (upErr) throw upErr;
+
+      const { data: pub } = supabase.storage.from('nyp-attachments').getPublicUrl(path);
+      const url = pub?.publicUrl || '';
+
+      // Link to property's Vault service log if property exists
+      if (order.property_id) {
+        const { data: rec } = await supabase
+          .from('property_records')
+          .insert({
+            property_id: order.property_id,
+            service_type: 'Repair',
+            service_date: new Date().toISOString().split('T')[0],
+            description: `${order.title} (${stage.toUpperCase()} photo)`,
+            performed_by: order.assigned_technician || 'Nailed It Property Solutions',
+            verified: true,
+          })
+          .select('id')
+          .maybeSingle();
+
+        if (rec?.id) {
+          await supabase.from('record_attachments').insert({
+            record_id: rec.id,
+            file_path: url || path,
+            file_type: file.type || 'image/jpeg',
+            label: `${stage.toUpperCase()} - ${order.title}`,
+          });
+        }
+      }
+
+      const nextPhotos = [...photos, { id: crypto.randomUUID(), stage, url, name: file.name }];
+      setPhotos(nextPhotos);
+      localStorage.setItem(`${storageKey}_photos`, JSON.stringify(nextPhotos));
+      toast.success(`${stage.toUpperCase()} photo uploaded and linked to Vault.`);
+    } catch (err) {
+      toast.error(err.message || 'Photo upload failed.');
+    } finally {
+      setUploadingPhoto(false);
+    }
+  }
+
+  async function handleGenerateInvoice() {
+    if (!order.customer_id) {
+      toast.error('Work order must be linked to a customer.');
+      return;
+    }
+    setGeneratingInvoice(true);
+    try {
+      const hours = Number(order.actual_hours ?? order.estimated_hours ?? 0);
+      const laborRate = 100;
+      const laborAmount = hours > 0 ? hours * laborRate : (Number(order.estimated_cost) || 0);
+
+      const lineItems = [];
+      if (laborAmount > 0) {
+        lineItems.push({
+          category: 'labor',
+          description: `${order.title}${hours > 0 ? ` (${hours} hrs @ $${laborRate}/hr)` : ''}`,
+          quantity: hours > 0 ? hours : 1,
+          unit_price: hours > 0 ? laborRate : laborAmount,
+          line_total: laborAmount,
+        });
+      }
+
+      let taxableMaterialsTotal = 0;
+      materials.forEach((m) => {
+        const qty = Number(m.quantity) || 1;
+        const price = Number(m.billable_price) || 0;
+        const lineTotal = qty * price;
+        if (m.taxable) taxableMaterialsTotal += lineTotal;
+        lineItems.push({
+          category: 'materials',
+          description: m.item_name,
+          quantity: qty,
+          unit_price: price,
+          line_total: lineTotal,
+        });
+      });
+
+      if (lineItems.length === 0) {
+        toast.error('Add actual/estimated hours or materials before generating an invoice.');
+        setGeneratingInvoice(false);
+        return;
+      }
+
+      const subtotal = lineItems.reduce((s, l) => s + l.line_total, 0);
+      const taxAmount = Number((taxableMaterialsTotal * FLOYD_COUNTY_TAX_RATE).toFixed(2));
+      const totalAmount = Number((subtotal + taxAmount).toFixed(2));
+
+      const { data: cust } = await supabase
+        .from('customers')
+        .select('account_number')
+        .eq('id', order.customer_id)
+        .maybeSingle();
+
+      const invNum = generateInvoiceNumber();
+      const { data: inv, error: invErr } = await supabase
+        .from('invoices')
+        .insert({
+          invoice_number: invNum,
+          customer_id: order.customer_id,
+          account_number: cust?.account_number || 'NIPS-ACCT-PENDING',
+          property_id: order.property_id || null,
+          status: 'sent',
+          issue_date: new Date().toISOString().split('T')[0],
+          subtotal,
+          tax_amount: taxAmount,
+          credit_applied: 0,
+          total_amount: totalAmount,
+          notes: `Generated from Work Order: ${order.title}`,
+        })
+        .select('*')
+        .single();
+
+      if (invErr) throw invErr;
+
+      await supabase.from('invoice_line_items').insert(
+        lineItems.map((l) => ({ ...l, invoice_id: inv.id }))
+      );
+
+      toast.success(`Invoice ${invNum} created ($${totalAmount.toFixed(2)} incl. $${taxAmount.toFixed(2)} GA sales tax).`);
+    } catch (err) {
+      toast.error(err.message || 'Failed to generate invoice.');
+    } finally {
+      setGeneratingInvoice(false);
+    }
+  }
+
+  async function handleDeductLaborHours() {
+    const hrs = Number(order.actual_hours ?? order.estimated_hours ?? 0);
+    if (!order.customer_id || hrs <= 0) {
+      toast.error('Set Actual Hours (or Estimated Hours) > 0 to deduct from Labor Hours.');
+      return;
+    }
+    setDeductingHours(true);
+    try {
+      const [{ data: latest }, { data: cust }] = await Promise.all([
+        supabase
+          .from('labor_hour_transactions')
+          .select('running_balance')
+          .eq('customer_id', order.customer_id)
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+        supabase.from('customers').select('account_number').eq('id', order.customer_id).maybeSingle(),
+      ]);
+
+      const prevBalance = Number(latest?.running_balance || 0);
+      const nextBalance = Number((prevBalance - hrs).toFixed(2));
+
+      const { error } = await supabase.from('labor_hour_transactions').insert({
+        customer_id: order.customer_id,
+        account_number: cust?.account_number || 'NIPS-ACCT-PENDING',
+        transaction_type: 'work_order_usage',
+        hours_delta: -hrs,
+        cost_amount: 0,
+        running_balance: nextBalance,
+        work_order_id: order.id,
+        description: `Work Order Usage: ${order.title}`,
+      });
+      if (error) throw error;
+      toast.success(`Deducted -${hrs.toFixed(2)} hrs from client ledger (New balance: ${nextBalance.toFixed(2)} hrs).`);
+    } catch (err) {
+      toast.error(err.message || 'Failed to deduct labor hours.');
+    } finally {
+      setDeductingHours(false);
+    }
+  }
+
+  return (
+    <div style={{ marginTop: '24px', borderTop: '1px solid var(--admin-border)', paddingTop: '20px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
+      {/* Parts & Materials */}
+      <div>
+        <h3 style={{ fontSize: '0.95rem', margin: '0 0 10px 0' }}>Parts &amp; Materials</h3>
+        {materials.length > 0 && (
+          <div style={{ overflowX: 'auto', marginBottom: '10px' }}>
+            <table className="admin-table" style={{ fontSize: '0.78rem' }}>
+              <thead><tr><th>Item</th><th>Qty</th><th>Unit Cost</th><th>Billable</th><th>Taxable</th><th></th></tr></thead>
+              <tbody>
+                {materials.map((m) => (
+                  <tr key={m.id}>
+                    <td>{m.item_name}</td>
+                    <td>{m.quantity}</td>
+                    <td>${Number(m.unit_cost || 0).toFixed(2)}</td>
+                    <td>${Number(m.billable_price || 0).toFixed(2)}</td>
+                    <td>{m.taxable ? 'Yes (7%)' : 'No'}</td>
+                    <td><button type="button" className="btn-sm btn-sm--danger" onClick={() => handleDeleteMaterial(m.id)}><Trash2 size={12} /></button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <form onSubmit={handleAddMaterial} style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+          <input placeholder="Item name" value={matForm.item_name} onChange={(e) => setMatForm({ ...matForm, item_name: e.target.value })} style={{ flex: '2 1 150px', padding: '6px 8px', background: 'var(--admin-bg)', color: 'var(--admin-text)', border: '1px solid var(--admin-border)', borderRadius: '4px', fontSize: '0.78rem' }} />
+          <input type="number" step="0.1" placeholder="Qty" value={matForm.quantity} onChange={(e) => setMatForm({ ...matForm, quantity: e.target.value })} style={{ width: '65px', padding: '6px 8px', background: 'var(--admin-bg)', color: 'var(--admin-text)', border: '1px solid var(--admin-border)', borderRadius: '4px', fontSize: '0.78rem' }} />
+          <input type="number" step="0.01" placeholder="Unit $" value={matForm.unit_cost} onChange={(e) => setMatForm({ ...matForm, unit_cost: e.target.value })} style={{ width: '80px', padding: '6px 8px', background: 'var(--admin-bg)', color: 'var(--admin-text)', border: '1px solid var(--admin-border)', borderRadius: '4px', fontSize: '0.78rem' }} />
+          <input type="number" step="0.01" placeholder="Bill $" value={matForm.billable_price} onChange={(e) => setMatForm({ ...matForm, billable_price: e.target.value })} style={{ width: '80px', padding: '6px 8px', background: 'var(--admin-bg)', color: 'var(--admin-text)', border: '1px solid var(--admin-border)', borderRadius: '4px', fontSize: '0.78rem' }} />
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.75rem' }}>
+            <input type="checkbox" checked={matForm.taxable} onChange={(e) => setMatForm({ ...matForm, taxable: e.target.checked })} /> Taxable
+          </label>
+          <button type="submit" className="btn-sm" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}><Plus size={12} /> Add</button>
+        </form>
+      </div>
+
+      {/* Photos + Checklist + Sign-off */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '16px' }}>
+        <div style={{ background: 'var(--admin-bg)', padding: '12px', borderRadius: '6px', border: '1px solid var(--admin-border)' }}>
+          <h4 style={{ margin: '0 0 8px 0', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <Upload size={14} /> Before / After Photos (Vault Sync)
+          </h4>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '8px' }}>
+            <label className="btn-sm" style={{ cursor: 'pointer' }}>
+              {uploadingPhoto ? 'Uploading...' : '+ Before Photo'}
+              <input type="file" accept="image/*" hidden disabled={uploadingPhoto} onChange={(e) => handlePhotoUpload(e, 'before')} />
+            </label>
+            <label className="btn-sm" style={{ cursor: 'pointer' }}>
+              {uploadingPhoto ? 'Uploading...' : '+ After Photo'}
+              <input type="file" accept="image/*" hidden disabled={uploadingPhoto} onChange={(e) => handlePhotoUpload(e, 'after')} />
+            </label>
+          </div>
+          {photos.length > 0 && (
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              {photos.map((p) => (
+                <a key={p.id} href={p.url} target="_blank" rel="noopener noreferrer" style={{ fontSize: '0.72rem', color: 'var(--admin-accent)' }}>
+                  [{p.stage.toUpperCase()}] {p.name}
+                </a>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div style={{ background: 'var(--admin-bg)', padding: '12px', borderRadius: '6px', border: '1px solid var(--admin-border)' }}>
+          <h4 style={{ margin: '0 0 8px 0', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <CheckSquare size={14} /> Job Checklist
+          </h4>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginBottom: '8px' }}>
+            {checklist.map((item) => (
+              <label key={item.id} style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', cursor: 'pointer' }}>
+                <input type="checkbox" checked={item.done} onChange={() => handleToggleCheck(item.id)} />
+                <span style={{ textDecoration: item.done ? 'line-through' : 'none', opacity: item.done ? 0.6 : 1 }}>{item.text}</span>
+              </label>
+            ))}
+          </div>
+          <form onSubmit={handleAddCheckItem} style={{ display: 'flex', gap: '6px' }}>
+            <input placeholder="Add checklist item..." value={newCheckItem} onChange={(e) => setNewCheckItem(e.target.value)} style={{ flex: 1, padding: '5px 8px', background: 'var(--admin-panel)', color: 'var(--admin-text)', border: '1px solid var(--admin-border)', borderRadius: '4px', fontSize: '0.76rem' }} />
+            <button type="submit" className="btn-sm">Add</button>
+          </form>
+        </div>
+
+        <div style={{ background: 'var(--admin-bg)', padding: '12px', borderRadius: '6px', border: '1px solid var(--admin-border)' }}>
+          <h4 style={{ margin: '0 0 8px 0', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <PenTool size={14} /> Customer Sign-Off
+          </h4>
+          <div style={{ display: 'flex', gap: '6px', marginBottom: '6px' }}>
+            <input placeholder="Customer full name" value={signoffName} onChange={(e) => setSignoffName(e.target.value)} style={{ flex: 1, padding: '5px 8px', background: 'var(--admin-panel)', color: 'var(--admin-text)', border: '1px solid var(--admin-border)', borderRadius: '4px', fontSize: '0.76rem' }} />
+            <button type="button" className="btn-sm" onClick={handleCaptureSignoff}>Capture</button>
+          </div>
+          {signedOffAt && (
+            <p style={{ margin: 0, fontSize: '0.72rem', color: '#4caf50' }}>
+              Signed by {signoffName} · {new Date(signedOffAt).toLocaleString()}
+            </p>
+          )}
+        </div>
+      </div>
+
+      {/* Completion CTAs */}
+      <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', justifyContent: 'flex-end', paddingTop: '8px', borderTop: '1px solid var(--admin-border)' }}>
+        <button
+          type="button"
+          className="btn-sm"
+          disabled={deductingHours}
+          onClick={handleDeductLaborHours}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 14px' }}
+        >
+          <Clock size={14} />
+          <span>{deductingHours ? 'Deducting...' : 'Deduct from Labor Hours'}</span>
+        </button>
+        <button
+          type="button"
+          className="cta-button"
+          disabled={generatingInvoice}
+          onClick={handleGenerateInvoice}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 16px', fontSize: '0.8rem' }}
+        >
+          <FileText size={14} />
+          <span>{generatingInvoice ? 'Generating...' : 'Generate Invoice'}</span>
+        </button>
+      </div>
+    </div>
+  );
+}

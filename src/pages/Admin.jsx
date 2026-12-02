@@ -16,6 +16,8 @@ import { LiveOpsPanel } from '../components/admin/LiveOpsPanel';
 import { AnalyticsPanel as SiteAnalyticsPanel } from '../components/admin/AnalyticsPanel';
 import { CustomerInvoicesTab } from '../components/admin/CustomerInvoicesTab';
 import { CustomerLaborLedgerTab } from '../components/admin/CustomerLaborLedgerTab';
+import { GlobalInvoicesTab } from '../components/admin/GlobalInvoicesTab';
+import { CustomerWorkOrdersTab } from '../components/admin/CustomerWorkOrdersTab';
 import { SERVICE_ZONES } from '../config/serviceZones';
 import './Admin.css';
 
@@ -465,7 +467,16 @@ function Admin() {
             {tab === 'records' && <PropertyRecordsPanel />}
             {tab === 'assets' && <AssetsPanel />}
             {tab === 'dispatch' && <WorkOrdersPanel />}
-            {tab === 'billing' && <BillingPanel />}
+            {tab === 'billing' && (
+              <BillingPanel
+                subtab={subtab}
+                onSubtab={(s) => goToTab('billing', s)}
+                onOpenCustomer={(cust) => {
+                  setGlobalSearch(cust.email || `${cust.first_name || ''} ${cust.last_name || ''}`.trim());
+                  goToTab('crm');
+                }}
+              />
+            )}
             {tab === 'team' && <TeamPanel currentAdmin={adminProfile} />}
             {tab === 'content' && <ContentPanel subtab={subtab} onSubtab={(s) => goToTab('content', s)} />}
             {tab === 'settings' && <SettingsPanel />}
@@ -606,8 +617,9 @@ function InboxPanel({ adminProfile, subtab, onSubtab }) {
   );
 }
 
-// Billing Panel — Stripe Catalog Sync (Core, Advanced, Premier, Labor Packs)
-function BillingPanel() {
+// Billing Panel — Stripe Catalog Sync (Core, Advanced, Premier, Labor Packs) + Global AR
+function BillingPanel({ subtab, onSubtab, onOpenCustomer }) {
+  const billingTab = subtab === 'invoices' ? 'invoices' : 'subscriptions';
   const [customers, setCustomers] = useState([]);
   const [laborBlocks, setLaborBlocks] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -655,7 +667,7 @@ function BillingPanel() {
   return (
     <>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '12px' }}>
-        <h2 style={{ margin: 0 }}>Billing &amp; Subscriptions</h2>
+        <h2 style={{ margin: 0 }}>Billing &amp; Accounts Receivable</h2>
         <a
           href="https://dashboard.stripe.com"
           target="_blank"
@@ -667,6 +679,27 @@ function BillingPanel() {
           <ExternalLink size={13} />
         </a>
       </div>
+
+      <div className="admin-subtabs" style={{ marginBottom: '20px' }}>
+        {[
+          { id: 'subscriptions', label: 'Subscriptions & Labor Packs' },
+          { id: 'invoices', label: 'Invoices & AR' },
+        ].map((bt) => (
+          <button
+            key={bt.id}
+            type="button"
+            className={`admin-subtab${billingTab === bt.id ? ' admin-subtab--active' : ''}`}
+            onClick={() => onSubtab?.(bt.id)}
+          >
+            {bt.label}
+          </button>
+        ))}
+      </div>
+
+      {billingTab === 'invoices' ? (
+        <GlobalInvoicesTab />
+      ) : (
+        <>
 
       <div className="stats-grid stats-grid--compact" style={{ marginBottom: '20px' }}>
         <div className="stat-card stat-card--mini">
@@ -703,11 +736,14 @@ function BillingPanel() {
       ) : (
         <div style={{ overflowX: 'auto', marginBottom: '32px' }}>
           <table className="admin-table">
-            <thead><tr><th>Name</th><th>Tier</th><th>Monthly</th><th>Banked Hrs</th><th>Since</th><th>Status</th></tr></thead>
+            <thead><tr><th>Name</th><th>Tier</th><th>Monthly</th><th>Banked Hrs</th><th>Since</th><th>Status</th><th>Actions</th></tr></thead>
             <tbody>
               {filtered.map((c) => {
                 const meta = tierMeta[c.subscription_tier] || { label: c.subscription_tier, price: 0, hours: 0 };
                 const sinceDate = c.subscription_start || c.created_at;
+                const stripeUrl = c.stripe_customer_id
+                  ? `https://dashboard.stripe.com/customers/${c.stripe_customer_id}`
+                  : `https://dashboard.stripe.com/search?query=${encodeURIComponent(c.email || '')}`;
                 return (
                   <tr key={c.id}>
                     <td style={{ fontWeight: 600 }}>{c.first_name} {c.last_name}</td>
@@ -716,6 +752,12 @@ function BillingPanel() {
                     <td>{meta.hours} hrs/mo</td>
                     <td>{sinceDate ? new Date(sinceDate).toLocaleDateString() : '—'}</td>
                     <td><span className="customer-badge" style={{ background: c.status === 'active' ? '#4caf50' : '#999' }}>{c.status}</span></td>
+                    <td style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                      <button type="button" className="btn-sm" onClick={() => onOpenCustomer?.(c)}>View in CRM</button>
+                      <a href={stripeUrl} target="_blank" rel="noopener noreferrer" className="btn-sm" style={{ textDecoration: 'none' }}>
+                        Stripe <ExternalLink size={11} />
+                      </a>
+                    </td>
                   </tr>
                 );
               })}
@@ -755,6 +797,8 @@ function BillingPanel() {
             </tbody>
           </table>
         </div>
+      )}
+        </>
       )}
     </>
   );
@@ -1342,6 +1386,7 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
               <div className="admin-subtabs no-print" style={{ marginBottom: '20px' }}>
                 {[
                   { id: 'overview', label: 'Overview & Properties' },
+                  { id: 'work_orders', label: 'Work Orders' },
                   { id: 'invoices', label: 'Invoices & Materials' },
                   { id: 'ledger', label: 'Labor Hours Ledger' },
                 ].map((dt) => (
@@ -1355,6 +1400,10 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
                   </button>
                 ))}
               </div>
+
+              {detailTab === 'work_orders' && (
+                <CustomerWorkOrdersTab customer={selected} properties={properties} />
+              )}
 
               {detailTab === 'invoices' && (
                 <CustomerInvoicesTab customer={selected} properties={properties} />

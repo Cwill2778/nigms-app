@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Clock, PlusCircle, Printer, Eye, ShieldAlert } from 'lucide-react';
+import { Clock, PlusCircle, MinusCircle, Printer, Eye, ShieldAlert } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
 import { SITE_CONFIG } from '../../config/site';
@@ -21,6 +21,10 @@ export function CustomerLaborLedgerTab({ customer, properties = [], currentAdmin
   const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showCreditModal, setShowCreditModal] = useState(false);
+  const [showDeductModal, setShowDeductModal] = useState(false);
+  const [deductHoursInput, setDeductHoursInput] = useState('');
+  const [deductReasonInput, setDeductReasonInput] = useState('');
+  const [deductConfirmChecked, setDeductConfirmChecked] = useState(false);
   const [showPrint, setShowPrint] = useState(false);
   const [showGuides, setShowGuides] = useState(true);
 
@@ -100,6 +104,53 @@ export function CustomerLaborLedgerTab({ customer, properties = [], currentAdmin
       setCostInput('0.00');
       setReasonInput('');
       setConfirmChecked(false);
+      fetchTransactions();
+    }
+    setSubmitting(false);
+  }
+
+  const parsedDeductHours = parseFloat(deductHoursInput) || 0;
+  const projectedDeductBalance = (currentBalance - parsedDeductHours).toFixed(2);
+
+  async function handleDeductSubmit(e) {
+    e.preventDefault();
+    if (!isStrictAdmin) {
+      toast.error('Only verified Admin users can deduct labor hours.');
+      return;
+    }
+    if (parsedDeductHours <= 0) {
+      toast.error('Enter a positive number of hours to deduct.');
+      return;
+    }
+    if (!deductReasonInput.trim()) {
+      toast.error('A reason or work order reference is required.');
+      return;
+    }
+    if (!deductConfirmChecked) {
+      toast.error('Please check the confirmation box before applying this deduction.');
+      return;
+    }
+
+    setSubmitting(true);
+    const nextBalance = Number((currentBalance - parsedDeductHours).toFixed(2));
+    const { error } = await supabase.from('labor_hour_transactions').insert({
+      customer_id: customer.id,
+      account_number: customer.account_number || 'NIPS-ACCT-PENDING',
+      transaction_type: 'admin_adjustment',
+      hours_delta: -parsedDeductHours,
+      cost_amount: 0,
+      running_balance: nextBalance,
+      description: deductReasonInput.trim(),
+    });
+
+    if (error) {
+      toast.error(`Deduction failed: ${error.message}`);
+    } else {
+      toast.success(`Deducted -${parsedDeductHours.toFixed(2)} hrs from ${customer.account_number}`);
+      setShowDeductModal(false);
+      setDeductHoursInput('');
+      setDeductReasonInput('');
+      setDeductConfirmChecked(false);
       fetchTransactions();
     }
     setSubmitting(false);
@@ -260,15 +311,26 @@ export function CustomerLaborLedgerTab({ customer, properties = [], currentAdmin
             <span>Print Account Statement</span>
           </button>
           {isStrictAdmin && (
-            <button
-              type="button"
-              className="cta-button"
-              onClick={() => setShowCreditModal(true)}
-              style={{ padding: '7px 14px', fontSize: '0.78rem', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-            >
-              <PlusCircle size={14} />
-              <span>+ Credit Hours (Admin Only)</span>
-            </button>
+            <>
+              <button
+                type="button"
+                className="btn-sm btn-sm--danger"
+                onClick={() => setShowDeductModal(true)}
+                style={{ padding: '7px 14px', fontSize: '0.78rem', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+              >
+                <MinusCircle size={14} />
+                <span>- Deduct Hours (Admin Only)</span>
+              </button>
+              <button
+                type="button"
+                className="cta-button"
+                onClick={() => setShowCreditModal(true)}
+                style={{ padding: '7px 14px', fontSize: '0.78rem', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+              >
+                <PlusCircle size={14} />
+                <span>+ Credit Hours (Admin Only)</span>
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -402,6 +464,67 @@ export function CustomerLaborLedgerTab({ customer, properties = [], currentAdmin
 
               <button type="submit" className="cta-button" disabled={submitting}>
                 {submitting ? 'Applying Credit...' : 'Confirm & Credit Hours'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Strict Admin-Only Deduct Modal */}
+      {isStrictAdmin && showDeductModal && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.8)', zIndex: 1200, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}>
+          <div style={{ background: 'var(--admin-card)', border: '1px solid #ef4444', borderRadius: '10px', padding: '24px', width: '100%', maxWidth: '480px', boxShadow: '0 20px 50px rgba(0,0,0,0.85)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+              <h3 style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: '8px', color: '#f87171' }}>
+                <ShieldAlert size={18} />
+                <span>Deduct Labor Hours (Admin Only)</span>
+              </h3>
+              <button type="button" className="btn-sm" onClick={() => setShowDeductModal(false)}>Close</button>
+            </div>
+
+            <form className="admin-form" onSubmit={handleDeductSubmit} style={{ maxWidth: '100%' }}>
+              <div>
+                <label>Hours to Deduct *</label>
+                <input
+                  type="number"
+                  step="0.25"
+                  min="0.25"
+                  placeholder="e.g. 1.5"
+                  value={deductHoursInput}
+                  onChange={(e) => setDeductHoursInput(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div>
+                <label>Reason / Work Order Reference *</label>
+                <input
+                  type="text"
+                  placeholder="e.g. WO-1042 Kitchen Leak Repair"
+                  value={deductReasonInput}
+                  onChange={(e) => setDeductReasonInput(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div style={{ padding: '12px', background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', borderRadius: '6px', fontSize: '0.82rem', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                <div><strong>Account:</strong> <code>{customer.account_number}</code></div>
+                <div><strong>Current Balance:</strong> {currentBalance.toFixed(2)} hrs</div>
+                <div style={{ color: '#f87171', fontWeight: 700 }}><strong>Projected New Balance:</strong> {projectedDeductBalance} hrs</div>
+              </div>
+
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '0.8rem', cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={deductConfirmChecked}
+                  onChange={(e) => setDeductConfirmChecked(e.target.checked)}
+                  style={{ width: '15px', height: '15px', margin: 0 }}
+                />
+                <span>I confirm this immutable ledger deduction for account {customer.account_number}.</span>
+              </label>
+
+              <button type="submit" className="btn-sm btn-sm--danger" disabled={submitting} style={{ padding: '10px 16px' }}>
+                {submitting ? 'Applying Deduction...' : 'Confirm & Deduct Hours'}
               </button>
             </form>
           </div>

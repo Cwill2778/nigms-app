@@ -1,0 +1,244 @@
+import { useState, useEffect, useCallback } from 'react';
+import { Eye, CheckCircle2, Ban, Send, Printer } from 'lucide-react';
+import { toast } from 'sonner';
+import { supabase } from '../../lib/supabase';
+
+const STATUS_COLORS = {
+  draft: '#6b7280',
+  sent: '#2563eb',
+  paid: '#10b981',
+  void: '#ef4444',
+};
+
+function formatUSD(val) {
+  return Number(val || 0).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+}
+
+export function GlobalInvoicesTab() {
+  const [invoices, setInvoices] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [viewingInvoice, setViewingInvoice] = useState(null);
+
+  const fetchAllInvoices = useCallback(async () => {
+    setLoading(true);
+    const { data, error } = await supabase
+      .from('invoices')
+      .select('*, customers(first_name, last_name, email, account_number), invoice_line_items(*)')
+      .order('created_at', { ascending: false });
+    if (error) {
+      toast.error(`Error loading invoices: ${error.message}`);
+    } else {
+      setInvoices(data || []);
+    }
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    fetchAllInvoices();
+  }, [fetchAllInvoices]);
+
+  async function updateInvoiceStatus(inv, nextStatus) {
+    const { error } = await supabase
+      .from('invoices')
+      .update({ status: nextStatus, updated_at: new Date().toISOString() })
+      .eq('id', inv.id);
+    if (error) {
+      toast.error(error.message);
+    } else {
+      toast.success(`Invoice ${inv.invoice_number} marked ${nextStatus.toUpperCase()}.`);
+      fetchAllInvoices();
+    }
+  }
+
+  function handleSendPaymentLink(inv) {
+    const payUrl = `${window.location.origin}/dashboard?tab=billing&invoice=${encodeURIComponent(inv.invoice_number)}`;
+    navigator.clipboard?.writeText(payUrl);
+    if (inv.customers?.email) {
+      const subject = encodeURIComponent(`Invoice ${inv.invoice_number} from Nailed It Property Solutions`);
+      const body = encodeURIComponent(
+        `Hello ${inv.customers.first_name || 'Client'},\n\nYour invoice ${inv.invoice_number} for ${formatUSD(inv.total_amount)} is ready.\nView & pay online in your Client Portal: ${payUrl}\n\nThank you,\nNailed It Property Solutions`
+      );
+      window.open(`mailto:${inv.customers.email}?subject=${subject}&body=${body}`, '_blank');
+    }
+    toast.success('Payment link copied & email draft opened.');
+  }
+
+  const todayIso = new Date().toISOString().split('T')[0];
+  const startOfMonth = new Date();
+  startOfMonth.setDate(1);
+  startOfMonth.setHours(0, 0, 0, 0);
+
+  const isOverdue = (inv) => inv.status === 'sent' && inv.due_date && inv.due_date < todayIso;
+
+  const unpaidAr = invoices
+    .filter((i) => i.status === 'sent' || i.status === 'draft')
+    .reduce((s, i) => s + Number(i.total_amount || 0), 0);
+  const overdueAr = invoices
+    .filter(isOverdue)
+    .reduce((s, i) => s + Number(i.total_amount || 0), 0);
+  const paidMtd = invoices
+    .filter((i) => i.status === 'paid' && new Date(i.updated_at || i.issue_date || i.created_at) >= startOfMonth)
+    .reduce((s, i) => s + Number(i.total_amount || 0), 0);
+
+  const filtered = invoices.filter((i) => {
+    if (statusFilter === 'all') return true;
+    if (statusFilter === 'overdue') return isOverdue(i);
+    return i.status === statusFilter;
+  });
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+      {/* AR Summary KPIs */}
+      <div className="stats-grid stats-grid--compact">
+        <div className="stat-card stat-card--mini">
+          <p className="stat-number">{loading ? '—' : formatUSD(unpaidAr)}</p>
+          <p className="stat-label">Unpaid AR</p>
+        </div>
+        <div className="stat-card stat-card--mini">
+          <p className="stat-number" style={{ color: overdueAr > 0 ? '#ef4444' : undefined }}>
+            {loading ? '—' : formatUSD(overdueAr)}
+          </p>
+          <p className="stat-label">Overdue</p>
+        </div>
+        <div className="stat-card stat-card--mini">
+          <p className="stat-number" style={{ color: '#10b981' }}>
+            {loading ? '—' : formatUSD(paidMtd)}
+          </p>
+          <p className="stat-label">Paid MTD</p>
+        </div>
+        <div className="stat-card stat-card--mini">
+          <p className="stat-number">{loading ? '—' : invoices.length}</p>
+          <p className="stat-label">Total Invoices</p>
+        </div>
+      </div>
+
+      {/* Filters */}
+      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+        {[
+          { id: 'all', label: 'All' },
+          { id: 'sent', label: 'Sent / Unpaid' },
+          { id: 'overdue', label: 'Overdue' },
+          { id: 'draft', label: 'Draft' },
+          { id: 'paid', label: 'Paid' },
+          { id: 'void', label: 'Void' },
+        ].map((f) => (
+          <button
+            key={f.id}
+            type="button"
+            className={`admin-subtab${statusFilter === f.id ? ' admin-subtab--active' : ''}`}
+            style={{ padding: '6px 12px', fontSize: '0.76rem' }}
+            onClick={() => setStatusFilter(f.id)}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+
+      {loading ? (
+        <p className="empty-state">Loading global invoices...</p>
+      ) : filtered.length === 0 ? (
+        <p className="empty-state">No invoices match this filter.</p>
+      ) : (
+        <div style={{ overflowX: 'auto' }}>
+          <table className="admin-table">
+            <thead>
+              <tr>
+                <th>Invoice #</th>
+                <th>Customer</th>
+                <th>Issue Date</th>
+                <th>Due Date</th>
+                <th>Total</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((inv) => (
+                <tr key={inv.id}>
+                  <td style={{ fontFamily: 'monospace', fontWeight: 700, color: 'var(--admin-accent)' }}>{inv.invoice_number}</td>
+                  <td>
+                    {inv.customers ? `${inv.customers.first_name} ${inv.customers.last_name}` : inv.account_number}
+                    {inv.customers?.email && (
+                      <div style={{ fontSize: '0.72rem', color: 'var(--admin-text-sub)' }}>{inv.customers.email}</div>
+                    )}
+                  </td>
+                  <td>{inv.issue_date ? new Date(inv.issue_date).toLocaleDateString() : '—'}</td>
+                  <td style={{ color: isOverdue(inv) ? '#ef4444' : undefined, fontWeight: isOverdue(inv) ? 700 : 400 }}>
+                    {inv.due_date ? new Date(inv.due_date).toLocaleDateString() : '—'}
+                  </td>
+                  <td style={{ fontWeight: 700 }}>{formatUSD(inv.total_amount)}</td>
+                  <td>
+                    <span className="customer-badge" style={{ background: STATUS_COLORS[inv.status] || '#555' }}>
+                      {isOverdue(inv) ? 'OVERDUE' : inv.status?.toUpperCase()}
+                    </span>
+                  </td>
+                  <td style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                    <button type="button" className="btn-sm" onClick={() => setViewingInvoice(inv)} title="View / Print">
+                      <Eye size={12} /> View
+                    </button>
+                    {inv.status !== 'paid' && inv.status !== 'void' && (
+                      <>
+                        <button type="button" className="btn-sm" onClick={() => updateInvoiceStatus(inv, 'paid')} title="Mark Paid">
+                          <CheckCircle2 size={12} /> Paid
+                        </button>
+                        <button type="button" className="btn-sm" onClick={() => handleSendPaymentLink(inv)} title="Send Payment Link">
+                          <Send size={12} /> Link
+                        </button>
+                        <button type="button" className="btn-sm btn-sm--danger" onClick={() => updateInvoiceStatus(inv, 'void')} title="Void Invoice">
+                          <Ban size={12} /> Void
+                        </button>
+                      </>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {viewingInvoice && (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 300, background: 'rgba(0,0,0,0.8)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}>
+          <div style={{ background: 'var(--admin-card)', border: '1px solid var(--admin-border)', borderRadius: '8px', maxWidth: '640px', width: '100%', padding: '24px', color: 'var(--admin-text)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', borderBottom: '1px solid var(--admin-border)', paddingBottom: '10px' }}>
+              <div>
+                <h3 style={{ margin: 0 }}>{viewingInvoice.invoice_number}</h3>
+                <span style={{ fontSize: '0.78rem', color: 'var(--admin-text-sub)' }}>
+                  {viewingInvoice.customers ? `${viewingInvoice.customers.first_name} ${viewingInvoice.customers.last_name}` : viewingInvoice.account_number}
+                </span>
+              </div>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <button type="button" className="btn-sm" onClick={() => window.print()}><Printer size={12} /> Print</button>
+                <button type="button" className="btn-sm" onClick={() => setViewingInvoice(null)}>Close</button>
+              </div>
+            </div>
+
+            <table className="admin-table" style={{ marginBottom: '16px' }}>
+              <thead><tr><th>Description</th><th>Qty</th><th>Unit</th><th>Total</th></tr></thead>
+              <tbody>
+                {(viewingInvoice.invoice_line_items || []).map((li) => (
+                  <tr key={li.id}>
+                    <td>{li.description}</td>
+                    <td>{li.quantity}</td>
+                    <td>{formatUSD(li.unit_price)}</td>
+                    <td>{formatUSD(li.line_total)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            <div style={{ textAlign: 'right', fontSize: '0.88rem', display: 'grid', gap: '4px' }}>
+              <div>Subtotal: <strong>{formatUSD(viewingInvoice.subtotal)}</strong></div>
+              <div>Tax: <strong>{formatUSD(viewingInvoice.tax_amount)}</strong></div>
+              <div>Credit Applied: <strong>-{formatUSD(viewingInvoice.credit_applied)}</strong></div>
+              <div style={{ fontSize: '1.05rem', color: 'var(--admin-accent)' }}>
+                Total Due: <strong>{formatUSD(viewingInvoice.total_amount)}</strong>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
