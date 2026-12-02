@@ -2319,8 +2319,7 @@ function ReviewsPanel() {
                     </div>
                   </td>
                 </tr>
-                );
-              })}
+              ))}
             </tbody>
           </table>
         </div>
@@ -3522,8 +3521,7 @@ function QuotesPanel() {
                     </div>
                   </td>
                 </tr>
-                );
-              })}
+              ))}
             </tbody>
           </table>
         </div>
