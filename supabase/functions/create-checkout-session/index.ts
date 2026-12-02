@@ -96,6 +96,7 @@ serve(async (req) => {
       mode: config.mode,
       ...(user?.email ? { customer_email: user.email } : {}),
       line_items: [{ price: priceId, quantity: 1 }],
+      allow_promotion_codes: true,
       success_url: successUrl || `${origin}/dashboard?tab=subscription&checkout=success`,
       cancel_url: cancelUrl || `${origin}/dashboard?tab=subscription&checkout=cancelled`,
       metadata: {
