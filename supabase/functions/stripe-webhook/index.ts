@@ -96,15 +96,22 @@ Deno.serve(async (req) => {
                 .limit(1)
                 .maybeSingle();
               const prevBal = Number(lastTx?.running_balance || 0);
-              await supabaseAdmin.from("labor_hour_transactions").insert({
+              const { error: ledgerErr } = await supabaseAdmin.from("labor_hour_transactions").insert({
                 customer_id: crmCust.id,
                 account_number: crmCust.account_number,
                 transaction_type: "pack_purchase",
                 hours_delta: purchasedHrs,
                 cost_amount: (session.amount_total || 0) / 100,
                 running_balance: prevBal + purchasedHrs,
+                stripe_event_id: event.id,
                 description: `Stripe Purchase: ${session.metadata.block_name || `${purchasedHrs}-Hour Labor Block`}`,
               });
+              if (ledgerErr?.code === "23505") {
+                return new Response(JSON.stringify({ received: true, duplicate: true }), {
+                  status: 200,
+                  headers: { "Content-Type": "application/json" },
+                });
+              }
             }
           }
         }
@@ -120,18 +127,25 @@ Deno.serve(async (req) => {
               ? "labor_pack_purchased"
               : "diagnostic_paid");
 
-        await supabaseAdmin.from("admin_activity_feed").insert({
+        const { error: feedErr } = await supabaseAdmin.from("admin_activity_feed").insert({
           event_type: eventType,
           title: `Payment Received: ${label}`,
           subtitle: session.customer_details?.email || session.customer_email || "Stripe Checkout",
           amount_cents: amountCents,
           customer_id: customerId || null,
+          stripe_event_id: event.id,
           metadata: {
             plan_id: planId,
             stripe_session_id: session.id,
             block_hours: session.metadata?.block_hours ? Number(session.metadata.block_hours) : null,
           },
         });
+        if (feedErr?.code === "23505") {
+          return new Response(JSON.stringify({ received: true, duplicate: true }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
         break;
       }
 
@@ -177,17 +191,24 @@ Deno.serve(async (req) => {
 
           if (event.type === "invoice.paid") {
             const lineDesc = invoice.lines.data[0]?.description || "Maintenance Subscription Renewal";
-            await supabaseAdmin.from("admin_activity_feed").insert({
+            const { error: invFeedErr } = await supabaseAdmin.from("admin_activity_feed").insert({
               event_type: "subscription_paid",
               title: `Subscription Invoice Paid: ${lineDesc}`,
               subtitle: invoice.customer_email || invoice.number || invoice.id,
               amount_cents: invoice.amount_paid || 0,
               customer_id: sub.customer_id,
+              stripe_event_id: event.id,
               metadata: {
                 stripe_invoice_id: invoice.id,
                 invoice_number: invoice.number || invoice.id,
               },
             });
+            if (invFeedErr?.code === "23505") {
+              return new Response(JSON.stringify({ received: true, duplicate: true }), {
+                status: 200,
+                headers: { "Content-Type": "application/json" },
+              });
+            }
           }
 
           if (event.type === "invoice.payment_failed" && invoice.subscription) {

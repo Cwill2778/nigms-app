@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Printer, Save, CheckCircle2, FileCheck2, Lock, Eye } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { resolveSignedUrl } from '../../lib/storageUrls';
 import { SITE_CONFIG } from '../../config/site';
 
 function formatMoney(cents) {
@@ -149,11 +150,12 @@ export function CertifiedRecordBuilder({
 
       let signedPhotos = [...directUrls];
       if (storagePaths.length > 0) {
-        const { data: signed } = await supabase.storage.from('nyp-attachments').createSignedUrls(storagePaths, 3600);
-        storagePaths.forEach((p, idx) => {
-          const url = signed?.[idx]?.signedUrl || supabase.storage.from('nyp-attachments').getPublicUrl(p)?.data?.publicUrl;
+        const { data: signed } = await supabase.storage.from('property-records').createSignedUrls(storagePaths, 3600);
+        for (let idx = 0; idx < storagePaths.length; idx++) {
+          const p = storagePaths[idx];
+          const url = signed?.[idx]?.signedUrl || (await resolveSignedUrl(p, 'nyp-attachments', 3600));
           if (url) signedPhotos.push({ path: p, url });
-        });
+        }
       }
 
       const combinedProps = selectedPropertyId

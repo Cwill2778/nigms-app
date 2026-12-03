@@ -57,7 +57,7 @@ export function GlobalInvoicesTab() {
     if (inv.customers?.email) {
       const subject = encodeURIComponent(`Invoice ${inv.invoice_number} from Nailed It Property Solutions`);
       const body = encodeURIComponent(
-        `Hello ${inv.customers.first_name || 'Client'},\n\nYour invoice ${inv.invoice_number} for ${formatUSD(inv.total_amount)} is ready.\nView & pay online in your Client Portal: ${payUrl}\n\nThank you,\nNailed It Property Solutions`
+        `Hello ${inv.customers.first_name || 'Client'},\n\nYour invoice ${inv.invoice_number} for ${formatUSD(inv.total_due)} is ready.\nView & pay online in your Client Portal: ${payUrl}\n\nThank you,\nNailed It Property Solutions`
       );
       window.open(`mailto:${inv.customers.email}?subject=${subject}&body=${body}`, '_blank');
     }
@@ -73,13 +73,13 @@ export function GlobalInvoicesTab() {
 
   const unpaidAr = invoices
     .filter((i) => i.status === 'sent' || i.status === 'draft')
-    .reduce((s, i) => s + Number(i.total_amount || 0), 0);
+    .reduce((s, i) => s + Number(i.total_due || 0), 0);
   const overdueAr = invoices
     .filter(isOverdue)
-    .reduce((s, i) => s + Number(i.total_amount || 0), 0);
+    .reduce((s, i) => s + Number(i.total_due || 0), 0);
   const paidMtd = invoices
     .filter((i) => i.status === 'paid' && new Date(i.updated_at || i.issue_date || i.created_at) >= startOfMonth)
-    .reduce((s, i) => s + Number(i.total_amount || 0), 0);
+    .reduce((s, i) => s + Number(i.total_due || 0), 0);
 
   const filtered = invoices.filter((i) => {
     if (statusFilter === 'all') return true;
@@ -167,7 +167,7 @@ export function GlobalInvoicesTab() {
                   <td style={{ color: isOverdue(inv) ? '#ef4444' : undefined, fontWeight: isOverdue(inv) ? 700 : 400 }}>
                     {inv.due_date ? new Date(inv.due_date).toLocaleDateString() : '—'}
                   </td>
-                  <td style={{ fontWeight: 700 }}>{formatUSD(inv.total_amount)}</td>
+                  <td style={{ fontWeight: 700 }}>{formatUSD(inv.total_due)}</td>
                   <td>
                     <span className="customer-badge" style={{ background: STATUS_COLORS[inv.status] || '#555' }}>
                       {isOverdue(inv) ? 'OVERDUE' : inv.status?.toUpperCase()}
@@ -233,7 +233,7 @@ export function GlobalInvoicesTab() {
               <div>Tax: <strong>{formatUSD(viewingInvoice.tax_amount)}</strong></div>
               <div>Credit Applied: <strong>-{formatUSD(viewingInvoice.credit_applied)}</strong></div>
               <div style={{ fontSize: '1.05rem', color: 'var(--admin-accent)' }}>
-                Total Due: <strong>{formatUSD(viewingInvoice.total_amount)}</strong>
+                Total Due: <strong>{formatUSD(viewingInvoice.total_due)}</strong>
               </div>
             </div>
           </div>

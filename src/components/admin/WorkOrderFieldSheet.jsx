@@ -130,11 +130,11 @@ export function WorkOrderFieldSheet({ order, onUpdateField }) {
     try {
       const ext = file.name.split('.').pop() || 'jpg';
       const path = `work-orders/${order.id}/${stage}-${Date.now()}.${ext}`;
-      const { error: upErr } = await supabase.storage.from('nyp-attachments').upload(path, file);
+      const { error: upErr } = await supabase.storage.from('property-records').upload(path, file);
       if (upErr) throw upErr;
 
-      const { data: pub } = supabase.storage.from('nyp-attachments').getPublicUrl(path);
-      const url = pub?.publicUrl || '';
+      const { data: signed } = await supabase.storage.from('property-records').createSignedUrl(path, 3600);
+      const url = signed?.signedUrl || '';
 
       // Link to property's Vault service log if property exists
       if (order.property_id) {
@@ -154,7 +154,7 @@ export function WorkOrderFieldSheet({ order, onUpdateField }) {
         if (rec?.id) {
           await supabase.from('record_attachments').insert({
             record_id: rec.id,
-            file_path: url || path,
+            file_path: path,
             file_type: file.type || 'image/jpeg',
             label: `${stage.toUpperCase()} - ${order.title}`,
           });
@@ -238,7 +238,7 @@ export function WorkOrderFieldSheet({ order, onUpdateField }) {
           subtotal,
           tax_amount: taxAmount,
           credit_applied: 0,
-          total_amount: totalAmount,
+          total_due: totalAmount,
           notes: `Generated from Work Order: ${order.title}`,
         })
         .select('*')

@@ -64,8 +64,8 @@ export function AssetsPanel() {
       const path = `assets/${crypto.randomUUID()}.${ext}`;
       const { error: upErr } = await supabase.storage.from('nyp-attachments').upload(path, docFile);
       if (!upErr) {
-        const { data: urlData } = supabase.storage.from('nyp-attachments').getPublicUrl(path);
-        docNote = `\nDocument/Photo: ${urlData?.publicUrl || path}`;
+        const { data: signedData } = await supabase.storage.from('nyp-attachments').createSignedUrl(path, 3600);
+        docNote = `\nDocument/Photo: ${signedData?.signedUrl || path}`;
       }
     }
     await supabase.from('assets').insert({

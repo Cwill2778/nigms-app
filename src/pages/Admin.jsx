@@ -58,6 +58,8 @@ function Admin() {
   const navigate = useNavigate();
   const [session, setSession] = useState(null);
   const [adminProfile, setAdminProfile] = useState(null);
+  const [authChecked, setAuthChecked] = useState(false);
+  const [isAdminUser, setIsAdminUser] = useState(false);
   const [loading, setLoading] = useState(true);
   const [globalSearch, setGlobalSearch] = useState('');
   const [searchResults, setSearchResults] = useState([]);
@@ -83,39 +85,53 @@ function Admin() {
   }
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
-      if (session) fetchAdminProfile(session.user);
-      setLoading(false);
+    let active = true;
+    supabase.auth.getSession().then(async ({ data: { session: s } }) => {
+      if (!active) return;
+      setSession(s);
+      if (s) {
+        await fetchAdminProfile(s.user);
+      } else {
+        setAuthChecked(true);
+      }
+      if (active) setLoading(false);
     });
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSession(session);
-      if (session) fetchAdminProfile(session.user);
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (_event, s) => {
+      if (!active) return;
+      setSession(s);
+      if (s) {
+        await fetchAdminProfile(s.user);
+      } else {
+        setAdminProfile(null);
+        setIsAdminUser(false);
+        setAuthChecked(true);
+      }
     });
 
-    return () => subscription.unsubscribe();
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
   }, []);
 
   async function fetchAdminProfile(user) {
-    // Try to load admin profile from admin_profiles table
     const { data } = await supabase
       .from('admin_profiles')
       .select('*')
       .eq('user_id', user.id)
-      .single();
+      .maybeSingle();
 
-    if (data) {
+    const allowedRoles = ['admin', 'dispatcher', 'technician'];
+    if (data && allowedRoles.includes((data.role || '').toLowerCase())) {
       setAdminProfile(data);
+      setIsAdminUser(true);
+      setAuthChecked(true);
     } else {
-      // Fallback to user metadata
-      const meta = user.user_metadata || {};
-      setAdminProfile({
-        first_name: meta.first_name || meta.full_name?.split(' ')[0] || 'Admin',
-        last_name: meta.last_name || meta.full_name?.split(' ').slice(1).join(' ') || '',
-        employee_id: meta.employee_id || user.id.substring(0, 8).toUpperCase(),
-        email: user.email,
-      });
+      setAdminProfile(null);
+      setIsAdminUser(false);
+      setAuthChecked(true);
+      navigate('/dashboard', { replace: true });
     }
   }
 
@@ -254,7 +270,9 @@ function Admin() {
     navigate('/admin/login', { replace: true });
   };
 
-  if (loading) return <div className="admin"><p>Loading...</p></div>;
+  if (loading || (session && !authChecked)) {
+    return <div className="admin"><p>Verifying access...</p></div>;
+  }
 
   if (!session) {
     return (
@@ -298,6 +316,10 @@ function Admin() {
         </form>
       </div>
     );
+  }
+
+  if (!isAdminUser) {
+    return null;
   }
 
   return (
@@ -3229,6 +3251,27 @@ function QuotesPanel() {
   const [adminNotes, setAdminNotes] = useState('');
   const [counterPrice, setCounterPrice] = useState('');
   const [converting, setConverting] = useState(false);
+  const [quoteSignedUrls, setQuoteSignedUrls] = useState({});
+
+  useEffect(() => {
+    if (!selected) {
+      setQuoteSignedUrls({});
+      return;
+    }
+    const sub = submissions.find((item) => item.id === selected);
+    const paths = Array.isArray(sub?.attachments) ? sub.attachments.filter(Boolean) : [];
+    if (paths.length === 0) {
+      setQuoteSignedUrls({});
+      return;
+    }
+    supabase.storage.from('nyp-attachments').createSignedUrls(paths, 3600).then(({ data }) => {
+      const map = {};
+      paths.forEach((p, idx) => {
+        if (data?.[idx]?.signedUrl) map[p] = data[idx].signedUrl;
+      });
+      setQuoteSignedUrls(map);
+    });
+  }, [selected, submissions]);
 
   useEffect(() => { 
     fetchSubmissions(); 
@@ -3334,9 +3377,8 @@ function QuotesPanel() {
     fetchSubmissions();
   }
 
-  function getPublicUrl(path) {
-    const { data } = supabase.storage.from('nyp-attachments').getPublicUrl(path);
-    return data?.publicUrl || '';
+  function getSignedAttachmentUrl(path) {
+    return quoteSignedUrls[path] || '';
   }
 
   const statusColors = {
@@ -3430,7 +3472,8 @@ function QuotesPanel() {
               <h3 style={{ fontSize: '0.9rem', marginBottom: '8px' }}>Attachments ({s.attachments.length})</h3>
               <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
                 {s.attachments.map((path, i) => {
-                  const url = getPublicUrl(path);
+                  const url = getSignedAttachmentUrl(path);
+                  if (!url) return null;
                   const isVideo = /\.(mp4|mov|webm)$/i.test(path);
                   return isVideo ? (
                     <video key={i} src={url} controls style={{ maxWidth: '300px', maxHeight: '200px', borderRadius: '4px', border: '1px solid var(--border)' }} />

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { supabase } from '../../lib/supabase';
+import { resolveSignedUrl } from '../../lib/storageUrls';
 import { toast } from 'sonner';
 import logo from '../../assets/logo.png';
 import { AuditBarcode, AuditQRCode } from './AuditBarcode';
@@ -12,6 +13,7 @@ export function MaintenanceVault({ properties = [], userProfile }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [serviceTypeFilter, setServiceTypeFilter] = useState('all');
   const [records, setRecords] = useState([]);
+  const [signedUrlMap, setSignedUrlMap] = useState({});
   const [loading, setLoading] = useState(true);
   const [expandedRecordId, setExpandedRecordId] = useState(null);
   const [showPrintModal, setShowPrintModal] = useState(false);
@@ -94,7 +96,17 @@ export function MaintenanceVault({ properties = [], userProfile }) {
 
       const { data, error } = await query;
       if (error) throw error;
-      setRecords(data || []);
+      const rows = data || [];
+      setRecords(rows);
+
+      const allPaths = rows.flatMap((r) => (r.record_attachments || []).map((a) => a.file_path).filter(Boolean));
+      const uniquePaths = Array.from(new Set(allPaths));
+      if (uniquePaths.length > 0) {
+        const entries = await Promise.all(
+          uniquePaths.map(async (p) => [p, await resolveSignedUrl(p, 'property-records', 3600)])
+        );
+        setSignedUrlMap(Object.fromEntries(entries));
+      }
     } catch (err) {
       console.error('Error fetching vault records:', err);
       toast.error('Failed to load maintenance records.');
@@ -419,14 +431,16 @@ export function MaintenanceVault({ properties = [], userProfile }) {
 
                       {record.record_attachments && record.record_attachments.length > 0 ? (
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                          {record.record_attachments.map((att) => (
+                          {record.record_attachments.map((att) => {
+                            const resolvedUrl = signedUrlMap[att.file_path] || att.file_path;
+                            return (
                             <div
                               key={att.id}
-                              onClick={() => setSelectedImage(att.file_path)}
+                              onClick={() => setSelectedImage(resolvedUrl)}
                               className="group relative aspect-video bg-[#111111] rounded-lg overflow-hidden border border-white/10 cursor-pointer hover:border-brand-gold transition-all"
                             >
                               <img
-                                src={att.file_path}
+                                src={resolvedUrl}
                                 alt={att.label || 'Inspection proof'}
                                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                               />
@@ -434,7 +448,8 @@ export function MaintenanceVault({ properties = [], userProfile }) {
                                 {att.label || 'Verification Photo'}
                               </div>
                             </div>
-                          ))}
+                            );
+                          })}
                         </div>
                       ) : (
                         <div className="bg-[#111111] p-4 rounded-lg border border-white/10 text-xs text-[#CBD5E1]">
@@ -660,11 +675,14 @@ export function MaintenanceVault({ properties = [], userProfile }) {
                   {(() => {
                     const attachedPhotos = dossierRecords.flatMap((r) =>
                       Array.isArray(r.record_attachments)
-                        ? r.record_attachments.map((att, idx) => ({
-                            key: `${r.id}-${idx}`,
-                            url: typeof att === 'string' ? att : att?.url || att?.publicUrl || '',
-                            label: `${r.service_type} (${new Date(r.service_date).toLocaleDateString()})`,
-                          })).filter((p) => p.url)
+                        ? r.record_attachments.map((att, idx) => {
+                            const raw = typeof att === 'string' ? att : att?.file_path || att?.url || '';
+                            return {
+                              key: `${r.id}-${idx}`,
+                              url: signedUrlMap[raw] || raw,
+                              label: `${r.service_type} (${new Date(r.service_date).toLocaleDateString()})`,
+                            };
+                          }).filter((p) => p.url)
                         : []
                     );
                     return (
