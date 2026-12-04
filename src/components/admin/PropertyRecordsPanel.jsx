@@ -83,7 +83,7 @@ export function PropertyRecordsPanel() {
   async function fetchCustomers() {
     const { data } = await supabase
       .from('customers')
-      .select('id, first_name, last_name, email, account_number')
+      .select('id, auth_user_id, first_name, last_name, email, account_number')
       .order('last_name');
     setCustomers(data || []);
   }
@@ -137,8 +137,77 @@ export function PropertyRecordsPanel() {
     setEquipment(data || []);
   }
 
+  async function ensurePortalPropertyId(rawPropId) {
+    if (!rawPropId) return null;
+    const { data: existingPortal } = await supabase
+      .from('customer_properties')
+      .select('id')
+      .eq('id', rawPropId)
+      .maybeSingle();
+    if (existingPortal?.id) return existingPortal.id;
+
+    const cust = customers.find((c) => c.id === selectedCustomerId);
+    let portalId = cust?.auth_user_id || null;
+    if (!portalId && cust?.email) {
+      const { data: prof } = await supabase
+        .from('customer_profiles')
+        .select('id')
+        .ilike('email', cust.email)
+        .maybeSingle();
+      portalId = prof?.id || null;
+    }
+    if (!portalId) {
+      alert('This client does not have a linked portal account (customer_profiles) yet. Vault records require a registered client account.');
+      return null;
+    }
+
+    const { data: crmProp } = await supabase
+      .from('properties')
+      .select('*')
+      .eq('id', rawPropId)
+      .maybeSingle();
+    if (!crmProp) {
+      alert('Could not resolve property for Vault record.');
+      return null;
+    }
+
+    const { data: addrMatch } = await supabase
+      .from('customer_properties')
+      .select('id')
+      .eq('customer_id', portalId)
+      .ilike('address_line1', (crmProp.address_line_1 || '').trim())
+      .limit(1)
+      .maybeSingle();
+    if (addrMatch?.id) return addrMatch.id;
+
+    const { data: createdPortalProp, error: createErr } = await supabase
+      .from('customer_properties')
+      .insert({
+        customer_id: portalId,
+        label: crmProp.zone ? `${crmProp.zone} Property` : 'Primary',
+        address_line1: crmProp.address_line_1,
+        address_line2: crmProp.address_line_2 || null,
+        city: crmProp.city || 'Rome',
+        state: crmProp.state || 'GA',
+        zip: crmProp.zip_code || '30161',
+        area: crmProp.zone || null,
+        notes: crmProp.notes || null,
+      })
+      .select('id')
+      .single();
+
+    if (createErr || !createdPortalProp?.id) {
+      alert('Error linking portal property: ' + (createErr?.message || 'Unknown error'));
+      return null;
+    }
+    return createdPortalProp.id;
+  }
+
   async function handleAddLog(e) {
     e.preventDefault();
+    const targetPropId = editingRecord ? editingRecord.property_id : await ensurePortalPropertyId(selectedPropertyId);
+    if (!editingRecord && !targetPropId) return;
+
     const costInCents = logForm.cost ? Math.round(parseFloat(logForm.cost) * 100) : null;
     const payload = {
       service_type: logForm.service_type,
@@ -151,7 +220,7 @@ export function PropertyRecordsPanel() {
 
     const { error } = editingRecord
       ? await supabase.from('property_records').update(payload).eq('id', editingRecord.id)
-      : await supabase.from('property_records').insert({ ...payload, property_id: selectedPropertyId });
+      : await supabase.from('property_records').insert({ ...payload, property_id: targetPropId });
 
     if (error) {
       alert('Error saving record: ' + error.message);
@@ -165,7 +234,11 @@ export function PropertyRecordsPanel() {
         cost: '',
         performed_by: 'Nailed It Property Solutions',
       });
-      if (selectedPropertyId) fetchRecords(selectedPropertyId);
+      if (targetPropId && targetPropId !== selectedPropertyId) {
+        setSelectedPropertyId(targetPropId);
+        await fetchProperties(selectedCustomerId);
+      }
+      if (targetPropId) fetchRecords(targetPropId);
       fetchRecentFeed();
     }
   }
@@ -189,8 +262,10 @@ export function PropertyRecordsPanel() {
 
   async function handleAddEq(e) {
     e.preventDefault();
+    const targetPropId = await ensurePortalPropertyId(selectedPropertyId);
+    if (!targetPropId) return;
     const { error } = await supabase.from('property_equipment').insert({
-      property_id: selectedPropertyId,
+      property_id: targetPropId,
       ...eqForm,
       install_date: eqForm.install_date || null,
       warranty_expiration: eqForm.warranty_expiration || null,
@@ -200,7 +275,11 @@ export function PropertyRecordsPanel() {
     } else {
       setShowEqForm(false);
       setEqForm({ ...eqForm, brand: '', model_number: '', serial_number: '', notes: '' });
-      fetchEquipment(selectedPropertyId);
+      if (targetPropId !== selectedPropertyId) {
+        setSelectedPropertyId(targetPropId);
+        await fetchProperties(selectedCustomerId);
+      }
+      fetchEquipment(targetPropId);
     }
   }
 
