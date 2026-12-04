@@ -3,6 +3,7 @@ import { Printer, Save, CheckCircle2, FileCheck2, Lock, Eye } from 'lucide-react
 import { supabase } from '../../lib/supabase';
 import { resolveSignedUrl } from '../../lib/storageUrls';
 import { SITE_CONFIG } from '../../config/site';
+import { getEasternDateISO } from '../../utils/date';
 
 function formatMoney(cents) {
   if (cents === null || cents === undefined || cents === 0) return 'Included';
@@ -264,17 +265,78 @@ export function CertifiedRecordBuilder({
   }
 
   async function handleSaveSnapshot() {
-    const targetPropId = selectedPropertyId || bundle.properties[0]?.id;
-    if (!targetPropId) {
-      setSnapshotMsg('Select a property with a portal record first to save a Vault snapshot.');
+    const rawPropId = selectedPropertyId || bundle.properties[0]?.id;
+    if (!rawPropId) {
+      setSnapshotMsg('Select a property first to save a Vault snapshot.');
       return;
     }
     setSavingSnapshot(true);
     setSnapshotMsg('');
+
+    let targetPropId = rawPropId;
+    const { data: existingPortalProp } = await supabase
+      .from('customer_properties')
+      .select('id')
+      .eq('id', rawPropId)
+      .maybeSingle();
+
+    if (!existingPortalProp) {
+      const portalProfileId = bundle.profile?.id;
+      if (!portalProfileId) {
+        setSnapshotMsg('Client has no linked portal profile yet; Vault snapshots require a registered client account.');
+        setSavingSnapshot(false);
+        return;
+      }
+      const { data: crmProp } = await supabase
+        .from('properties')
+        .select('*')
+        .eq('id', rawPropId)
+        .maybeSingle();
+      if (!crmProp) {
+        setSnapshotMsg('Could not resolve property for Vault snapshot.');
+        setSavingSnapshot(false);
+        return;
+      }
+      const { data: addrMatch } = await supabase
+        .from('customer_properties')
+        .select('id')
+        .eq('customer_id', portalProfileId)
+        .ilike('address_line1', (crmProp.address_line_1 || '').trim())
+        .limit(1)
+        .maybeSingle();
+
+      if (addrMatch?.id) {
+        targetPropId = addrMatch.id;
+      } else {
+        const { data: createdPortalProp, error: createPropErr } = await supabase
+          .from('customer_properties')
+          .insert({
+            customer_id: portalProfileId,
+            label: crmProp.zone ? `${crmProp.zone} Property` : 'Primary',
+            address_line1: crmProp.address_line_1,
+            address_line2: crmProp.address_line_2 || null,
+            city: crmProp.city || 'Rome',
+            state: crmProp.state || 'GA',
+            zip: crmProp.zip_code || '30161',
+            area: crmProp.zone || null,
+            notes: crmProp.notes || null,
+          })
+          .select('id')
+          .single();
+
+        if (createPropErr || !createdPortalProp?.id) {
+          setSnapshotMsg(`Could not link portal property: ${createPropErr?.message || 'Unknown error'}`);
+          setSavingSnapshot(false);
+          return;
+        }
+        targetPropId = createdPortalProp.id;
+      }
+    }
+
     const { error } = await supabase.from('property_records').insert({
       property_id: targetPropId,
       service_type: 'Certified Dossier',
-      service_date: new Date().toISOString().split('T')[0],
+      service_date: getEasternDateISO(),
       description: `Official Certified Property Record (${recordId}) generated. ${entriesLabel}.${inspectorSummary ? ` Inspector Note: ${inspectorSummary}` : ''}`,
       performed_by: 'Nailed It Property Solutions',
       verified: true,
