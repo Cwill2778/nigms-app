@@ -2456,6 +2456,7 @@ function ContactsPanel() {
 function SettingsPanel() {
   const [promo, setPromo] = useState({ enabled: false, text: '' });
   const [biz, setBiz] = useState({
+    business_address: '1600 Shorter Ave Ste H, Rome, GA 30165',
     business_hours: 'Mon–Fri 7:00 a.m.–7:00 p.m., Sat–Sun 12:00 p.m.–5:00 p.m.',
     default_tax_rate: '0.07',
     invoice_prefix: 'NIPS-INV',
@@ -2477,6 +2478,7 @@ function SettingsPanel() {
         const cfg = bizRes || fallbackBiz?.value;
         if (cfg) {
           setBiz((prev) => ({
+            business_address: cfg.business_address || prev.business_address,
             business_hours: cfg.business_hours || prev.business_hours,
             default_tax_rate: String(cfg.default_tax_rate ?? prev.default_tax_rate),
             invoice_prefix: cfg.invoice_prefix || prev.invoice_prefix,
@@ -2492,6 +2494,7 @@ function SettingsPanel() {
   async function savePromo() {
     const bizPayload = {
       id: 'default',
+      business_address: biz.business_address.trim() || '1600 Shorter Ave Ste H, Rome, GA 30165',
       business_hours: biz.business_hours,
       default_tax_rate: parseFloat(biz.default_tax_rate) || 0.07,
       invoice_prefix: biz.invoice_prefix.trim() || 'NIPS-INV',
@@ -2530,6 +2533,12 @@ function SettingsPanel() {
         <textarea value={promo.text} onChange={(e) => setPromo({ ...promo, text: e.target.value })} placeholder="Enter announcement banner text..." />
 
         <h3 style={{ marginTop: '16px', marginBottom: '4px' }}>Business &amp; Billing Configuration</h3>
+        <label>Business Address (Used on Printed Invoices, Dossiers &amp; Statements)</label>
+        <input
+          value={biz.business_address}
+          onChange={(e) => setBiz({ ...biz, business_address: e.target.value })}
+          placeholder="1600 Shorter Ave Ste H, Rome, GA 30165"
+        />
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
           <div>
             <label>Business Hours</label>
@@ -2564,6 +2573,7 @@ function SettingsPanel() {
       <div style={{ marginTop: '32px', padding: '20px', background: 'var(--admin-panel)', border: '1px solid var(--admin-border)', borderRadius: '6px', maxWidth: '640px' }}>
         <h3 style={{ margin: '0 0 12px 0' }}>Active Business Configuration</h3>
         <div style={{ display: 'grid', gap: '8px', fontSize: '0.85rem', color: 'var(--admin-text-sub)' }}>
+          <div><strong style={{ color: 'var(--admin-text)' }}>Business Address:</strong> {biz.business_address}</div>
           <div><strong style={{ color: 'var(--admin-text)' }}>Service Area:</strong> Rome &amp; Floyd County, GA</div>
           <div><strong style={{ color: 'var(--admin-text)' }}>Dispatch Phone:</strong> (706) 237-8184</div>
           <div><strong style={{ color: 'var(--admin-text)' }}>Public Email:</strong> info@naileditpropertysolutions.com</div>

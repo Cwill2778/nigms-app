@@ -6,6 +6,7 @@ import { supabase } from '../../lib/supabase';
 import { CHARLES_SIGNATURE_SRC } from './CharlesSignature';
 import { PrintPortal } from '../print/PrintPortal';
 import { triggerPortalPrint } from '../../utils/print';
+import { useBusinessAddress } from '../../hooks/useBusinessAddress';
 
 export function BillingLedger({ subscriptions = [], profile, userEmail, userId }) {
   const navigate = useNavigate();
@@ -17,6 +18,7 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId }
   const [dateFilter, setDateFilter] = useState('all');
   const [mountNow] = useState(() => Date.now());
   const [isPrintingReceipt, setIsPrintingReceipt] = useState(false);
+  const businessAddress = useBusinessAddress();
 
   const activeSub = subscriptions.find((s) => s.status === 'active' || s.status === 'past_due');
   const tierName = activeSub?.subscription_tiers?.name || 'Pay-As-You-Go';
@@ -487,7 +489,7 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId }
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '2px solid #111111', paddingBottom: '12px', marginBottom: '16px' }}>
                   <div>
                     <div style={{ fontWeight: 800, fontSize: '16px', textTransform: 'uppercase' }}>Nailed It Property Solutions</div>
-                    <div style={{ fontSize: '11px', color: '#374151' }}>Official Payment Receipt</div>
+                    <div style={{ fontSize: '11px', color: '#374151' }}>Official Payment Receipt &middot; {businessAddress}</div>
                   </div>
                   <div style={{ textAlign: 'right', fontSize: '12px' }}>
                     <div style={{ fontWeight: 800 }}>{selectedReceipt.invoice_number || selectedReceipt.id.slice(0, 8).toUpperCase()}</div>

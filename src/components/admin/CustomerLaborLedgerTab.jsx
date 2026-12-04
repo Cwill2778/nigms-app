@@ -5,6 +5,7 @@ import { supabase } from '../../lib/supabase';
 import { SITE_CONFIG } from '../../config/site';
 import { PrintPortal } from '../print/PrintPortal';
 import { triggerPortalPrint } from '../../utils/print';
+import { useBusinessAddress } from '../../hooks/useBusinessAddress';
 
 const TYPE_LABELS = {
   pack_purchase: 'Labor Pack Purchase',
@@ -30,6 +31,7 @@ export function CustomerLaborLedgerTab({ customer, properties = [], currentAdmin
   const [showPrint, setShowPrint] = useState(false);
   const [showGuides, setShowGuides] = useState(true);
   const [isPrinting, setIsPrinting] = useState(false);
+  const businessAddress = useBusinessAddress();
 
   const [hoursInput, setHoursInput] = useState('');
   const [costInput, setCostInput] = useState('0.00');
@@ -223,7 +225,7 @@ export function CustomerLaborLedgerTab({ customer, properties = [], currentAdmin
             <div style={{ position: 'relative', height: '3.67in', width: '100%' }}>
               <div style={{ position: 'absolute', top: '0.5in', left: '0.6in', width: '3.5in', fontSize: '10.5px', lineHeight: 1.4 }}>
                 <div style={{ fontWeight: 800, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.6px' }}>Nailed It Property Solutions</div>
-                <div>Rome &amp; Floyd County, GA</div>
+                <div>{businessAddress}</div>
                 <div>{SITE_CONFIG.phoneDisplay} &middot; {SITE_CONFIG.email}</div>
                 <div>naileditpropertysolutions.com</div>
               </div>

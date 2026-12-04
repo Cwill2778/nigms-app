@@ -8,6 +8,7 @@ import { AuditBarcode, AuditQRCode } from './AuditBarcode';
 import { CharlesSignatureBlock } from './CharlesSignature';
 import { PrintPortal } from '../print/PrintPortal';
 import { triggerPortalPrint } from '../../utils/print';
+import { useBusinessAddress } from '../../hooks/useBusinessAddress';
 
 export function MaintenanceVault({ properties = [], userProfile }) {
   const [selectedPropertyId, setSelectedPropertyId] = useState('all');
@@ -21,6 +22,7 @@ export function MaintenanceVault({ properties = [], userProfile }) {
   const [showPrintModal, setShowPrintModal] = useState(false);
   const [isPrintingDossier, setIsPrintingDossier] = useState(false);
   const [selectedImage, setSelectedImage] = useState(null);
+  const businessAddress = useBusinessAddress();
 
   async function handlePrintDossier() {
     setIsPrintingDossier(true);
@@ -522,7 +524,7 @@ export function MaintenanceVault({ properties = [], userProfile }) {
                           Certified Home Health &amp; Property Upkeep Dossier
                         </p>
                         <p className="text-[9.5px] text-slate-500 mt-0.5">
-                          Rome &amp; Floyd County, GA • (706) 237-8184 • support@naileditpropertysolutions.com
+                          {businessAddress} • (706) 237-8184 • support@naileditpropertysolutions.com
                         </p>
                       </div>
                     </div>

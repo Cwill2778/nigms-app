@@ -6,6 +6,7 @@ import { SITE_CONFIG } from '../../config/site';
 import { getEasternDateISO } from '../../utils/date';
 import { PrintPortal } from '../print/PrintPortal';
 import { triggerPortalPrint } from '../../utils/print';
+import { useBusinessAddress } from '../../hooks/useBusinessAddress';
 
 function formatMoney(cents) {
   if (cents === null || cents === undefined || cents === 0) return 'Included';
@@ -250,6 +251,7 @@ export function CertifiedRecordBuilder({
   const planLabel = activeSub?.subscription_tiers?.name || activeSub?.tier_id || bundle.crmCustomer?.subscription_tier || 'Standard Account';
 
   const [isPrinting, setIsPrinting] = useState(false);
+  const businessAddress = useBusinessAddress();
 
   async function handlePrintPdf() {
     setIsPrinting(true);
@@ -525,7 +527,7 @@ export function CertifiedRecordBuilder({
               <div style={{ fontWeight: 800, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.6px' }}>
                 Nailed It Property Solutions
               </div>
-              <div>Rome &amp; Floyd County, GA</div>
+              <div>{businessAddress}</div>
               <div>{SITE_CONFIG.phoneDisplay} &middot; {SITE_CONFIG.email}</div>
               <div>naileditpropertysolutions.com</div>
             </div>

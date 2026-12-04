@@ -6,6 +6,7 @@ import { getEasternDateISO } from '../../utils/date';
 import { PrintPortal } from '../print/PrintPortal';
 import { triggerPortalPrint } from '../../utils/print';
 import { SITE_CONFIG } from '../../config/site';
+import { useBusinessAddress } from '../../hooks/useBusinessAddress';
 
 const FLOYD_COUNTY_TAX_RATE = 0.07;
 
@@ -44,6 +45,7 @@ export function WorkOrderFieldSheet({ order, onUpdateField }) {
   const [generatingInvoice, setGeneratingInvoice] = useState(false);
   const [deductingHours, setDeductingHours] = useState(false);
   const [isPrinting, setIsPrinting] = useState(false);
+  const businessAddress = useBusinessAddress();
 
   useEffect(() => {
     let active = true;
@@ -451,7 +453,7 @@ export function WorkOrderFieldSheet({ order, onUpdateField }) {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '2px solid #111111', paddingBottom: '10px', marginBottom: '14px' }}>
               <div>
                 <div style={{ fontWeight: 800, fontSize: '16px', textTransform: 'uppercase' }}>Nailed It Property Solutions</div>
-                <div style={{ fontSize: '11px', color: '#374151' }}>Work Order Field Sheet &middot; {SITE_CONFIG.phoneDisplay}</div>
+                <div style={{ fontSize: '11px', color: '#374151' }}>Work Order Field Sheet &middot; {businessAddress} &middot; {SITE_CONFIG.phoneDisplay}</div>
               </div>
               <div style={{ textAlign: 'right', fontSize: '11px' }}>
                 <div style={{ fontWeight: 800, fontSize: '13px' }}>WORK ORDER #{order.id.slice(0, 8).toUpperCase()}</div>

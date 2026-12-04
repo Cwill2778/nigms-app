@@ -6,6 +6,7 @@ import { getEasternDateISO } from '../../utils/date';
 import { PrintPortal } from '../print/PrintPortal';
 import { triggerPortalPrint } from '../../utils/print';
 import { SITE_CONFIG } from '../../config/site';
+import { useBusinessAddress } from '../../hooks/useBusinessAddress';
 
 const STATUS_COLORS = {
   draft: '#6b7280',
@@ -24,6 +25,7 @@ export function GlobalInvoicesTab() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [viewingInvoice, setViewingInvoice] = useState(null);
   const [isPrinting, setIsPrinting] = useState(false);
+  const businessAddress = useBusinessAddress();
 
   const fetchAllInvoices = useCallback(async () => {
     setLoading(true);
@@ -273,7 +275,7 @@ export function GlobalInvoicesTab() {
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '2px solid #111111', paddingBottom: '12px', marginBottom: '16px' }}>
                   <div>
                     <div style={{ fontWeight: 800, fontSize: '16px', textTransform: 'uppercase' }}>Nailed It Property Solutions</div>
-                    <div style={{ fontSize: '11px', color: '#374151' }}>Rome &amp; Floyd County, GA &middot; {SITE_CONFIG.phoneDisplay} &middot; {SITE_CONFIG.email}</div>
+                    <div style={{ fontSize: '11px', color: '#374151' }}>{businessAddress} &middot; {SITE_CONFIG.phoneDisplay} &middot; {SITE_CONFIG.email}</div>
                   </div>
                   <div style={{ textAlign: 'right' }}>
                     <div style={{ fontWeight: 800, fontSize: '16px' }}>INVOICE {viewingInvoice.invoice_number}</div>
