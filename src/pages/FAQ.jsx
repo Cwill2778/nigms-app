@@ -19,7 +19,7 @@ function FAQ() {
   const ADDITIONAL_FAQS = [
     {
       question: 'Do you charge for estimates?',
-      answer: 'Yes, we charge $100 for onsite evaluations, but if you let us do the work we credit that towards your bill. However, for over the phone estimates that do not require onsite, it is free.'
+      answer: 'Yes, we charge $100 for onsite evaluations, and if you approve the work within 30 days we credit 100% of that fee toward your bill. Over-the-phone and photo estimates that do not require an onsite visit are free.'
     }
   ];
 

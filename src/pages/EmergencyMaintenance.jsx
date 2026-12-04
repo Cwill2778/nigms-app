@@ -55,7 +55,10 @@ function EmergencyMaintenance() {
           <div className="bg-[#0A0A0A] border border-brand-gold/40 rounded-xl p-6 mb-10">
             <h3 className="text-xl text-brand-gold font-heading font-bold uppercase tracking-wider mb-2">Transparent Emergency Pricing</h3>
             <p className="text-sm text-[#CBD5E1] mb-4 font-number">
-              Upfront flat-rate stabilization quotes before work begins. Standard <strong className="text-white">$100 onsite diagnostic</strong> is credited 100% toward completed repairs (after-hours dispatch premium quoted clearly on call).
+              Upfront flat-rate stabilization quotes before work begins. Standard <strong className="text-white">$100 onsite diagnostic</strong> is credited 100% toward completed repairs if approved within 30 days (after-hours dispatch premium quoted clearly on call).
+            </p>
+            <p className="text-xs text-[#9CA3AF] mb-4 leading-relaxed">
+              <strong className="text-[#CBD5E1]">Scope Boundary (GA O.C.G.A. &sect; 43-41):</strong> Our emergency dispatch covers immediate non-structural, non-permitted stabilization (shutoffs, leak containment, door/lock securing, and weatherproofing). Any work requiring a state-licensed trade or structural contractor is coordinated with or referred to a licensed Georgia contractor.
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-number">
               <div className="bg-[#111111] border border-white/10 rounded-lg p-3">

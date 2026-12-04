@@ -203,7 +203,7 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId }
               ${(totalDiagnosticCredits / 100).toFixed(2)}
             </p>
             <p className="text-xs text-[#CBD5E1] mt-2 leading-relaxed">
-              Onsite <span className="font-number text-white">$100</span> diagnostic fees are credited <span className="font-number text-white">100%</span> toward your completed repair invoices.
+              Onsite <span className="font-number text-white">$100</span> diagnostic fees are credited <span className="font-number text-white">100%</span> toward your completed repair invoices if approved within 30 days.
             </p>
           </div>
         </div>

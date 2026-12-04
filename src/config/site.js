@@ -11,7 +11,7 @@ export const SITE_CONFIG = {
   serviceArea: 'Rome & Floyd County, GA',
   addressDisplay: '1600 Shorter Ave Ste H, Rome, GA 30165',
   hoursDisplay: 'Mon–Fri 7:00 a.m.–7:00 p.m., Sat–Sun 12:00 p.m.–5:00 p.m.',
-  diagnosticPolicy: 'Free online/photo estimates · $100 onsite diagnostic credited 100% toward completed work.',
+  diagnosticPolicy: 'Free online/photo estimates · $100 onsite diagnostic credited 100% toward completed work if approved within 30 days.',
   workmanshipGuarantee: '90-Day Workmanship Guarantee', // Confirm exact duration (e.g. 30-day or 90-day)
   serviceZips: [
     { zip: '30161', area: 'Rome (East & Downtown)' },

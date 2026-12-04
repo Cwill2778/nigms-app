@@ -86,7 +86,7 @@ function ResidentialRepairs() {
           <div className="bg-[#0A0A0A] border border-brand-gold/40 rounded-xl p-6 mb-10">
             <h3 className="text-xl text-brand-gold font-heading font-bold uppercase tracking-wider mb-2">Transparent Pricing</h3>
             <p className="text-sm text-[#CBD5E1] mb-4 font-number">
-              Free online/photo estimates &bull; <strong className="text-white">$100 onsite diagnostic</strong> (100% credited toward your completed repair).
+              Free online/photo estimates &bull; <strong className="text-white">$100 onsite diagnostic</strong> (100% credited toward your completed repair if approved within 30 days).
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-number">
               <div className="bg-[#111111] border border-white/10 rounded-lg p-3">

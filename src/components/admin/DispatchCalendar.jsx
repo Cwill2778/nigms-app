@@ -1,24 +1,18 @@
 import { useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { getEasternDateISO } from '../../utils/date';
 
 const TIME_SLOTS = [
   '07:00', '08:00', '09:00', '10:00', '11:00', '12:00',
   '13:00', '14:00', '15:00', '16:00', '17:00', '18:00',
 ];
 
-function toISODate(d) {
-  const yr = d.getFullYear();
-  const mo = String(d.getMonth() + 1).padStart(2, '0');
-  const dy = String(d.getDate()).padStart(2, '0');
-  return `${yr}-${mo}-${dy}`;
-}
-
 function startOfWeek(d) {
   const copy = new Date(d);
   const day = copy.getDay();
   const diff = day === 0 ? -6 : 1 - day; // Monday start
   copy.setDate(copy.getDate() + diff);
-  copy.setHours(0, 0, 0, 0);
+  copy.setHours(12, 0, 0, 0);
   return copy;
 }
 
@@ -35,9 +29,10 @@ export function DispatchCalendar({
   priorityColors = {},
 }) {
   const [calMode, setCalMode] = useState('week'); // 'day' | 'week'
-  const [anchorDate, setAnchorDate] = useState(() => new Date());
+  const [anchorDate, setAnchorDate] = useState(() => new Date(`${getEasternDateISO()}T12:00:00`));
 
-  const anchorIso = toISODate(anchorDate);
+  const todayIso = getEasternDateISO();
+  const anchorIso = getEasternDateISO(anchorDate);
   const weekStart = startOfWeek(anchorDate);
   const weekDays = Array.from({ length: 7 }, (_, i) => {
     const d = new Date(weekStart);
@@ -136,8 +131,8 @@ export function DispatchCalendar({
       {calMode === 'week' ? (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px' }}>
           {weekDays.map((day) => {
-            const iso = toISODate(day);
-            const isToday = iso === toISODate(new Date());
+            const iso = getEasternDateISO(day);
+            const isToday = iso === todayIso;
             const items = orders
               .filter((wo) => wo.scheduled_date === iso)
               .sort((a, b) => (a.scheduled_time || '99:99').localeCompare(b.scheduled_time || '99:99'));

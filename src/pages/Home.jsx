@@ -280,7 +280,7 @@ function Home() {
               <div className="space-y-4 text-sm text-[#CBD5E1] mb-6">
                 <div>
                   <h3 className="text-white font-bold uppercase tracking-wide text-xs mb-1">How do estimates and diagnostics work?</h3>
-                  <p>Online and photo estimates are free. When an in-person diagnostic is needed, there is a <span className="font-number font-semibold text-white">$100</span> onsite diagnostic fee that is credited <span className="font-number font-semibold text-white">100%</span> toward your completed repair.</p>
+                  <p>Online and photo estimates are free. When an in-person diagnostic is needed, there is a <span className="font-number font-semibold text-white">$100</span> onsite diagnostic fee that is credited <span className="font-number font-semibold text-white">100%</span> toward your completed repair if approved within 30 days.</p>
                 </div>
                 <div>
                   <h3 className="text-white font-bold uppercase tracking-wide text-xs mb-1">What are Verified Service Logs (The Vault)?</h3>

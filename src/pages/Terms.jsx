@@ -65,7 +65,7 @@ function Terms() {
           </h2>
           <div className="space-y-5 text-[#e2e8f0] leading-relaxed text-sm md:text-base">
             <p>
-              <strong className="text-white">1. Estimates &amp; Evaluation Fee:</strong> Over-the-phone estimates that do not require an onsite visit are free. Onsite evaluations carry a <span className="font-number">$100</span> evaluation fee, which is credited in full toward your final bill if you proceed with the work.
+              <strong className="text-white">1. Estimates &amp; Evaluation Fee:</strong> Over-the-phone estimates that do not require an onsite visit are free. Onsite evaluations carry a <span className="font-number">$100</span> evaluation fee, which is credited in full toward your final bill if you approve the work within <span className="font-number">30</span> days.
             </p>
             <p>
               <strong className="text-white">2. Scheduling &amp; Rescheduling:</strong> We kindly request at least <span className="font-number">24</span> hours&rsquo; notice to reschedule or cancel a standard appointment. Repeated last-minute cancellations or missed-access visits may incur a trip charge.

@@ -17,7 +17,20 @@ const nypSchema = z.object({
   name: z.string().min(2, 'Please enter your name.'),
   phone: z.string().optional(),
   email: z.string().email('Invalid email address').optional().or(z.literal('')),
-  price: z.number().min(MIN_PRICE).max(MAX_PRICE),
+  price: z.preprocess(
+    (val) => {
+      if (val === '' || val === null || val === undefined) return undefined;
+      const num = Number(val);
+      return Number.isFinite(num) ? num : NaN;
+    },
+    z
+      .number({
+        required_error: `Please enter a valid budget between $${MIN_PRICE} and $${MAX_PRICE}.`,
+        invalid_type_error: `Please enter a valid numeric budget between $${MIN_PRICE} and $${MAX_PRICE}.`,
+      })
+      .min(MIN_PRICE, `Minimum budget is $${MIN_PRICE}.`)
+      .max(MAX_PRICE, `Maximum budget is $${MAX_PRICE}.`)
+  ),
 }).refine(data => data.phone || data.email, {
   message: 'Please provide either a phone number or an email address.',
   path: ['phone'],
@@ -130,16 +143,31 @@ function NameYourPrice({ hideTitle = false }) {
                     id="nyp-budget-input"
                     type="number"
                     className="nyp-price-input"
-                    value={field.value}
-                    onChange={(e) => field.onChange(parseInt(e.target.value) || MIN_PRICE)}
+                    value={field.value ?? ''}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      if (raw === '') {
+                        field.onChange('');
+                      } else {
+                        const parsed = Number(raw);
+                        field.onChange(Number.isFinite(parsed) ? parsed : raw);
+                      }
+                    }}
                     onBlur={(e) => {
-                      const val = parseInt(e.target.value) || MIN_PRICE;
+                      const raw = e.target.value;
+                      if (raw === '' || Number.isNaN(Number(raw))) return;
+                      const val = Math.round(Number(raw));
                       field.onChange(Math.min(Math.max(val, MIN_PRICE), MAX_PRICE));
                     }}
                   />
                 )}
               />
             </div>
+            {errors.price && (
+              <span className="error-text" style={{ color: '#f87171', fontSize: '0.8rem', display: 'block', marginTop: '4px' }}>
+                {errors.price.message}
+              </span>
+            )}
             <input
               type="range"
               aria-label="Budget slider"
@@ -147,7 +175,7 @@ function NameYourPrice({ hideTitle = false }) {
               min={MIN_PRICE}
               max={MAX_PRICE}
               step={5}
-              value={watchPrice}
+              value={typeof watchPrice === 'number' && Number.isFinite(watchPrice) ? Math.min(Math.max(watchPrice, MIN_PRICE), MAX_PRICE) : MIN_PRICE}
               onChange={(e) => setValue('price', parseInt(e.target.value))}
             />
             <div className="nyp-price-range"><span>${MIN_PRICE}</span><span>${MAX_PRICE}</span></div>

@@ -23,7 +23,7 @@ const SERVICE_FAQS = [
   {
     question: 'How does the $100 Onsite Evaluation work?',
     answer:
-      'When photos are not enough to diagnose a complex issue, Charles comes onsite in Rome or Floyd County to inspect and scope the work. If you move forward with the repair, 100% of that $100 fee is credited toward your project.',
+      'When photos are not enough to diagnose a complex issue, Charles comes onsite in Rome or Floyd County to inspect and scope the work. If you approve the repair within 30 days, 100% of that $100 fee is credited toward your project.',
   },
   {
     question: 'Are emergency or after-hours calls extra?',

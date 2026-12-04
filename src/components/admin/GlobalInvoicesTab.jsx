@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Eye, CheckCircle2, Ban, Send, Printer } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
+import { getEasternDateISO } from '../../utils/date';
 
 const STATUS_COLORS = {
   draft: '#6b7280',
@@ -64,10 +65,8 @@ export function GlobalInvoicesTab() {
     toast.success('Payment link copied & email draft opened.');
   }
 
-  const todayIso = new Date().toISOString().split('T')[0];
-  const startOfMonth = new Date();
-  startOfMonth.setDate(1);
-  startOfMonth.setHours(0, 0, 0, 0);
+  const todayIso = getEasternDateISO();
+  const monthPrefix = todayIso.slice(0, 7); // YYYY-MM in America/New_York
 
   const isOverdue = (inv) => inv.status === 'sent' && inv.due_date && inv.due_date < todayIso;
 
@@ -78,7 +77,11 @@ export function GlobalInvoicesTab() {
     .filter(isOverdue)
     .reduce((s, i) => s + Number(i.total_due || 0), 0);
   const paidMtd = invoices
-    .filter((i) => i.status === 'paid' && new Date(i.updated_at || i.issue_date || i.created_at) >= startOfMonth)
+    .filter((i) => {
+      if (i.status !== 'paid') return false;
+      const dt = i.issue_date || (i.updated_at ? getEasternDateISO(new Date(i.updated_at)) : getEasternDateISO(new Date(i.created_at)));
+      return dt.startsWith(monthPrefix);
+    })
     .reduce((s, i) => s + Number(i.total_due || 0), 0);
 
   const filtered = invoices.filter((i) => {
@@ -163,9 +166,9 @@ export function GlobalInvoicesTab() {
                       <div style={{ fontSize: '0.72rem', color: 'var(--admin-text-sub)' }}>{inv.customers.email}</div>
                     )}
                   </td>
-                  <td>{inv.issue_date ? new Date(inv.issue_date).toLocaleDateString() : '—'}</td>
+                  <td>{inv.issue_date ? new Date(`${inv.issue_date}T12:00:00`).toLocaleDateString() : '—'}</td>
                   <td style={{ color: isOverdue(inv) ? '#ef4444' : undefined, fontWeight: isOverdue(inv) ? 700 : 400 }}>
-                    {inv.due_date ? new Date(inv.due_date).toLocaleDateString() : '—'}
+                    {inv.due_date ? new Date(`${inv.due_date}T12:00:00`).toLocaleDateString() : '—'}
                   </td>
                   <td style={{ fontWeight: 700 }}>{formatUSD(inv.total_due)}</td>
                   <td>

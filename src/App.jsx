@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { HelmetProvider } from 'react-helmet-async';
 import { Toaster } from 'sonner';
@@ -22,11 +23,11 @@ import Reviews from './pages/Reviews';
 import Contact from './pages/Contact';
 import Careers from './pages/Careers';
 import FAQ from './pages/FAQ';
-import Admin from './pages/Admin';
+const Admin = lazy(() => import('./pages/Admin'));
 import Terms from './pages/Terms';
 import Privacy from './pages/Privacy';
 import NameYourPricePage from './pages/NameYourPricePage';
-import Dashboard from './pages/Dashboard';
+const Dashboard = lazy(() => import('./pages/Dashboard'));
 import Login from './pages/Login';
 import Signup from './pages/Signup';
 import CheckEmail from './pages/CheckEmail';
@@ -39,6 +40,14 @@ function PlansRedirect() {
   return <Navigate to={`/maintenance-plans${search}`} replace />;
 }
 
+function RouteFallback() {
+  return (
+    <div className="min-h-screen bg-[#0A0A0A] flex items-center justify-center text-[#CBD5E1] text-sm font-body">
+      Loading...
+    </div>
+  );
+}
+
 function App() {
   return (
     <HelmetProvider>
@@ -46,6 +55,7 @@ function App() {
         <AnalyticsTracker />
         <ScrollToTop />
         <Toaster position="top-center" richColors />
+        <Suspense fallback={<RouteFallback />}>
         <Routes>
           <Route path="/" element={<Layout />}>
             <Route index element={<Home />} />
@@ -83,6 +93,7 @@ function App() {
           </Route>
           <Route path="admin/*" element={<Admin />} />
         </Routes>
+        </Suspense>
       </BrowserRouter>
     </HelmetProvider>
   );
