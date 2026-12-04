@@ -3,6 +3,7 @@ import { Plus, Printer, Trash2, CheckCircle2, Eye, FileText, X } from 'lucide-re
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
 import { SITE_CONFIG } from '../../config/site';
+import { getEasternDateISO } from '../../utils/date';
 
 const CATEGORY_LABELS = {
   materials: 'Materials — Billed Separately',
@@ -29,7 +30,7 @@ function formatUSD(val) {
   return Number(val || 0).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 }
 
-export function CustomerInvoicesTab({ customer, properties = [] }) {
+export function CustomerInvoicesTab({ customer, properties = [], triggerCreateKey = 0 }) {
   const [invoices, setInvoices] = useState([]);
   const [loading, setLoading] = useState(true);
   const [mode, setMode] = useState('list'); // 'list' | 'create' | 'print'
@@ -39,7 +40,7 @@ export function CustomerInvoicesTab({ customer, properties = [] }) {
 
   const [form, setForm] = useState({
     property_id: '',
-    issue_date: new Date().toISOString().split('T')[0],
+    issue_date: getEasternDateISO(),
     due_date: '',
     tax_amount: '0',
     apply_diagnostic_credit: false,
@@ -98,14 +99,23 @@ export function CustomerInvoicesTab({ customer, properties = [] }) {
     setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, [field]: value } : l)));
   }
 
-  const subtotal = lines.reduce((sum, l) => {
+  useEffect(() => {
+    if (triggerCreateKey > 0) {
+      Promise.resolve().then(() => setMode('create'));
+    }
+  }, [triggerCreateKey]);
+
+  const subtotalCents = lines.reduce((sumCents, l) => {
     const qty = parseFloat(l.quantity) || 0;
-    const price = parseFloat(l.unit_price) || 0;
-    return sum + qty * price;
+    const priceCents = Math.round((parseFloat(l.unit_price) || 0) * 100);
+    return sumCents + Math.round(qty * priceCents);
   }, 0);
-  const tax = parseFloat(form.tax_amount) || 0;
-  const credit = form.apply_diagnostic_credit ? 100 : (parseFloat(form.credit_applied) || 0);
-  const totalDue = Math.max(0, subtotal + tax - credit);
+  const taxCents = Math.round((parseFloat(form.tax_amount) || 0) * 100);
+  const creditCents = form.apply_diagnostic_credit
+    ? 10000
+    : Math.round((parseFloat(form.credit_applied) || 0) * 100);
+  const totalDueCents = Math.max(0, subtotalCents + taxCents - creditCents);
+  const totalDue = totalDueCents / 100;
 
   async function handleSaveInvoice(e) {
     e.preventDefault();
@@ -121,15 +131,15 @@ export function CustomerInvoicesTab({ customer, properties = [] }) {
       .insert({
         invoice_number: invNum,
         customer_id: customer.id,
-        account_number: customer.account_number || 'NIPS-ACCT-PENDING',
+        account_number: customer.account_number || '1000-0000',
         property_id: form.property_id || null,
         status: form.status,
-        issue_date: form.issue_date,
+        issue_date: form.issue_date || getEasternDateISO(),
         due_date: form.due_date || null,
-        subtotal: Number(subtotal.toFixed(2)),
-        tax_amount: Number(tax.toFixed(2)),
-        credit_applied: Number(credit.toFixed(2)),
-        total_due: Number(totalDue.toFixed(2)),
+        subtotal: Number((subtotalCents / 100).toFixed(2)),
+        tax_amount: Number((taxCents / 100).toFixed(2)),
+        credit_applied: Number((creditCents / 100).toFixed(2)),
+        total_due: Number((totalDueCents / 100).toFixed(2)),
         notes: form.notes || null,
       })
       .select()
@@ -142,14 +152,15 @@ export function CustomerInvoicesTab({ customer, properties = [] }) {
 
     const lineRows = validLines.map((l) => {
       const qty = parseFloat(l.quantity) || 1;
-      const price = parseFloat(l.unit_price) || 0;
+      const unitPriceCents = Math.round((parseFloat(l.unit_price) || 0) * 100);
+      const lineTotalCents = Math.round(qty * unitPriceCents);
       return {
         invoice_id: inv.id,
         category: l.category,
         description: l.description.trim(),
         quantity: qty,
-        unit_price: price,
-        line_total: Number((qty * price).toFixed(2)),
+        unit_price: Number((unitPriceCents / 100).toFixed(2)),
+        line_total: Number((lineTotalCents / 100).toFixed(2)),
       };
     });
 
@@ -163,7 +174,7 @@ export function CustomerInvoicesTab({ customer, properties = [] }) {
     setLines([{ category: 'materials', description: '', quantity: '1', unit_price: '0' }]);
     setForm({
       property_id: '',
-      issue_date: new Date().toISOString().split('T')[0],
+      issue_date: getEasternDateISO(),
       due_date: '',
       tax_amount: '0',
       apply_diagnostic_credit: false,

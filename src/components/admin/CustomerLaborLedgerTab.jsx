@@ -17,7 +17,7 @@ function formatUSD(val) {
   return Number(val).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 }
 
-export function CustomerLaborLedgerTab({ customer, properties = [], currentAdmin }) {
+export function CustomerLaborLedgerTab({ customer, properties = [], currentAdmin, triggerCreditKey = 0 }) {
   const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showCreditModal, setShowCreditModal] = useState(false);
@@ -70,6 +70,12 @@ export function CustomerLaborLedgerTab({ customer, properties = [], currentAdmin
       });
     return () => { active = false; };
   }, [customerId]);
+
+  useEffect(() => {
+    if (triggerCreditKey > 0) {
+      Promise.resolve().then(() => setShowCreditModal(true));
+    }
+  }, [triggerCreditKey]);
 
   const currentBalance = transactions.length > 0 ? Number(transactions[0].running_balance || 0) : 0;
   const totalCredited = transactions

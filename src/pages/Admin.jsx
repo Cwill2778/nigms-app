@@ -17,7 +17,8 @@ import { CustomerInvoicesTab } from '../components/admin/CustomerInvoicesTab';
 import { CustomerLaborLedgerTab } from '../components/admin/CustomerLaborLedgerTab';
 import { GlobalInvoicesTab } from '../components/admin/GlobalInvoicesTab';
 import { CustomerWorkOrdersTab } from '../components/admin/CustomerWorkOrdersTab';
-import { SERVICE_ZONES } from '../config/serviceZones';
+import { CustomerPropertyHistoryTab } from '../components/admin/CustomerPropertyHistoryTab';
+import { SERVICE_ZONES, getZoneId } from '../config/serviceZones';
 import './Admin.css';
 
 const NAV_GROUPS = [
@@ -1091,9 +1092,13 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
   const [selected, setSelected] = useState(null);
   const [filterRole, setFilterRole] = useState('all');
   const [filterStatus, setFilterStatus] = useState('all');
+  const [filterNewOnly, setFilterNewOnly] = useState(false);
   const [searchTerm, setSearchTerm] = useState(initialSearch);
   const [showPropertyForm, setShowPropertyForm] = useState(false);
   const [editingPropertyId, setEditingPropertyId] = useState(null);
+  const [triggerRecordKey, setTriggerRecordKey] = useState(0);
+  const [triggerInvoiceKey, setTriggerInvoiceKey] = useState(0);
+  const [triggerCreditKey, setTriggerCreditKey] = useState(0);
   const [form, setForm] = useState({
     first_name: '', last_name: '', email: '', phone: '', secondary_phone: '',
     mailing_address: '', mailing_city: 'Rome', mailing_state: 'GA', mailing_zip: '',
@@ -1107,8 +1112,17 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
 
   async function fetchCustomers() {
     setLoading(true);
-    const { data } = await supabase.from('customers').select('*').order('created_at', { ascending: false });
-    setCustomers(data || []);
+    const { data, error } = await supabase
+      .from('customers')
+      .select('*, properties!properties_owner_id_fkey(id, zone)')
+      .order('created_at', { ascending: false });
+    if (error) {
+      // Fallback to plain select if FK hint differs
+      const { data: plain } = await supabase.from('customers').select('*').order('created_at', { ascending: false });
+      setCustomers(plain || []);
+    } else {
+      setCustomers(data || []);
+    }
     setLoading(false);
   }
 
@@ -1202,33 +1216,131 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
     setSelected(null);
   }
 
+  async function ensureZoneAccountNumber(customerRow, zoneName) {
+    const cur = (customerRow?.account_number || '').trim();
+    const needsUpgrade = !cur || cur.startsWith('1000-') || cur.startsWith('NIPS-ACCT-');
+    if (!needsUpgrade) return cur;
+
+    let nextAcct = null;
+    const { data: rpcAcct, error: rpcErr } = await supabase.rpc('generate_zone_account_number', {
+      p_zone: zoneName || null,
+    });
+    if (!rpcErr && rpcAcct) {
+      nextAcct = rpcAcct;
+    } else {
+      const zonePrefix = getZoneId(zoneName);
+      for (let i = 0; i < 10; i++) {
+        const rand4 = String(Math.floor(Math.random() * 10000)).padStart(4, '0');
+        const candidate = `${zonePrefix}-${rand4}`;
+        const { data: clash } = await supabase
+          .from('customers')
+          .select('id')
+          .eq('account_number', candidate)
+          .maybeSingle();
+        if (!clash) {
+          nextAcct = candidate;
+          break;
+        }
+      }
+    }
+
+    if (nextAcct && nextAcct !== cur) {
+      await supabase.from('customers').update({ account_number: nextAcct }).eq('id', customerRow.id);
+      if (customerRow.auth_user_id) {
+        await supabase.from('customer_profiles').update({ account_number: nextAcct }).eq('id', customerRow.auth_user_id);
+      }
+      return nextAcct;
+    }
+    return cur;
+  }
+
+  async function syncPortalProperty(customerRow, propPayload) {
+    let portalId = customerRow?.auth_user_id || null;
+    if (!portalId && customerRow?.email) {
+      const { data: prof } = await supabase
+        .from('customer_profiles')
+        .select('id')
+        .ilike('email', customerRow.email)
+        .maybeSingle();
+      portalId = prof?.id || null;
+    }
+    if (!portalId) return;
+
+    const { data: existingPortal } = await supabase
+      .from('customer_properties')
+      .select('id')
+      .eq('customer_id', portalId)
+      .ilike('address_line1', propPayload.address_line_1.trim());
+
+    if (!existingPortal || existingPortal.length === 0) {
+      await supabase.from('customer_properties').insert({
+        customer_id: portalId,
+        label: propPayload.zone ? `${propPayload.zone} Property` : 'Primary',
+        address_line1: propPayload.address_line_1.trim(),
+        address_line2: propPayload.address_line_2?.trim() || null,
+        city: propPayload.city.trim(),
+        state: propPayload.state.trim() || 'GA',
+        zip: propPayload.zip_code.trim(),
+        area: propPayload.zone || null,
+        notes: propPayload.notes?.trim() || null,
+      });
+    }
+  }
+
   async function handleSaveProperty(e) {
     e.preventDefault();
     if (!propertyForm.address_line_1 || !propertyForm.city || !propertyForm.state || !propertyForm.zip_code) {
-      alert('Please fill out all required fields.');
+      toast.error('Please fill out Address, City, State, and Zip Code.');
       return;
     }
+    const cleanProp = {
+      address_line_1: propertyForm.address_line_1.trim(),
+      address_line_2: propertyForm.address_line_2?.trim() || null,
+      city: propertyForm.city.trim(),
+      state: propertyForm.state.trim() || 'GA',
+      zip_code: propertyForm.zip_code.trim(),
+      zone: propertyForm.zone || 'Unassigned / Other',
+      gate_code: propertyForm.gate_code?.trim() || null,
+      square_footage: propertyForm.square_footage ? parseInt(propertyForm.square_footage, 10) || null : null,
+      unit_count: propertyForm.unit_count ? parseInt(propertyForm.unit_count, 10) || 1 : 1,
+      year_built: propertyForm.year_built ? parseInt(propertyForm.year_built, 10) || null : null,
+      notes: propertyForm.notes?.trim() || null,
+      status: propertyForm.status || 'active',
+    };
+
     if (editingPropertyId) {
-      const { error } = await supabase.from('properties').update(propertyForm).eq('id', editingPropertyId);
-      if (!error) {
-        fetchProperties(selected.id);
-        fetchCustomers();
-        const { data: refreshed } = await supabase.from('customers').select('*').eq('id', selected.id).maybeSingle();
-        if (refreshed) setSelected(refreshed);
-        setShowPropertyForm(false);
-        setEditingPropertyId(null);
-        resetPropertyForm();
+      const { error } = await supabase.from('properties').update(cleanProp).eq('id', editingPropertyId);
+      if (error) {
+        toast.error(`Error updating property: ${error.message}`);
+        return;
       }
+      await fetchProperties(selected.id);
+      await fetchCustomers();
+      const { data: refreshed } = await supabase.from('customers').select('*').eq('id', selected.id).maybeSingle();
+      if (refreshed) setSelected(refreshed);
+      toast.success('Property updated.');
+      setShowPropertyForm(false);
+      setEditingPropertyId(null);
+      resetPropertyForm();
     } else {
-      const { error } = await supabase.from('properties').insert({ ...propertyForm, owner_id: selected.id });
-      if (!error) {
-        fetchProperties(selected.id);
-        fetchCustomers();
-        const { data: refreshed } = await supabase.from('customers').select('*').eq('id', selected.id).maybeSingle();
-        if (refreshed) setSelected(refreshed);
-        setShowPropertyForm(false);
-        resetPropertyForm();
+      const { error } = await supabase.from('properties').insert({
+        ...cleanProp,
+        owner_id: selected.id,
+        customer_id: selected.id,
+      });
+      if (error) {
+        toast.error(`Error adding property: ${error.message}`);
+        return;
       }
+      await syncPortalProperty(selected, cleanProp);
+      const updatedAcct = await ensureZoneAccountNumber(selected, cleanProp.zone);
+      await fetchProperties(selected.id);
+      await fetchCustomers();
+      const { data: refreshed } = await supabase.from('customers').select('*').eq('id', selected.id).maybeSingle();
+      if (refreshed) setSelected(refreshed);
+      toast.success(`Property added${updatedAcct ? ` (Account # ${updatedAcct})` : ''}.`);
+      setShowPropertyForm(false);
+      resetPropertyForm();
     }
   }
 
@@ -1269,11 +1381,27 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
     setPropertyForm({ address_line_1: '', address_line_2: '', city: 'Rome', state: 'GA', zip_code: '', zone: 'North Rome', gate_code: '', square_footage: '', unit_count: '1', year_built: '', notes: '', status: 'active' });
   }
 
-  function openDetail(customer) {
+  async function openDetail(customer) {
     setSelected(customer);
     setDetailTab('overview');
     setView('detail');
     fetchProperties(customer.id);
+
+    if (!customer.admin_first_viewed_at) {
+      const viewedAt = new Date().toISOString();
+      const viewedBy = currentAdmin?.user_id || null;
+      const { error } = await supabase
+        .from('customers')
+        .update({ admin_first_viewed_at: viewedAt, admin_first_viewed_by: viewedBy })
+        .eq('id', customer.id)
+        .is('admin_first_viewed_at', null);
+
+      if (!error) {
+        setCustomers((prev) =>
+          prev.map((c) => (c.id === customer.id ? { ...c, admin_first_viewed_at: viewedAt, admin_first_viewed_by: viewedBy } : c))
+        );
+      }
+    }
   }
 
   function openEdit(customer) {
@@ -1300,19 +1428,29 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
     comprehensive: 'Comprehensive',
   };
 
-  const filtered = customers.filter((c) => {
-    if (filterRole !== 'all' && c.role !== filterRole) return false;
-    if (filterStatus !== 'all' && c.status !== filterStatus) return false;
-    if (searchTerm) {
-      const q = searchTerm.toLowerCase();
-      return (
-        (c.first_name + ' ' + c.last_name).toLowerCase().includes(q) ||
-        (c.email || '').toLowerCase().includes(q) ||
-        (c.account_number || '').toLowerCase().includes(q)
-      );
-    }
-    return true;
-  });
+  const newSignupsCount = customers.filter((c) => !c.admin_first_viewed_at).length;
+
+  const filtered = customers
+    .filter((c) => {
+      if (filterNewOnly && c.admin_first_viewed_at) return false;
+      if (filterRole !== 'all' && c.role !== filterRole) return false;
+      if (filterStatus !== 'all' && c.status !== filterStatus) return false;
+      if (searchTerm) {
+        const q = searchTerm.toLowerCase();
+        return (
+          (c.first_name + ' ' + c.last_name).toLowerCase().includes(q) ||
+          (c.email || '').toLowerCase().includes(q) ||
+          (c.account_number || '').toLowerCase().includes(q)
+        );
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      const aNew = !a.admin_first_viewed_at ? 1 : 0;
+      const bNew = !b.admin_first_viewed_at ? 1 : 0;
+      if (aNew !== bNew) return bNew - aNew;
+      return new Date(b.created_at) - new Date(a.created_at);
+    });
 
   return (
     <div style={{ position: 'relative', minHeight: '100%' }}>
@@ -1344,6 +1482,23 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
             <option value="inactive">Inactive</option>
             <option value="past">Past</option>
           </select>
+          <button
+            type="button"
+            onClick={() => setFilterNewOnly((v) => !v)}
+            style={{
+              padding: '7px 12px',
+              borderRadius: '6px',
+              border: filterNewOnly ? '1px solid #ff8a00' : '1px solid var(--admin-border)',
+              background: filterNewOnly ? 'rgba(255,138,0,0.18)' : 'var(--admin-card)',
+              color: filterNewOnly ? '#ff8a00' : 'var(--text-main)',
+              fontSize: '0.78rem',
+              fontWeight: 700,
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            New Signups ({newSignupsCount})
+          </button>
         </div>
 
         {loading ? (
@@ -1366,6 +1521,24 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
                 <tr key={c.id} style={{ background: selected?.id === c.id ? 'var(--admin-accent-glow)' : 'transparent' }}>
                   <td>
                     <strong>{c.first_name} {c.last_name}</strong>
+                    {!c.admin_first_viewed_at && (
+                      <span
+                        style={{
+                          marginLeft: '8px',
+                          fontSize: '0.66rem',
+                          fontWeight: 800,
+                          padding: '2px 6px',
+                          borderRadius: '4px',
+                          background: '#ff8a00',
+                          color: '#000',
+                          letterSpacing: '0.05em',
+                          textTransform: 'uppercase',
+                          verticalAlign: 'middle',
+                        }}
+                      >
+                        NEW
+                      </span>
+                    )}
                     {c.account_number && (
                       <code style={{ marginLeft: '8px', fontSize: '0.7rem', padding: '1px 6px', borderRadius: '3px', background: 'rgba(255,138,0,0.12)', color: 'var(--admin-accent)', whiteSpace: 'nowrap', display: 'inline-block' }}>
                         {c.account_number}
@@ -1516,7 +1689,49 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
                     )}
                   </div>
                 </div>
-                <div style={{ display: 'flex', gap: '6px' }}>
+                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                  <button
+                    type="button"
+                    className="btn-sm"
+                    onClick={() => {
+                      setDetailTab('overview');
+                      setEditingPropertyId(null);
+                      resetPropertyForm();
+                      setShowPropertyForm(true);
+                    }}
+                  >
+                    + Add Property
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-sm"
+                    onClick={() => {
+                      setDetailTab('property_history');
+                      setTriggerRecordKey((k) => k + 1);
+                    }}
+                  >
+                    + Add Property Record
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-sm"
+                    onClick={() => {
+                      setDetailTab('invoices');
+                      setTriggerInvoiceKey((k) => k + 1);
+                    }}
+                  >
+                    + Create Invoice
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-sm"
+                    onClick={() => {
+                      setDetailTab('ledger');
+                      setTriggerCreditKey((k) => k + 1);
+                    }}
+                  >
+                    + Credit / Adjust Hours
+                  </button>
                   <button className="btn-sm" onClick={() => openEdit(selected)}>Edit</button>
                   <button className="btn-sm btn-sm--danger" onClick={() => handleDeleteCustomer(selected.id)}>Delete</button>
                   <button className="btn-sm" onClick={() => { setView('list'); setSelected(null); }}>Close</button>
@@ -1526,6 +1741,7 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
               <div className="admin-subtabs no-print" style={{ marginBottom: '20px' }}>
                 {[
                   { id: 'overview', label: 'Overview & Properties' },
+                  { id: 'property_history', label: 'Property History' },
                   { id: 'work_orders', label: 'Work Orders' },
                   { id: 'invoices', label: 'Invoices & Materials' },
                   { id: 'ledger', label: 'Labor Hours Ledger' },
@@ -1541,16 +1757,33 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
                 ))}
               </div>
 
+              {detailTab === 'property_history' && (
+                <CustomerPropertyHistoryTab
+                  customer={selected}
+                  crmProperties={properties}
+                  triggerAddKey={triggerRecordKey}
+                />
+              )}
+
               {detailTab === 'work_orders' && (
                 <CustomerWorkOrdersTab customer={selected} properties={properties} />
               )}
 
               {detailTab === 'invoices' && (
-                <CustomerInvoicesTab customer={selected} properties={properties} />
+                <CustomerInvoicesTab
+                  customer={selected}
+                  properties={properties}
+                  triggerCreateKey={triggerInvoiceKey}
+                />
               )}
 
               {detailTab === 'ledger' && (
-                <CustomerLaborLedgerTab customer={selected} properties={properties} currentAdmin={currentAdmin} />
+                <CustomerLaborLedgerTab
+                  customer={selected}
+                  properties={properties}
+                  currentAdmin={currentAdmin}
+                  triggerCreditKey={triggerCreditKey}
+                />
               )}
 
               {detailTab === 'overview' && (
@@ -1619,6 +1852,15 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
                           <label>Gate Code / Access</label>
                           <input type="text" value={propertyForm.gate_code} onChange={(e) => setPropertyForm({ ...propertyForm, gate_code: e.target.value })} />
                         </div>
+                      </div>
+                      <div>
+                        <label>Property Notes</label>
+                        <textarea
+                          rows={2}
+                          placeholder="Access instructions, pets, shutoff valve location, or service notes..."
+                          value={propertyForm.notes}
+                          onChange={(e) => setPropertyForm({ ...propertyForm, notes: e.target.value })}
+                        />
                       </div>
                       <div style={{ display: 'flex', gap: '12px', marginTop: '16px' }}>
                         <button type="submit" className="cta-button" style={{ padding: '8px 16px', fontSize: '0.8rem' }}>{editingPropertyId ? 'Update Property' : 'Save Property'}</button>
