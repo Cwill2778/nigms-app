@@ -126,7 +126,11 @@ export function UpcomingPmDuePanel({ onScheduled }) {
   }, []);
 
   useEffect(() => {
-    loadDueItems();
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) loadDueItems();
+    });
+    return () => { active = false; };
   }, [loadDueItems]);
 
   async function handleScheduleWorkOrder(item) {

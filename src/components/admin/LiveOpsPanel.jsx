@@ -54,6 +54,8 @@ export function LiveOpsPanel({ adminProfile, onNavigate }) {
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [statusError, setStatusError] = useState('');
 
+  const adminProfileId = adminProfile?.id;
+
   const loadAll = useCallback(async () => {
     const startOfMonth = new Date();
     startOfMonth.setDate(1);
@@ -96,8 +98,8 @@ export function LiveOpsPanel({ adminProfile, onNavigate }) {
     }, 0);
     setActiveSubMrrCents(mrrCents);
 
-    if (adminProfile?.id && techData) {
-      const mine = techData.find((t) => t.tech_id === adminProfile.id);
+    if (adminProfileId && techData) {
+      const mine = techData.find((t) => t.tech_id === adminProfileId);
       if (mine) {
         if (mine.current_zone) setMyZone(mine.current_zone);
         if (mine.active_work_order_id) setMyJobId(mine.active_work_order_id);
@@ -105,10 +107,13 @@ export function LiveOpsPanel({ adminProfile, onNavigate }) {
     }
 
     setLoading(false);
-  }, [adminProfile?.id]);
+  }, [adminProfileId]);
 
   useEffect(() => {
-    loadAll();
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) loadAll();
+    });
 
     const channel = supabase
       .channel('admin-live-ops')

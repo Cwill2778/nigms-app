@@ -127,11 +127,16 @@ export function SubscriptionManager({
   const [checkingOutId, setCheckingOutId] = useState(null);
   const [laborLedger, setLaborLedger] = useState([]);
   const [loadingLedger, setLoadingLedger] = useState(true);
+  const [mountNow] = useState(() => Date.now());
 
   useEffect(() => {
+    let active = true;
     if (properties.length > 0 && !selectedPropertyId) {
-      setSelectedPropertyId(properties[0].id);
+      Promise.resolve().then(() => {
+        if (active) setSelectedPropertyId(properties[0].id);
+      });
     }
+    return () => { active = false; };
   }, [properties, selectedPropertyId]);
 
   useEffect(() => {
@@ -228,7 +233,7 @@ export function SubscriptionManager({
   const usagePercentage = totalIncludedHours > 0 ? Math.round((usedHoursRaw / totalIncludedHours) * 100) : 0;
 
   const daysRemaining = activeSub?.current_period_end
-    ? Math.max(0, Math.ceil((new Date(activeSub.current_period_end) - Date.now()) / (1000 * 60 * 60 * 24)))
+    ? Math.max(0, Math.ceil((new Date(activeSub.current_period_end) - mountNow) / (1000 * 60 * 60 * 24)))
     : null;
 
   const totalBlockHours = laborBlocks.reduce((sum, b) => sum + Math.max(0, Number(b.total_hours) - Number(b.used_hours || 0)), 0);
@@ -250,7 +255,7 @@ export function SubscriptionManager({
         return;
       }
       if (data?.url) {
-        window.location.href = data.url;
+        window.location.assign(data.url);
       }
     } catch (err) {
       toast.info(err?.message || 'Stripe Checkout is not configured in this environment yet. Contact (706) 237-8184 to enroll.');

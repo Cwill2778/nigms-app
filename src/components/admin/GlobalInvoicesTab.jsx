@@ -36,8 +36,22 @@ export function GlobalInvoicesTab() {
   }, []);
 
   useEffect(() => {
-    fetchAllInvoices();
-  }, [fetchAllInvoices]);
+    let active = true;
+    supabase
+      .from('invoices')
+      .select('*, customers(first_name, last_name, email, account_number), invoice_line_items(*)')
+      .order('created_at', { ascending: false })
+      .then(({ data, error }) => {
+        if (!active) return;
+        if (error) {
+          toast.error(`Error loading invoices: ${error.message}`);
+        } else {
+          setInvoices(data || []);
+        }
+        setLoading(false);
+      });
+    return () => { active = false; };
+  }, []);
 
   async function updateInvoiceStatus(inv, nextStatus) {
     const { error } = await supabase

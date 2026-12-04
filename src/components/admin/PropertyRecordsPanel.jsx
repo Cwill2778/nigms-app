@@ -45,24 +45,39 @@ export function PropertyRecordsPanel() {
   });
 
   useEffect(() => {
-    fetchCustomers();
-    fetchRecentFeed();
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active) return;
+      fetchCustomers();
+      fetchRecentFeed();
+    });
+    return () => { active = false; };
   }, []);
 
   useEffect(() => {
+    let active = true;
     if (selectedCustomerId) {
-      fetchProperties(selectedCustomerId);
-      setSelectedPropertyId('');
-      setRecords([]);
-      setEquipment([]);
+      Promise.resolve().then(() => {
+        if (!active) return;
+        fetchProperties(selectedCustomerId);
+        setSelectedPropertyId('');
+        setRecords([]);
+        setEquipment([]);
+      });
     }
+    return () => { active = false; };
   }, [selectedCustomerId]);
 
   useEffect(() => {
+    let active = true;
     if (selectedPropertyId) {
-      fetchRecords(selectedPropertyId);
-      fetchEquipment(selectedPropertyId);
+      Promise.resolve().then(() => {
+        if (!active) return;
+        fetchRecords(selectedPropertyId);
+        fetchEquipment(selectedPropertyId);
+      });
     }
+    return () => { active = false; };
   }, [selectedPropertyId]);
 
   async function fetchCustomers() {

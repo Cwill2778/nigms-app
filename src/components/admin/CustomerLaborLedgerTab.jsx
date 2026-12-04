@@ -36,13 +36,14 @@ export function CustomerLaborLedgerTab({ customer, properties = [], currentAdmin
 
   const isStrictAdmin = (currentAdmin?.role || '').toLowerCase() === 'admin';
 
+  const customerId = customer?.id;
   const fetchTransactions = useCallback(async () => {
-    if (!customer?.id) return;
+    if (!customerId) return;
     setLoading(true);
     const { data, error } = await supabase
       .from('labor_hour_transactions')
       .select('*, work_orders(title)')
-      .eq('customer_id', customer.id)
+      .eq('customer_id', customerId)
       .order('created_at', { ascending: false });
 
     if (error) {
@@ -51,11 +52,24 @@ export function CustomerLaborLedgerTab({ customer, properties = [], currentAdmin
       setTransactions(data || []);
     }
     setLoading(false);
-  }, [customer?.id]);
+  }, [customerId]);
 
   useEffect(() => {
-    fetchTransactions();
-  }, [fetchTransactions]);
+    let active = true;
+    if (!customerId) return;
+    supabase
+      .from('labor_hour_transactions')
+      .select('*, work_orders(title)')
+      .eq('customer_id', customerId)
+      .order('created_at', { ascending: false })
+      .then(({ data, error }) => {
+        if (!active) return;
+        if (error) toast.error(`Error loading ledger: ${error.message}`);
+        else setTransactions(data || []);
+        setLoading(false);
+      });
+    return () => { active = false; };
+  }, [customerId]);
 
   const currentBalance = transactions.length > 0 ? Number(transactions[0].running_balance || 0) : 0;
   const totalCredited = transactions

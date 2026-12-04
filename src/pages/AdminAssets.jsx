@@ -100,11 +100,6 @@ export function AssetsPanel() {
     fetchAssets();
   }
 
-  async function updateCondition(id, condition) {
-    await supabase.from('assets').update({ condition }).eq('id', id);
-    fetchAssets();
-  }
-
   async function handleDelete(id) {
     if (!confirm('Delete this asset?')) return;
     await supabase.from('assets').delete().eq('id', id);

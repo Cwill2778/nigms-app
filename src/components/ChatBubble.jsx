@@ -114,7 +114,7 @@ function ChatBubble() {
               <p className="font-heading font-bold uppercase tracking-wider text-sm text-white">Nailed It Support</p>
               <div className="flex items-center gap-2 mt-1">
                 <span className="w-2 h-2 rounded-full bg-green-500"></span>
-                <span className="text-xs text-[#a0a0a0]">Online</span>
+                <span className="text-xs text-[#a0a0a0]">Online</span>{accountNumber && <span className="text-[10px] font-mono text-brand-gold bg-brand-gold/10 border border-brand-gold/30 px-1.5 py-0.5 rounded">{accountNumber}</span>}
               </div>
             </div>
             <button 

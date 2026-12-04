@@ -67,10 +67,14 @@ function Dashboard() {
   }
 
   useEffect(() => {
+    let active = true;
     const paramTab = searchParams.get('tab');
     if (paramTab && TABS.some((t) => t.id === paramTab) && paramTab !== tab) {
-      setTab(paramTab);
+      Promise.resolve().then(() => {
+        if (active) setTab(paramTab);
+      });
     }
+    return () => { active = false; };
   }, [searchParams, tab]);
 
   useEffect(() => {
@@ -396,7 +400,7 @@ function Dashboard() {
 // ----------------------------------------------------------------------------
 // WELCOME DASHBOARD TAB
 // ----------------------------------------------------------------------------
-function WelcomeTab({ profile, properties, subscriptions, submissions, workOrders, onSelectTab, onRequestRepair, onLogout }) {
+function WelcomeTab({ profile, properties, subscriptions, submissions, workOrders, onSelectTab, onRequestRepair }) {
   const activeSubscriptions = subscriptions.filter((s) => s.status === 'active');
   const primarySub = activeSubscriptions[0];
   const pendingRequests = submissions.filter((s) => s.status === 'new' || s.status === 'viewed');
@@ -1252,11 +1256,16 @@ function SettingsTab({ profile, userEmail, userId, onRefresh }) {
   }
 
   useEffect(() => {
-    setForm({
-      first_name: profile?.first_name || '',
-      last_name: profile?.last_name || '',
-      phone: profile?.phone || '',
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active) return;
+      setForm({
+        first_name: profile?.first_name || '',
+        last_name: profile?.last_name || '',
+        phone: profile?.phone || '',
+      });
     });
+    return () => { active = false; };
   }, [profile]);
 
   async function saveProfile(e) {

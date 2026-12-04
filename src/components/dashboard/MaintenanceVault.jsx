@@ -75,12 +75,12 @@ export function MaintenanceVault({ properties = [], userProfile }) {
   }
 
   useEffect(() => {
-    setDossierPropertyId(selectedPropertyId);
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) setDossierPropertyId(selectedPropertyId);
+    });
+    return () => { active = false; };
   }, [selectedPropertyId, showPrintModal]);
-
-  useEffect(() => {
-    fetchRecords();
-  }, [selectedPropertyId]);
 
   async function fetchRecords() {
     setLoading(true);
@@ -114,6 +114,14 @@ export function MaintenanceVault({ properties = [], userProfile }) {
       setLoading(false);
     }
   }
+
+  useEffect(() => {
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) fetchRecords();
+    });
+    return () => { active = false; };
+  }, [selectedPropertyId]);
 
   // Filter records based on search query and service type
   const filteredRecords = records.filter((rec) => {

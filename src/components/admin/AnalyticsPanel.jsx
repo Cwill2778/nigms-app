@@ -74,7 +74,11 @@ export function AnalyticsPanel() {
   }, [range]);
 
   useEffect(() => {
-    fetchAnalytics();
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) fetchAnalytics();
+    });
+    return () => { active = false; };
   }, [fetchAnalytics]);
 
   // Summary metrics

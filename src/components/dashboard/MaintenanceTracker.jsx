@@ -50,6 +50,7 @@ export function MaintenanceTracker({ workOrders = [], submissions = [], userId, 
   const [searchQuery, setSearchQuery] = useState('');
   const [showCompleted, setShowCompleted] = useState(true);
   const [dateRange, setDateRange] = useState('all');
+  const [mountNow] = useState(() => Date.now());
   const [viewMode, setViewMode] = useState('pipeline'); // 'pipeline' | 'list'
   const [processingId, setProcessingId] = useState(null);
   const [declineTarget, setDeclineTarget] = useState(null); // { id, source, title }
@@ -92,7 +93,7 @@ export function MaintenanceTracker({ workOrders = [], submissions = [], userId, 
     if (dateRange !== 'all') {
       const dt = wo.created_at || wo.scheduled_date;
       if (dt) {
-        const ageDays = (Date.now() - new Date(dt).getTime()) / (1000 * 60 * 60 * 24);
+        const ageDays = (mountNow - new Date(dt).getTime()) / (1000 * 60 * 60 * 24);
         if (dateRange === '30d' && ageDays > 30) return false;
         if (dateRange === '90d' && ageDays > 90) return false;
         if (dateRange === 'year' && new Date(dt).getFullYear() !== new Date().getFullYear()) return false;

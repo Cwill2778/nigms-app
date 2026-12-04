@@ -13,6 +13,7 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId }
   const [selectedReceipt, setSelectedReceipt] = useState(null);
   const [statusFilter, setStatusFilter] = useState('all');
   const [dateFilter, setDateFilter] = useState('all');
+  const [mountNow] = useState(() => Date.now());
 
   const activeSub = subscriptions.find((s) => s.status === 'active' || s.status === 'past_due');
   const tierName = activeSub?.subscription_tiers?.name || 'Pay-As-You-Go';
@@ -21,9 +22,12 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId }
     : '0.00';
 
   useEffect(() => {
+    let active = true;
     if (!userId) {
-      setLoading(false);
-      return;
+      Promise.resolve().then(() => {
+        if (active) setLoading(false);
+      });
+      return () => { active = false; };
     }
     async function loadBillingAndVault() {
       const [{ data: invData }, { data: propsData }] = await Promise.all([
@@ -211,12 +215,11 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId }
 
       {/* INVOICE & TRANSACTION HISTORY */}
       {(() => {
-        const now = Date.now();
         const filteredInvoices = invoices.filter((tx) => {
           if (statusFilter === 'paid' && tx.status !== 'paid') return false;
           if (statusFilter === 'unpaid' && tx.status === 'paid') return false;
           if (dateFilter !== 'all' && tx.billed_at) {
-            const ageDays = (now - new Date(tx.billed_at).getTime()) / (1000 * 60 * 60 * 24);
+            const ageDays = (mountNow - new Date(tx.billed_at).getTime()) / (1000 * 60 * 60 * 24);
             if (dateFilter === '30d' && ageDays > 30) return false;
             if (dateFilter === '90d' && ageDays > 90) return false;
             if (dateFilter === 'year' && new Date(tx.billed_at).getFullYear() !== new Date().getFullYear()) return false;

@@ -26,13 +26,14 @@ export function CustomerWorkOrdersTab({ customer, properties = [] }) {
     estimated_hours: '',
   });
 
+  const customerId = customer?.id;
   const fetchOrders = useCallback(async () => {
-    if (!customer?.id) return;
+    if (!customerId) return;
     setLoading(true);
     const { data, error } = await supabase
       .from('work_orders')
       .select('*, properties(address_line_1, zone)')
-      .eq('customer_id', customer.id)
+      .eq('customer_id', customerId)
       .order('created_at', { ascending: false });
     if (error) {
       toast.error(error.message);
@@ -40,11 +41,24 @@ export function CustomerWorkOrdersTab({ customer, properties = [] }) {
       setOrders(data || []);
     }
     setLoading(false);
-  }, [customer?.id]);
+  }, [customerId]);
 
   useEffect(() => {
-    fetchOrders();
-  }, [fetchOrders]);
+    let active = true;
+    if (!customerId) return;
+    supabase
+      .from('work_orders')
+      .select('*, properties(address_line_1, zone)')
+      .eq('customer_id', customerId)
+      .order('created_at', { ascending: false })
+      .then(({ data, error }) => {
+        if (!active) return;
+        if (error) toast.error(error.message);
+        else setOrders(data || []);
+        setLoading(false);
+      });
+    return () => { active = false; };
+  }, [customerId]);
 
   async function handleCreateOrder(e) {
     e.preventDefault();

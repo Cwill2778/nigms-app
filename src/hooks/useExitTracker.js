@@ -13,7 +13,7 @@ function getSessionId() {
 
 function useExitTracker() {
   const { pathname } = useLocation();
-  const enteredAtRef = useRef(Date.now());
+  const enteredAtRef = useRef(0);
   const flushedRef = useRef(false);
 
   useEffect(() => {

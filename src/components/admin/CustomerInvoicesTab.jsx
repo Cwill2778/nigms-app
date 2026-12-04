@@ -52,13 +52,14 @@ export function CustomerInvoicesTab({ customer, properties = [] }) {
     { category: 'materials', description: '', quantity: '1', unit_price: '0' },
   ]);
 
+  const customerId = customer?.id;
   const fetchInvoices = useCallback(async () => {
-    if (!customer?.id) return;
+    if (!customerId) return;
     setLoading(true);
     const { data, error } = await supabase
       .from('invoices')
       .select('*, invoice_line_items(*)')
-      .eq('customer_id', customer.id)
+      .eq('customer_id', customerId)
       .order('created_at', { ascending: false });
     if (error) {
       toast.error(`Error loading invoices: ${error.message}`);
@@ -66,11 +67,24 @@ export function CustomerInvoicesTab({ customer, properties = [] }) {
       setInvoices(data || []);
     }
     setLoading(false);
-  }, [customer?.id]);
+  }, [customerId]);
 
   useEffect(() => {
-    fetchInvoices();
-  }, [fetchInvoices]);
+    let active = true;
+    if (!customerId) return;
+    supabase
+      .from('invoices')
+      .select('*, invoice_line_items(*)')
+      .eq('customer_id', customerId)
+      .order('created_at', { ascending: false })
+      .then(({ data, error }) => {
+        if (!active) return;
+        if (error) toast.error(`Error loading invoices: ${error.message}`);
+        else setInvoices(data || []);
+        setLoading(false);
+      });
+    return () => { active = false; };
+  }, [customerId]);
 
   function addLine() {
     setLines((prev) => [...prev, { category: 'labor', description: '', quantity: '1', unit_price: '0' }]);

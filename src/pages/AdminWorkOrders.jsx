@@ -135,10 +135,6 @@ export function WorkOrdersPanel() {
     return true;
   });
 
-  const scheduledOrders = [...filtered]
-    .filter((o) => o.scheduled_date)
-    .sort((a, b) => new Date(`${a.scheduled_date}T${a.scheduled_time || '09:00'}`) - new Date(`${b.scheduled_date}T${b.scheduled_time || '09:00'}`));
-
   return (
     <div style={{ position: 'relative', minHeight: '100%' }}>
       <div style={{ width: '100%', display: 'flex', flexDirection: 'column' }}>

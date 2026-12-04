@@ -1,3 +1,4 @@
+/* global clients */
 // Service Worker for push notifications
 self.addEventListener('push', (event) => {
   const data = event.data ? event.data.json() : {};

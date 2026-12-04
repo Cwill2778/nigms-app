@@ -197,7 +197,11 @@ export function CertifiedRecordBuilder({
   }, [selectedCustomerId, selectedPropertyId]);
 
   useEffect(() => {
-    loadRecordData();
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) loadRecordData();
+    });
+    return () => { active = false; };
   }, [loadRecordData]);
 
   const inDateRange = (dateStr) => {

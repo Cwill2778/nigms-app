@@ -37,20 +37,17 @@ export function PropertyAssetRegistry({ properties = [], globalPropertyId }) {
   const [form, setForm] = useState(EMPTY_FORM);
 
   useEffect(() => {
-    if (globalPropertyId && globalPropertyId !== 'all') {
-      setSelectedPropertyId(globalPropertyId);
-    } else if (properties.length > 0 && !selectedPropertyId) {
-      setSelectedPropertyId(properties[0].id);
-    }
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active) return;
+      if (globalPropertyId && globalPropertyId !== 'all') {
+        setSelectedPropertyId(globalPropertyId);
+      } else if (properties.length > 0 && !selectedPropertyId) {
+        setSelectedPropertyId(properties[0].id);
+      }
+    });
+    return () => { active = false; };
   }, [properties, globalPropertyId, selectedPropertyId]);
-
-  useEffect(() => {
-    if (selectedPropertyId) {
-      fetchEquipment(selectedPropertyId);
-    } else {
-      setLoading(false);
-    }
-  }, [selectedPropertyId]);
 
   async function fetchEquipment(propertyId) {
     setLoading(true);
@@ -70,6 +67,19 @@ export function PropertyAssetRegistry({ properties = [], globalPropertyId }) {
       setLoading(false);
     }
   }
+
+  useEffect(() => {
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active) return;
+      if (selectedPropertyId) {
+        fetchEquipment(selectedPropertyId);
+      } else {
+        setLoading(false);
+      }
+    });
+    return () => { active = false; };
+  }, [selectedPropertyId]);
 
   function openAddModal() {
     setEditingItem(null);

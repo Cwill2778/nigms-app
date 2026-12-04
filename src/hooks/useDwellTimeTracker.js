@@ -18,7 +18,7 @@ function getSessionId() {
 function useDwellTimeTracker() {
   const { pathname } = useLocation();
   const activeTimeRef = useRef(0); // ms of active time
-  const lastTickRef = useRef(Date.now());
+  const lastTickRef = useRef(0);
   const idleTimerRef = useRef(null);
   const isActiveRef = useRef(true);
   const isVisibleRef = useRef(true);

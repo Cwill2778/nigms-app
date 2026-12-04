@@ -9,7 +9,7 @@ function Login() {
   usePageMeta('Sign In | Nailed It Property Solutions', 'Sign in to your Nailed It Property Solutions account to manage properties and service requests.');
 
   const [searchParams] = useSearchParams();
-  const [mode, setMode] = useState('login'); // 'login' | 'forgot' | 'update'
+  const [mode, setMode] = useState(() => (searchParams.get('reset') === 'true' ? 'update' : 'login')); // 'login' | 'forgot' | 'update'
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -22,10 +22,6 @@ function Login() {
   const navigate = useNavigate();
 
   useEffect(() => {
-    if (searchParams.get('reset') === 'true') {
-      setMode('update');
-    }
-
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
       if (event === 'PASSWORD_RECOVERY') {
         setMode('update');
@@ -33,7 +29,7 @@ function Login() {
     });
 
     return () => subscription.unsubscribe();
-  }, [searchParams]);
+  }, []);
 
   async function handleSubmit(e) {
     e.preventDefault();

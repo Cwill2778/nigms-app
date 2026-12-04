@@ -187,14 +187,15 @@ export function WorkOrderFieldSheet({ order, onUpdateField }) {
         : Math.round((Number(order.estimated_cost) || 0) * 100);
 
       const lineItems = [];
+      let subtotalCents = 0;
       if (laborAmountCents > 0) {
+        subtotalCents += laborAmountCents;
         lineItems.push({
           category: 'labor',
           description: `${order.title}${hours > 0 ? ` (${hours} hrs @ $100/hr)` : ''}`,
           quantity: hours > 0 ? hours : 1,
           unit_price: hours > 0 ? 100 : laborAmountCents / 100,
           line_total: laborAmountCents / 100,
-          line_total_cents: laborAmountCents,
         });
       }
 
@@ -203,6 +204,7 @@ export function WorkOrderFieldSheet({ order, onUpdateField }) {
         const qty = Number(m.quantity) || 1;
         const unitPriceCents = Math.round((Number(m.billable_price) || 0) * 100);
         const lineTotalCents = Math.round(qty * unitPriceCents);
+        subtotalCents += lineTotalCents;
         if (m.taxable) taxableMaterialsCents += lineTotalCents;
         lineItems.push({
           category: 'materials',
@@ -210,7 +212,6 @@ export function WorkOrderFieldSheet({ order, onUpdateField }) {
           quantity: qty,
           unit_price: unitPriceCents / 100,
           line_total: lineTotalCents / 100,
-          line_total_cents: lineTotalCents,
         });
       });
 
@@ -220,7 +221,6 @@ export function WorkOrderFieldSheet({ order, onUpdateField }) {
         return;
       }
 
-      const subtotalCents = lineItems.reduce((s, l) => s + l.line_total_cents, 0);
       const taxCents = Math.round(taxableMaterialsCents * FLOYD_COUNTY_TAX_RATE);
       const totalDueCents = subtotalCents + taxCents;
 
@@ -256,7 +256,7 @@ export function WorkOrderFieldSheet({ order, onUpdateField }) {
       if (invErr) throw invErr;
 
       await supabase.from('invoice_line_items').insert(
-        lineItems.map(({ line_total_cents: _omit, ...rest }) => ({ ...rest, invoice_id: inv.id }))
+        lineItems.map((l) => ({ ...l, invoice_id: inv.id }))
       );
 
       toast.success(`Invoice ${invNum} created ($${totalAmount.toFixed(2)} incl. $${taxAmount.toFixed(2)} GA sales tax).`);
