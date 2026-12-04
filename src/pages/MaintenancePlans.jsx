@@ -118,7 +118,7 @@ function MaintenancePlans() {
                 <span className="text-2xl font-bold text-brand-gold font-number">$129<span className="text-sm text-[#CBD5E1] font-normal">/mo</span></span>
               </div>
               <p className="text-sm text-white font-bold uppercase tracking-wider mb-4 border-b border-white/10 pb-4">Quarterly Seasonal Care (4 Visits/Yr)</p>
-              <p className="text-[#CBD5E1] mb-6 leading-relaxed text-sm">Four seasonal visits per year with <span className="font-number font-bold text-white">2.0</span> included monthly labor hours for proactive upkeep and minor repairs.</p>
+              <p className="text-[#CBD5E1] mb-6 leading-relaxed text-sm">Four seasonal visits per year with <span className="font-number font-bold text-white">5</span> included annual labor hours for proactive upkeep and minor repairs.</p>
               <ul className="space-y-2.5 text-sm text-[#e2e8f0] mb-6">
                 <li className="flex items-start gap-2"><CheckCircle2 className="w-4 h-4 text-brand-gold shrink-0 mt-0.5" /><span>Everything in Core Tier</span></li>
                 <li className="flex items-start gap-2"><CheckCircle2 className="w-4 h-4 text-brand-gold shrink-0 mt-0.5" /><span>Seasonal gutter clearing &amp; weatherization</span></li>
@@ -141,7 +141,7 @@ function MaintenancePlans() {
                 <span className="text-2xl font-bold text-brand-gold font-number">$199<span className="text-sm text-[#CBD5E1] font-normal">/mo</span></span>
               </div>
               <p className="text-sm text-white font-bold uppercase tracking-wider mb-4 border-b border-white/10 pb-4">Monthly White-Glove Care (12 Visits/Yr)</p>
-              <p className="text-[#CBD5E1] mb-6 leading-relaxed text-sm">The ultimate hands-off experience. A dedicated pro on-site every month with <span className="font-number font-bold text-white">5.0</span> included monthly labor hours plus <span className="font-number font-bold text-brand-gold">25% off</span> extra repairs.</p>
+              <p className="text-[#CBD5E1] mb-6 leading-relaxed text-sm">The ultimate hands-off experience. A dedicated pro on-site every month with <span className="font-number font-bold text-white">8</span> included annual labor hours plus <span className="font-number font-bold text-brand-gold">25% off</span> extra repairs.</p>
               <ul className="space-y-2.5 text-sm text-[#e2e8f0] mb-6">
                 <li className="flex items-start gap-2"><CheckCircle2 className="w-4 h-4 text-brand-gold shrink-0 mt-0.5" /><span>Everything in Advanced Tier</span></li>
                 <li className="flex items-start gap-2"><CheckCircle2 className="w-4 h-4 text-brand-gold shrink-0 mt-0.5" /><span>Monthly hardware, caulk &amp; grout tune-ups</span></li>
@@ -230,7 +230,7 @@ function MaintenancePlans() {
           />
           <FAQAccordion
             question="Do unused labor hours roll over?"
-            answer="Monthly subscription labor hours are designed for scheduled preventative care and reset each cycle, whereas pre-purchased Discounted Labor Blocks remain valid for a full 12 months."
+            answer="Included annual subscription labor hours (5 hrs/yr on Advanced, 8 hrs/yr on Premier) reset on your annual plan cycle, whereas pre-purchased Discounted Labor Blocks remain valid for a full 12 months from purchase."
           />
           <FAQAccordion
             question="Are materials included in the monthly fee?"

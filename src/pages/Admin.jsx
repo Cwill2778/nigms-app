@@ -670,11 +670,11 @@ function BillingPanel({ subtab, onSubtab, onOpenCustomer }) {
 
   const tierMeta = {
     core: { label: 'Core ($49/mo)', price: 49, hours: 0 },
-    advanced: { label: 'Advanced ($129/mo)', price: 129, hours: 2 },
-    premier: { label: 'Premier ($199/mo)', price: 199, hours: 5 },
+    advanced: { label: 'Advanced ($129/mo)', price: 129, hours: 5 },
+    premier: { label: 'Premier ($199/mo)', price: 199, hours: 8 },
     // Legacy fallbacks if old rows exist in DB
     essential: { label: 'Core / Legacy ($49/mo)', price: 49, hours: 0 },
-    proactive: { label: 'Premier / Legacy ($199/mo)', price: 199, hours: 5 },
+    proactive: { label: 'Premier / Legacy ($199/mo)', price: 199, hours: 8 },
   };
 
   const normalizeTier = (t) => {
@@ -771,7 +771,7 @@ function BillingPanel({ subtab, onSubtab, onOpenCustomer }) {
                     <td style={{ fontWeight: 600 }}>{c.first_name} {c.last_name}</td>
                     <td><span className="customer-badge" style={{ background: 'var(--accent)' }}>{meta.label}</span></td>
                     <td style={{ fontWeight: 600, color: 'var(--accent)' }}>${meta.price}</td>
-                    <td>{meta.hours} hrs/mo</td>
+                    <td>{meta.hours} hrs/yr</td>
                     <td>{sinceDate ? new Date(sinceDate).toLocaleDateString() : '—'}</td>
                     <td><span className="customer-badge" style={{ background: c.status === 'active' ? '#4caf50' : '#999' }}>{c.status}</span></td>
                     <td style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>

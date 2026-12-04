@@ -1,8 +1,6 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY") || "";
 
-serve(async (req) => {
+Deno.serve(async (req) => {
   try {
     const body = await req.json();
     const { record, old_record } = body;

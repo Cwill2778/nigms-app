@@ -1,13 +1,21 @@
 import { useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import usePageMeta from '../hooks/usePageMeta';
 import { toast } from 'sonner';
 
+function getSafeRedirect(raw) {
+  return typeof raw === 'string' && raw.startsWith('/') && !raw.startsWith('//') ? raw : '/dashboard';
+}
+
 function CheckEmail() {
   usePageMeta('Verify Your Email | Nailed It Property Solutions', 'Check your inbox for your account activation link.');
   const location = useLocation();
+  const [searchParams] = useSearchParams();
   const email = location.state?.email || '';
+  const safeRedirect = getSafeRedirect(
+    location.state?.redirect || searchParams.get('redirect') || sessionStorage.getItem('nips_post_verify_redirect')
+  );
   const [resending, setResending] = useState(false);
 
   async function handleResend() {
@@ -21,7 +29,7 @@ function CheckEmail() {
         type: 'signup',
         email,
         options: {
-          emailRedirectTo: `${window.location.origin}/dashboard`,
+          emailRedirectTo: `${window.location.origin}${safeRedirect}`,
         },
       });
       if (error) throw error;

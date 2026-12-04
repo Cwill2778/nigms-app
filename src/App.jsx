@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { HelmetProvider } from 'react-helmet-async';
 import { Toaster } from 'sonner';
 import ScrollToTop from './components/ScrollToTop';
@@ -34,6 +34,11 @@ import NotFound from './pages/NotFound';
 import Checkout from './pages/Checkout';
 import HorselegCreek from './pages/HorselegCreek';
 
+function PlansRedirect() {
+  const { search } = useLocation();
+  return <Navigate to={`/maintenance-plans${search}`} replace />;
+}
+
 function App() {
   return (
     <HelmetProvider>
@@ -54,6 +59,7 @@ function App() {
 
             {/* Core Pages */}
             <Route path="maintenance-plans" element={<MaintenancePlans />} />
+            <Route path="plans" element={<PlansRedirect />} />
             <Route path="landlords" element={<LandlordSolutions />} />
             <Route path="landlord-solutions" element={<LandlordSolutions />} />
             <Route path="what-we-do" element={<WhatWeDo />} />

@@ -7,8 +7,8 @@ import usePageMeta from '../hooks/usePageMeta';
 
 const PLAN_DETAILS = {
   core: { id: 'core', name: 'Core Tier', price: '$49/mo', desc: 'Bi-Annual Safety & Baseline Audit (2 visits/yr)' },
-  advanced: { id: 'advanced', name: 'Advanced Tier', price: '$129/mo', desc: 'Quarterly Seasonal Care (4 visits/yr, 2 hrs/mo)' },
-  premier: { id: 'premier', name: 'Premier Tier', price: '$199/mo', desc: 'Monthly White-Glove Care (12 visits/yr, 5 hrs/mo)' },
+  advanced: { id: 'advanced', name: 'Advanced Tier', price: '$129/mo', desc: 'Quarterly Seasonal Care (4 visits/yr, 5 annual hrs)' },
+  premier: { id: 'premier', name: 'Premier Tier', price: '$199/mo', desc: 'Monthly White-Glove Care (12 visits/yr, 8 annual hrs)' },
   labor_5: { id: 'labor_5', name: '5-Hour Labor Block', price: '$425', desc: 'Pre-purchased punch-list hours · Save $75' },
   labor_10: { id: 'labor_10', name: '10-Hour Labor Block', price: '$800', desc: 'Property maintenance bundle · Save $200' },
   labor_20: { id: 'labor_20', name: '20-Hour Labor Block', price: '$1,500', desc: 'Investor portfolio bundle · Save $500' },

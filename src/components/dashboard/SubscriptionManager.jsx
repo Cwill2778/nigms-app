@@ -27,15 +27,15 @@ const TIERS_DATA = [
     name: 'Advanced Tier',
     price: 129,
     popular: true,
-    description: 'Quarterly seasonal care with 2.0 included monthly maintenance labor hours and priority dispatch.',
-    hours: 2.0,
+    description: 'Quarterly seasonal care with 5 included annual maintenance labor hours and priority dispatch.',
+    hours: 5,
     response: '24 Hours Priority',
     inspections: '4x / year (Quarterly)',
     repairDiscount: '12%',
     dispatchFee: '50% Discounted',
     features: [
       '4 Seasonal Turnover visits per year',
-      '2.0 hours of included routine labor every month',
+      '5 hours of included annual routine labor',
       'Seasonal gutter clearing & water heater flush',
       'Priority 24-hour service response',
       '12% off quoted repairs & improvements'
@@ -45,15 +45,15 @@ const TIERS_DATA = [
     id: 'premier',
     name: 'Premier Tier',
     price: 199,
-    description: 'Monthly white-glove preventative care, 5.0 included monthly labor hours, and 25% off extra repairs.',
-    hours: 5.0,
+    description: 'Monthly white-glove preventative care, 8 included annual labor hours, and 25% off extra repairs.',
+    hours: 8,
     response: '4 Hours Emergency',
     inspections: '12x / year (Monthly)',
     repairDiscount: '25%',
     dispatchFee: '100% Waived',
     features: [
       'Monthly on-site preventative tune-ups',
-      '5.0 hours of included labor every month',
+      '8 hours of included annual labor',
       'Appliance efficiency & dryer vent clearing',
       '100% waived emergency dispatch fees',
       '25% off additional quoted repairs'
@@ -389,7 +389,7 @@ export function SubscriptionManager({
                   <div className="space-y-3 border-t border-b border-white/10 py-4 mb-6 text-xs text-[#CBD5E1] font-number">
                     <div className="flex justify-between">
                       <span>Included Labor:</span>
-                      <strong className="text-white">{tier.hours} hrs / month</strong>
+                      <strong className="text-white">{tier.hours} hrs / year</strong>
                     </div>
                     <div className="flex justify-between">
                       <span>Response Window:</span>

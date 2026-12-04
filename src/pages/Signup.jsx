@@ -9,7 +9,7 @@ function Signup() {
 
   const [searchParams] = useSearchParams();
   const redirectParam = searchParams.get('redirect');
-  const safeRedirect = redirectParam && redirectParam.startsWith('/') ? redirectParam : '/dashboard';
+  const safeRedirect = redirectParam && redirectParam.startsWith('/') && !redirectParam.startsWith('//') ? redirectParam : '/dashboard';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -53,9 +53,15 @@ function Signup() {
       if (signUpError) throw signUpError;
 
       if (data.session) {
+        sessionStorage.removeItem('nips_post_verify_redirect');
         navigate(safeRedirect);
       } else if (data.user) {
-        navigate('/check-email', { state: { email, redirect: safeRedirect } });
+        if (safeRedirect !== '/dashboard') {
+          sessionStorage.setItem('nips_post_verify_redirect', safeRedirect);
+        }
+        navigate(`/check-email${safeRedirect !== '/dashboard' ? `?redirect=${encodeURIComponent(safeRedirect)}` : ''}`, {
+          state: { email, redirect: safeRedirect },
+        });
       }
     } catch (error) {
       console.error('Signup error:', error);

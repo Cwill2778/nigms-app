@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Plus, Trash2, Upload, FileText, Clock, CheckSquare, PenTool } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
+import { getEasternDateISO } from '../../utils/date';
 
 const FLOYD_COUNTY_TAX_RATE = 0.07;
 
@@ -143,7 +144,7 @@ export function WorkOrderFieldSheet({ order, onUpdateField }) {
           .insert({
             property_id: order.property_id,
             service_type: 'Repair',
-            service_date: new Date().toISOString().split('T')[0],
+            service_date: getEasternDateISO(),
             description: `${order.title} (${stage.toUpperCase()} photo)`,
             performed_by: order.assigned_technician || 'Nailed It Property Solutions',
             verified: true,
@@ -180,32 +181,36 @@ export function WorkOrderFieldSheet({ order, onUpdateField }) {
     setGeneratingInvoice(true);
     try {
       const hours = Number(order.actual_hours ?? order.estimated_hours ?? 0);
-      const laborRate = 100;
-      const laborAmount = hours > 0 ? hours * laborRate : (Number(order.estimated_cost) || 0);
+      const laborRateCents = 10000; // $100.00/hr
+      const laborAmountCents = hours > 0
+        ? Math.round(hours * laborRateCents)
+        : Math.round((Number(order.estimated_cost) || 0) * 100);
 
       const lineItems = [];
-      if (laborAmount > 0) {
+      if (laborAmountCents > 0) {
         lineItems.push({
           category: 'labor',
-          description: `${order.title}${hours > 0 ? ` (${hours} hrs @ $${laborRate}/hr)` : ''}`,
+          description: `${order.title}${hours > 0 ? ` (${hours} hrs @ $100/hr)` : ''}`,
           quantity: hours > 0 ? hours : 1,
-          unit_price: hours > 0 ? laborRate : laborAmount,
-          line_total: laborAmount,
+          unit_price: hours > 0 ? 100 : laborAmountCents / 100,
+          line_total: laborAmountCents / 100,
+          line_total_cents: laborAmountCents,
         });
       }
 
-      let taxableMaterialsTotal = 0;
+      let taxableMaterialsCents = 0;
       materials.forEach((m) => {
         const qty = Number(m.quantity) || 1;
-        const price = Number(m.billable_price) || 0;
-        const lineTotal = qty * price;
-        if (m.taxable) taxableMaterialsTotal += lineTotal;
+        const unitPriceCents = Math.round((Number(m.billable_price) || 0) * 100);
+        const lineTotalCents = Math.round(qty * unitPriceCents);
+        if (m.taxable) taxableMaterialsCents += lineTotalCents;
         lineItems.push({
           category: 'materials',
           description: m.item_name,
           quantity: qty,
-          unit_price: price,
-          line_total: lineTotal,
+          unit_price: unitPriceCents / 100,
+          line_total: lineTotalCents / 100,
+          line_total_cents: lineTotalCents,
         });
       });
 
@@ -215,9 +220,13 @@ export function WorkOrderFieldSheet({ order, onUpdateField }) {
         return;
       }
 
-      const subtotal = lineItems.reduce((s, l) => s + l.line_total, 0);
-      const taxAmount = Number((taxableMaterialsTotal * FLOYD_COUNTY_TAX_RATE).toFixed(2));
-      const totalAmount = Number((subtotal + taxAmount).toFixed(2));
+      const subtotalCents = lineItems.reduce((s, l) => s + l.line_total_cents, 0);
+      const taxCents = Math.round(taxableMaterialsCents * FLOYD_COUNTY_TAX_RATE);
+      const totalDueCents = subtotalCents + taxCents;
+
+      const subtotal = subtotalCents / 100;
+      const taxAmount = taxCents / 100;
+      const totalAmount = totalDueCents / 100;
 
       const { data: cust } = await supabase
         .from('customers')
@@ -234,7 +243,7 @@ export function WorkOrderFieldSheet({ order, onUpdateField }) {
           account_number: cust?.account_number || 'NIPS-ACCT-PENDING',
           property_id: order.property_id || null,
           status: 'sent',
-          issue_date: new Date().toISOString().split('T')[0],
+          issue_date: getEasternDateISO(),
           subtotal,
           tax_amount: taxAmount,
           credit_applied: 0,
@@ -247,7 +256,7 @@ export function WorkOrderFieldSheet({ order, onUpdateField }) {
       if (invErr) throw invErr;
 
       await supabase.from('invoice_line_items').insert(
-        lineItems.map((l) => ({ ...l, invoice_id: inv.id }))
+        lineItems.map(({ line_total_cents: _omit, ...rest }) => ({ ...rest, invoice_id: inv.id }))
       );
 
       toast.success(`Invoice ${invNum} created ($${totalAmount.toFixed(2)} incl. $${taxAmount.toFixed(2)} GA sales tax).`);

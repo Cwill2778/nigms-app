@@ -71,7 +71,7 @@ function Terms() {
               <strong className="text-white">2. Scheduling &amp; Rescheduling:</strong> We kindly request at least <span className="font-number">24</span> hours&rsquo; notice to reschedule or cancel a standard appointment. Repeated last-minute cancellations or missed-access visits may incur a trip charge.
             </p>
             <p>
-              <strong className="text-white">3. Maintenance Subscriptions &amp; Labor Blocks:</strong> Subscriptions operate month-to-month with no long-term lock-in and may be canceled with <span className="font-number">30</span> days&rsquo; notice. Unused monthly subscription labor hours do not roll over, whereas pre-purchased Discounted Labor Blocks remain valid for <span className="font-number">12</span> months from purchase.
+              <strong className="text-white">3. Maintenance Subscriptions &amp; Labor Blocks:</strong> Subscriptions operate month-to-month with no long-term lock-in and may be canceled with <span className="font-number">30</span> days&rsquo; notice. Unused annual subscription labor allotments (<span className="font-number">5</span> hrs/yr on Advanced, <span className="font-number">8</span> hrs/yr on Premier) do not roll over past your annual cycle, whereas pre-purchased Discounted Labor Blocks remain valid for <span className="font-number">12</span> months from purchase.
             </p>
           </div>
         </section>
