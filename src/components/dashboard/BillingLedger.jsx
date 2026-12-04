@@ -4,6 +4,8 @@ import { CreditCard, Receipt, CheckCircle2, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
 import { CHARLES_SIGNATURE_SRC } from './CharlesSignature';
+import { PrintPortal } from '../print/PrintPortal';
+import { triggerPortalPrint } from '../../utils/print';
 
 export function BillingLedger({ subscriptions = [], profile, userEmail, userId }) {
   const navigate = useNavigate();
@@ -14,6 +16,7 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId }
   const [statusFilter, setStatusFilter] = useState('all');
   const [dateFilter, setDateFilter] = useState('all');
   const [mountNow] = useState(() => Date.now());
+  const [isPrintingReceipt, setIsPrintingReceipt] = useState(false);
 
   const activeSub = subscriptions.find((s) => s.status === 'active' || s.status === 'past_due');
   const tierName = activeSub?.subscription_tiers?.name || 'Pay-As-You-Go';
@@ -465,16 +468,68 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId }
               </div>
             </div>
 
-            <div className="flex justify-end gap-3 pt-2">
+            <div className="flex justify-end gap-3 pt-2 print:hidden">
               <button
                 type="button"
-                onClick={() => window.print()}
+                onClick={() => {
+                  setIsPrintingReceipt(true);
+                  triggerPortalPrint(() => setIsPrintingReceipt(false));
+                }}
                 className="bg-brand-gold text-[#0A0A0A] font-heading font-bold uppercase text-xs tracking-wider px-5 py-2.5 rounded-lg hover:opacity-90 transition-all cursor-pointer"
               >
                 Print Receipt
               </button>
             </div>
           </div>
+          {isPrintingReceipt && (
+            <PrintPortal>
+              <div style={{ background: '#ffffff', color: '#111111', padding: '16px', fontFamily: 'system-ui, -apple-system, sans-serif', maxWidth: '640px', margin: '0 auto' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '2px solid #111111', paddingBottom: '12px', marginBottom: '16px' }}>
+                  <div>
+                    <div style={{ fontWeight: 800, fontSize: '16px', textTransform: 'uppercase' }}>Nailed It Property Solutions</div>
+                    <div style={{ fontSize: '11px', color: '#374151' }}>Official Payment Receipt</div>
+                  </div>
+                  <div style={{ textAlign: 'right', fontSize: '12px' }}>
+                    <div style={{ fontWeight: 800 }}>{selectedReceipt.invoice_number || selectedReceipt.id.slice(0, 8).toUpperCase()}</div>
+                    <div>{new Date(selectedReceipt.billed_at).toLocaleDateString()}</div>
+                  </div>
+                </div>
+                <div style={{ display: 'grid', gap: '8px', fontSize: '12px', marginBottom: '16px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #e5e7eb', paddingBottom: '6px' }}>
+                    <span style={{ color: '#4b5563' }}>Account Holder:</span>
+                    <strong>{profile?.first_name} {profile?.last_name || 'Valued Client'}</strong>
+                  </div>
+                  <div>
+                    <div style={{ color: '#4b5563', marginBottom: '4px' }}>Item Description:</div>
+                    <div style={{ padding: '10px', border: '1px solid #d1d5db', borderRadius: '4px', background: '#f9fafb' }}>
+                      {selectedReceipt.description}
+                    </div>
+                  </div>
+                  {selectedReceipt.diagnostic_credit_cents > 0 && (
+                    <div style={{ display: 'flex', justifyContent: 'space-between', color: '#059669' }}>
+                      <span>$100 Diagnostic Credit Applied:</span>
+                      <span>-${(selectedReceipt.diagnostic_credit_cents / 100).toFixed(2)}</span>
+                    </div>
+                  )}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '2px solid #111111', paddingTop: '10px', fontSize: '14px', fontWeight: 800 }}>
+                    <span>Amount Paid (USD):</span>
+                    <span>${(selectedReceipt.amount_cents / 100).toFixed(2)}</span>
+                  </div>
+                </div>
+                <div className="signature-block" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', borderTop: '1px solid #d1d5db', paddingTop: '12px', fontSize: '11px' }}>
+                  <div>
+                    <div style={{ textTransform: 'uppercase', color: '#6b7280', fontSize: '10px' }}>Issuance Status</div>
+                    <strong style={{ color: '#059669' }}>{selectedReceipt.status?.toUpperCase()}</strong>
+                  </div>
+                  <div style={{ textAlign: 'right' }}>
+                    <img src={CHARLES_SIGNATURE_SRC} alt="Charles Willis Signature" style={{ height: '32px', objectFit: 'contain', marginBottom: '2px' }} />
+                    <div style={{ borderTop: '1px solid #111111', paddingTop: '3px', fontWeight: 700 }}>Charles Willis</div>
+                    <div style={{ fontSize: '10px', color: '#4b5563' }}>Owner &amp; Field Operations</div>
+                  </div>
+                </div>
+              </div>
+            </PrintPortal>
+          )}
         </div>
       )}
     </div>

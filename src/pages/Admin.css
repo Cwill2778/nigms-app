@@ -688,11 +688,6 @@
 }
 
 /* Official Certified Record Print Styles (US Letter Trifold Mailer) */
-@page {
-  size: letter portrait;
-  margin: 0;
-}
-
 @media print {
   body,
   html,
@@ -718,6 +713,7 @@
   }
 
   .trifold-mailer-sheet {
+    page: nips-trifold;
     width: 8.5in !important;
     min-height: 11in !important;
     border: none !important;

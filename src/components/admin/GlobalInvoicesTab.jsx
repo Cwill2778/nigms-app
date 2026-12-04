@@ -3,6 +3,9 @@ import { Eye, CheckCircle2, Ban, Send, Printer } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
 import { getEasternDateISO } from '../../utils/date';
+import { PrintPortal } from '../print/PrintPortal';
+import { triggerPortalPrint } from '../../utils/print';
+import { SITE_CONFIG } from '../../config/site';
 
 const STATUS_COLORS = {
   draft: '#6b7280',
@@ -20,6 +23,7 @@ export function GlobalInvoicesTab() {
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('all');
   const [viewingInvoice, setViewingInvoice] = useState(null);
+  const [isPrinting, setIsPrinting] = useState(false);
 
   const fetchAllInvoices = useCallback(async () => {
     setLoading(true);
@@ -226,7 +230,16 @@ export function GlobalInvoicesTab() {
                 </span>
               </div>
               <div style={{ display: 'flex', gap: '8px' }}>
-                <button type="button" className="btn-sm" onClick={() => window.print()}><Printer size={12} /> Print</button>
+                <button
+                  type="button"
+                  className="btn-sm"
+                  onClick={() => {
+                    setIsPrinting(true);
+                    triggerPortalPrint(() => setIsPrinting(false));
+                  }}
+                >
+                  <Printer size={12} /> Print
+                </button>
                 <button type="button" className="btn-sm" onClick={() => setViewingInvoice(null)}>Close</button>
               </div>
             </div>
@@ -254,6 +267,57 @@ export function GlobalInvoicesTab() {
               </div>
             </div>
           </div>
+          {isPrinting && (
+            <PrintPortal>
+              <div style={{ background: '#ffffff', color: '#111111', padding: '12px', fontFamily: 'system-ui, -apple-system, sans-serif' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '2px solid #111111', paddingBottom: '12px', marginBottom: '16px' }}>
+                  <div>
+                    <div style={{ fontWeight: 800, fontSize: '16px', textTransform: 'uppercase' }}>Nailed It Property Solutions</div>
+                    <div style={{ fontSize: '11px', color: '#374151' }}>Rome &amp; Floyd County, GA &middot; {SITE_CONFIG.phoneDisplay} &middot; {SITE_CONFIG.email}</div>
+                  </div>
+                  <div style={{ textAlign: 'right' }}>
+                    <div style={{ fontWeight: 800, fontSize: '16px' }}>INVOICE {viewingInvoice.invoice_number}</div>
+                    <div style={{ fontSize: '11px', color: '#374151' }}>
+                      Status: {(viewingInvoice.status || 'draft').toUpperCase()} &middot; Issued: {viewingInvoice.issue_date || '—'}
+                    </div>
+                  </div>
+                </div>
+                <div style={{ marginBottom: '16px', fontSize: '12px' }}>
+                  <strong>Bill To:</strong>{' '}
+                  {viewingInvoice.customers ? `${viewingInvoice.customers.first_name} ${viewingInvoice.customers.last_name}` : 'Client'}
+                  {viewingInvoice.account_number ? ` (Account # ${viewingInvoice.account_number})` : ''}
+                </div>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px', marginBottom: '16px' }}>
+                  <thead>
+                    <tr style={{ borderBottom: '1.5px solid #111111', textAlign: 'left' }}>
+                      <th style={{ padding: '6px 4px' }}>Description</th>
+                      <th style={{ padding: '6px 4px', textAlign: 'right' }}>Qty</th>
+                      <th style={{ padding: '6px 4px', textAlign: 'right' }}>Unit</th>
+                      <th style={{ padding: '6px 4px', textAlign: 'right' }}>Total</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(viewingInvoice.invoice_line_items || []).map((li) => (
+                      <tr key={li.id} style={{ borderBottom: '1px solid #d1d5db' }}>
+                        <td style={{ padding: '6px 4px' }}>{li.description}</td>
+                        <td style={{ padding: '6px 4px', textAlign: 'right' }}>{li.quantity}</td>
+                        <td style={{ padding: '6px 4px', textAlign: 'right' }}>{formatUSD(li.unit_price)}</td>
+                        <td style={{ padding: '6px 4px', textAlign: 'right' }}>{formatUSD(li.line_total)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <div style={{ marginLeft: 'auto', width: '240px', fontSize: '12px', display: 'grid', gap: '4px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Subtotal:</span><strong>{formatUSD(viewingInvoice.subtotal)}</strong></div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Tax:</span><strong>{formatUSD(viewingInvoice.tax_amount)}</strong></div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Credit Applied:</span><strong>-{formatUSD(viewingInvoice.credit_applied)}</strong></div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1.5px solid #111111', paddingTop: '6px', marginTop: '4px', fontSize: '14px' }}>
+                    <span>Total Due:</span><strong>{formatUSD(viewingInvoice.total_due)}</strong>
+                  </div>
+                </div>
+              </div>
+            </PrintPortal>
+          )}
         </div>
       )}
     </div>

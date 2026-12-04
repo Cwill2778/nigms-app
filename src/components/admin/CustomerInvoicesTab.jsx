@@ -4,6 +4,8 @@ import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
 import { SITE_CONFIG } from '../../config/site';
 import { getEasternDateISO } from '../../utils/date';
+import { PrintPortal } from '../print/PrintPortal';
+import { triggerPortalPrint } from '../../utils/print';
 
 const CATEGORY_LABELS = {
   materials: 'Materials — Billed Separately',
@@ -37,6 +39,7 @@ export function CustomerInvoicesTab({ customer, properties = [], triggerCreateKe
   const [activeInvoice, setActiveInvoice] = useState(null);
   const [activeLines, setActiveLines] = useState([]);
   const [showGuides, setShowGuides] = useState(true);
+  const [isPrinting, setIsPrinting] = useState(false);
 
   const [form, setForm] = useState({
     property_id: '',
@@ -219,33 +222,7 @@ export function CustomerInvoicesTab({ customer, properties = [], triggerCreateKe
     const laborAndFeeLines = activeLines.filter((l) => l.category !== 'materials');
     const propObj = properties.find((p) => p.id === activeInvoice.property_id);
 
-    return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-        <div className="no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', padding: '12px 16px', background: 'var(--admin-panel)', border: '1px solid var(--admin-border)', borderRadius: '6px' }}>
-          <button type="button" className="btn-sm" onClick={() => setMode('list')}>&larr; Back to Invoices</button>
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              className={showGuides ? 'cta-button' : 'btn-sm'}
-              onClick={() => setShowGuides(!showGuides)}
-              style={{ padding: '7px 12px', fontSize: '0.75rem', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-            >
-              <Eye size={13} />
-              <span>{showGuides ? 'Hide #10 Window & Fold Guides' : 'Show #10 Window & Fold Guides'}</span>
-            </button>
-            <button
-              type="button"
-              className="cta-button"
-              onClick={() => window.print()}
-              style={{ padding: '8px 16px', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-            >
-              <Printer size={14} />
-              <span>Print Invoice</span>
-            </button>
-          </div>
-        </div>
-
-        <div style={{ overflowX: 'auto', paddingBottom: '12px' }}>
+    const invoiceTrifoldSheet = (
           <div
             className="trifold-mailer-sheet"
             style={{
@@ -392,7 +369,41 @@ export function CustomerInvoicesTab({ customer, properties = [], triggerCreateKe
               </div>
             </div>
           </div>
+    );
+
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <div className="no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', padding: '12px 16px', background: 'var(--admin-panel)', border: '1px solid var(--admin-border)', borderRadius: '6px' }}>
+          <button type="button" className="btn-sm" onClick={() => setMode('list')}>&larr; Back to Invoices</button>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className={showGuides ? 'cta-button' : 'btn-sm'}
+              onClick={() => setShowGuides(!showGuides)}
+              style={{ padding: '7px 12px', fontSize: '0.75rem', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+            >
+              <Eye size={13} />
+              <span>{showGuides ? 'Hide #10 Window & Fold Guides' : 'Show #10 Window & Fold Guides'}</span>
+            </button>
+            <button
+              type="button"
+              className="cta-button"
+              onClick={() => {
+                setIsPrinting(true);
+                triggerPortalPrint(() => setIsPrinting(false));
+              }}
+              style={{ padding: '8px 16px', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+            >
+              <Printer size={14} />
+              <span>Print Invoice</span>
+            </button>
+          </div>
         </div>
+
+        <div style={{ overflowX: 'auto', paddingBottom: '12px' }}>
+          {invoiceTrifoldSheet}
+        </div>
+        {isPrinting && <PrintPortal>{invoiceTrifoldSheet}</PrintPortal>}
       </div>
     );
   }

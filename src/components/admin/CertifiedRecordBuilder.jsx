@@ -4,6 +4,8 @@ import { supabase } from '../../lib/supabase';
 import { resolveSignedUrl } from '../../lib/storageUrls';
 import { SITE_CONFIG } from '../../config/site';
 import { getEasternDateISO } from '../../utils/date';
+import { PrintPortal } from '../print/PrintPortal';
+import { triggerPortalPrint } from '../../utils/print';
 
 function formatMoney(cents) {
   if (cents === null || cents === undefined || cents === 0) return 'Included';
@@ -247,21 +249,11 @@ export function CertifiedRecordBuilder({
   const activeSub = bundle.subscriptions.find((s) => s.status === 'active') || bundle.subscriptions[0];
   const planLabel = activeSub?.subscription_tiers?.name || activeSub?.tier_id || bundle.crmCustomer?.subscription_tier || 'Standard Account';
 
+  const [isPrinting, setIsPrinting] = useState(false);
+
   async function handlePrintPdf() {
-    if (printAreaRef.current) {
-      const imgs = Array.from(printAreaRef.current.querySelectorAll('img'));
-      await Promise.all(
-        imgs.map((img) =>
-          img.complete
-            ? Promise.resolve()
-            : new Promise((resolve) => {
-                img.onload = resolve;
-                img.onerror = resolve;
-              })
-        )
-      );
-    }
-    window.print();
+    setIsPrinting(true);
+    await triggerPortalPrint(() => setIsPrinting(false));
   }
 
   async function handleSaveSnapshot() {
@@ -472,10 +464,11 @@ export function CertifiedRecordBuilder({
       </div>
 
       {/* PRINTABLE US LETTER TRIFOLD MAILER PREVIEW */}
-      <div style={{ overflowX: 'auto', paddingBottom: '12px' }}>
-        <div
-          ref={printAreaRef}
-          className="trifold-mailer-sheet"
+      {(() => {
+        const trifoldSheet = (
+          <div
+            ref={printAreaRef}
+            className="trifold-mailer-sheet"
           style={{
             position: 'relative',
             width: '8.5in',
@@ -711,7 +704,7 @@ export function CertifiedRecordBuilder({
             )}
 
             {/* Bottom Official Seal & Verification Footer */}
-            <div className="record-section" style={{ borderTop: '2px solid #111827', paddingTop: '10px', marginTop: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', fontSize: '10.5px', color: '#374151', flexWrap: 'wrap', gap: '10px' }}>
+            <div className="record-section signature-block" style={{ borderTop: '2px solid #111827', paddingTop: '10px', marginTop: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', fontSize: '10.5px', color: '#374151', flexWrap: 'wrap', gap: '10px' }}>
               <div>
                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontWeight: 700, color: '#111827', marginBottom: '2px' }}>
                   <CheckCircle2 size={13} color="#059669" />
@@ -726,8 +719,18 @@ export function CertifiedRecordBuilder({
               </div>
             </div>
           </div>
-        </div>
-      </div>
+          </div>
+        );
+
+        return (
+          <>
+            <div style={{ overflowX: 'auto', paddingBottom: '12px' }}>
+              {trifoldSheet}
+            </div>
+            {isPrinting && <PrintPortal>{trifoldSheet}</PrintPortal>}
+          </>
+        );
+      })()}
     </div>
   );
 }

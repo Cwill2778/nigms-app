@@ -58,21 +58,35 @@
 }
 
 /* ==========================================================================
-   PRINT STYLES FOR CERTIFIED PROPERTY DOSSIER & IMMUTABLE LEDGER
+   PRINT STYLES FOR PORTALED DOCUMENTS (.nips-print-portal)
    ========================================================================== */
-@media print {
-  @page {
-    size: letter portrait;
-    margin: 8mm 10mm 8mm 10mm;
+@media screen {
+  .nips-print-portal {
+    display: none !important;
   }
+}
 
+@page {
+  size: letter portrait;
+  margin: 0.5in;
+}
+
+@page nips-trifold {
+  size: letter portrait;
+  margin: 0;
+}
+
+@media print {
   html, body {
     background: #ffffff !important;
-    color: #0f172a !important;
+    color: #111111 !important;
     font-size: 9.5pt !important;
-    line-height: 1.25 !important;
+    line-height: 1.3 !important;
     margin: 0 !important;
     padding: 0 !important;
+    width: 100% !important;
+    height: auto !important;
+    overflow: visible !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
@@ -86,8 +100,62 @@
   #chatbot-container,
   .sonner-toaster,
   .print-hidden,
-  .print\:hidden {
+  .print\:hidden,
+  .no-print,
+  .envelope-guide-overlay {
     display: none !important;
+  }
+
+  .nips-print-portal {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #111111 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .nips-print-portal * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .nips-print-portal .trifold-mailer-sheet {
+    page: nips-trifold;
+    width: 8.5in !important;
+    min-height: 11in !important;
+    border: none !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #111111 !important;
+  }
+
+  .nips-print-portal table {
+    border-collapse: collapse !important;
+    width: 100% !important;
+  }
+
+  .nips-print-portal thead {
+    display: table-header-group !important;
+  }
+
+  .nips-print-portal tfoot {
+    display: table-footer-group !important;
+  }
+
+  .nips-print-portal tr,
+  .nips-print-portal .record-section,
+  .nips-print-portal .ledger-avoid-break,
+  .nips-print-portal .print-card,
+  .nips-print-portal .signature-block {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
   }
 
   /* Reset modal containers when portaled to body */

@@ -1,8 +1,11 @@
 import { useState, useEffect } from 'react';
-import { Plus, Trash2, Upload, FileText, Clock, CheckSquare, PenTool } from 'lucide-react';
+import { Plus, Trash2, Upload, FileText, Clock, CheckSquare, PenTool, Printer } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
 import { getEasternDateISO } from '../../utils/date';
+import { PrintPortal } from '../print/PrintPortal';
+import { triggerPortalPrint } from '../../utils/print';
+import { SITE_CONFIG } from '../../config/site';
 
 const FLOYD_COUNTY_TAX_RATE = 0.07;
 
@@ -40,6 +43,7 @@ export function WorkOrderFieldSheet({ order, onUpdateField }) {
   });
   const [generatingInvoice, setGeneratingInvoice] = useState(false);
   const [deductingHours, setDeductingHours] = useState(false);
+  const [isPrinting, setIsPrinting] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -406,7 +410,19 @@ export function WorkOrderFieldSheet({ order, onUpdateField }) {
       </div>
 
       {/* Completion CTAs */}
-      <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', justifyContent: 'flex-end', paddingTop: '8px', borderTop: '1px solid var(--admin-border)' }}>
+      <div className="no-print" style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', justifyContent: 'flex-end', paddingTop: '8px', borderTop: '1px solid var(--admin-border)' }}>
+        <button
+          type="button"
+          className="btn-sm"
+          onClick={() => {
+            setIsPrinting(true);
+            triggerPortalPrint(() => setIsPrinting(false));
+          }}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 14px' }}
+        >
+          <Printer size={14} />
+          <span>Print Field Sheet</span>
+        </button>
         <button
           type="button"
           className="btn-sm"
@@ -428,6 +444,79 @@ export function WorkOrderFieldSheet({ order, onUpdateField }) {
           <span>{generatingInvoice ? 'Generating...' : 'Generate Invoice'}</span>
         </button>
       </div>
+
+      {isPrinting && (
+        <PrintPortal>
+          <div style={{ background: '#ffffff', color: '#111111', padding: '8px', fontFamily: 'system-ui, -apple-system, sans-serif' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '2px solid #111111', paddingBottom: '10px', marginBottom: '14px' }}>
+              <div>
+                <div style={{ fontWeight: 800, fontSize: '16px', textTransform: 'uppercase' }}>Nailed It Property Solutions</div>
+                <div style={{ fontSize: '11px', color: '#374151' }}>Work Order Field Sheet &middot; {SITE_CONFIG.phoneDisplay}</div>
+              </div>
+              <div style={{ textAlign: 'right', fontSize: '11px' }}>
+                <div style={{ fontWeight: 800, fontSize: '13px' }}>WORK ORDER #{order.id.slice(0, 8).toUpperCase()}</div>
+                <div>Status: {(order.status || 'pending').toUpperCase()} &middot; Priority: {(order.priority || 'routine').toUpperCase()}</div>
+              </div>
+            </div>
+
+            <div className="print-card" style={{ border: '1px solid #d1d5db', borderRadius: '4px', padding: '10px', marginBottom: '14px', fontSize: '12px' }}>
+              <div style={{ fontWeight: 700, fontSize: '14px', marginBottom: '4px' }}>{order.title || 'Service Work Order'}</div>
+              <div style={{ color: '#374151', marginBottom: '6px' }}>
+                Client: {order.customers ? `${order.customers.first_name} ${order.customers.last_name}` : 'Client'}
+                {order.properties?.address_line_1 ? ` · Property: ${order.properties.address_line_1}` : ''}
+                {order.assigned_technician ? ` · Tech: ${order.assigned_technician}` : ''}
+              </div>
+              {order.description && <div style={{ whiteSpace: 'pre-wrap' }}>{order.description}</div>}
+            </div>
+
+            {materials.length > 0 && (
+              <div style={{ marginBottom: '14px' }}>
+                <h4 style={{ margin: '0 0 6px', fontSize: '12px', textTransform: 'uppercase' }}>Materials &amp; Parts</h4>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11px' }}>
+                  <thead>
+                    <tr style={{ borderBottom: '1.5px solid #111111', textAlign: 'left' }}>
+                      <th style={{ padding: '5px 4px' }}>Item</th>
+                      <th style={{ padding: '5px 4px', textAlign: 'right' }}>Qty</th>
+                      <th style={{ padding: '5px 4px', textAlign: 'right' }}>Unit Price</th>
+                      <th style={{ padding: '5px 4px', textAlign: 'right' }}>Line Total</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {materials.map((m) => (
+                      <tr key={m.id} style={{ borderBottom: '1px solid #d1d5db' }}>
+                        <td style={{ padding: '5px 4px' }}>{m.item_name}</td>
+                        <td style={{ padding: '5px 4px', textAlign: 'right' }}>{m.quantity}</td>
+                        <td style={{ padding: '5px 4px', textAlign: 'right' }}>${Number(m.billable_price || 0).toFixed(2)}</td>
+                        <td style={{ padding: '5px 4px', textAlign: 'right' }}>${((Number(m.quantity) || 1) * (Number(m.billable_price) || 0)).toFixed(2)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {checklist.length > 0 && (
+              <div className="print-card" style={{ marginBottom: '14px' }}>
+                <h4 style={{ margin: '0 0 6px', fontSize: '12px', textTransform: 'uppercase' }}>Field Checklist</h4>
+                <div style={{ display: 'grid', gap: '4px', fontSize: '11.5px' }}>
+                  {checklist.map((item) => (
+                    <div key={item.id}>[{item.done ? 'X' : ' '}] {item.text}</div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="signature-block" style={{ borderTop: '1.5px solid #111111', paddingTop: '10px', marginTop: '16px', display: 'flex', justifyContent: 'space-between', fontSize: '11.5px' }}>
+              <div>
+                <strong>Customer Sign-Off:</strong> {signoffName || '___________________________'}
+              </div>
+              <div>
+                <strong>Date:</strong> {signedOffAt ? new Date(signedOffAt).toLocaleDateString() : '__________________'}
+              </div>
+            </div>
+          </div>
+        </PrintPortal>
+      )}
     </div>
   );
 }
