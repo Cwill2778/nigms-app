@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
 import { resolveSignedUrl } from '../../lib/storageUrls';
 import { getEasternDateISO } from '../../utils/date';
+import { resolvePortalProfileId } from '../../utils/portalSync';
 
 const SERVICE_CATEGORIES = [
   'Routine Maintenance',
@@ -34,22 +35,12 @@ export function CustomerPropertyHistoryTab({ customer, crmProperties = [], trigg
   });
 
   const customerId = customer?.id;
-  const authUserId = customer?.auth_user_id;
-  const customerEmail = customer?.email;
 
   const loadHistory = useCallback(async () => {
     if (!customerId) return;
     setLoading(true);
     try {
-      let resolvedPortalId = authUserId || null;
-      if (!resolvedPortalId && customerEmail) {
-        const { data: prof } = await supabase
-          .from('customer_profiles')
-          .select('id')
-          .ilike('email', customerEmail)
-          .maybeSingle();
-        resolvedPortalId = prof?.id || null;
-      }
+      const resolvedPortalId = await resolvePortalProfileId(customer);
       setPortalCustomerId(resolvedPortalId);
 
       if (!resolvedPortalId) {
@@ -106,7 +97,7 @@ export function CustomerPropertyHistoryTab({ customer, crmProperties = [], trigg
     } finally {
       setLoading(false);
     }
-  }, [customerId, authUserId, customerEmail]);
+  }, [customerId, customer]);
 
   useEffect(() => {
     let active = true;

@@ -19,6 +19,7 @@ import { GlobalInvoicesTab } from '../components/admin/GlobalInvoicesTab';
 import { CustomerWorkOrdersTab } from '../components/admin/CustomerWorkOrdersTab';
 import { CustomerPropertyHistoryTab } from '../components/admin/CustomerPropertyHistoryTab';
 import { SERVICE_ZONES, getZoneId } from '../config/serviceZones';
+import { resolvePortalProfileId } from '../utils/portalSync';
 import './Admin.css';
 
 const NAV_GROUPS = [
@@ -1255,15 +1256,7 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
   }
 
   async function syncPortalProperty(customerRow, propPayload) {
-    let portalId = customerRow?.auth_user_id || null;
-    if (!portalId && customerRow?.email) {
-      const { data: prof } = await supabase
-        .from('customer_profiles')
-        .select('id')
-        .ilike('email', customerRow.email)
-        .maybeSingle();
-      portalId = prof?.id || null;
-    }
+    const portalId = await resolvePortalProfileId(customerRow);
     if (!portalId) return;
 
     const { data: existingPortal } = await supabase

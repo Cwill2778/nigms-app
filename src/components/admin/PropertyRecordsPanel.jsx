@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { ShieldCheck, Plus, Search, FileCheck2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { CertifiedRecordBuilder } from './CertifiedRecordBuilder';
+import { resolvePortalProfileId } from '../../utils/portalSync';
 
 export function PropertyRecordsPanel() {
   const [customers, setCustomers] = useState([]);
@@ -147,15 +148,7 @@ export function PropertyRecordsPanel() {
     if (existingPortal?.id) return existingPortal.id;
 
     const cust = customers.find((c) => c.id === selectedCustomerId);
-    let portalId = cust?.auth_user_id || null;
-    if (!portalId && cust?.email) {
-      const { data: prof } = await supabase
-        .from('customer_profiles')
-        .select('id')
-        .ilike('email', cust.email)
-        .maybeSingle();
-      portalId = prof?.id || null;
-    }
+    const portalId = await resolvePortalProfileId(cust);
     if (!portalId) {
       alert('This client does not have a linked portal account (customer_profiles) yet. Vault records require a registered client account.');
       return null;
