@@ -57,6 +57,20 @@
   to { opacity: 1; transform: translateY(0); }
 }
 
+/* Mobile-first touch & iOS Safari zoom hygiene */
+@media (max-width: 767px) {
+  html, body {
+    overflow-x: hidden;
+    max-width: 100%;
+  }
+
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
 /* ==========================================================================
    PRINT STYLES FOR PORTALED DOCUMENTS (.nips-print-portal)
    ========================================================================== */
@@ -102,7 +116,9 @@
   .print-hidden,
   .print\:hidden,
   .no-print,
-  .envelope-guide-overlay {
+  .envelope-guide-overlay,
+  .nips-mobile-bottom-nav,
+  .nips-mobile-drawer {
     display: none !important;
   }
 

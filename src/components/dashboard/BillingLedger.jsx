@@ -303,7 +303,7 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId }
                     type="button"
                     disabled={payingInvoiceId === tx.id}
                     onClick={() => handlePayOutstanding(tx)}
-                    className="bg-brand-gold hover:opacity-90 text-[#0A0A0A] font-heading font-bold uppercase text-xs tracking-wider px-4 py-2 rounded-lg cursor-pointer disabled:opacity-50"
+                    className="min-h-[44px] w-full sm:w-auto bg-brand-gold hover:opacity-90 text-[#0A0A0A] font-heading font-bold uppercase text-xs tracking-wider px-5 py-2.5 rounded-lg cursor-pointer disabled:opacity-50"
                   >
                     {payingInvoiceId === tx.id ? 'Opening...' : 'Pay Now'}
                   </button>

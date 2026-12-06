@@ -334,8 +334,8 @@ export function CustomerPropertyHistoryTab({ customer, crmProperties = [], trigg
       )}
 
       {showModal && (
-        <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.8)', zIndex: 1100, display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '20px' }}>
-          <div style={{ background: 'var(--admin-card)', border: '1px solid var(--admin-border)', borderRadius: '12px', padding: '24px', width: '100%', maxWidth: '580px', maxHeight: '90vh', overflowY: 'auto' }}>
+        <div className="fixed inset-0 bg-black/80 z-[1100] flex items-end sm:items-center justify-center sm:p-5">
+          <div className="bg-[#111111] border border-white/10 rounded-t-2xl sm:rounded-2xl p-5 sm:p-6 w-full max-w-[580px] max-h-[90dvh] overflow-y-auto" style={{ paddingBottom: 'calc(20px + env(safe-area-inset-bottom))' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
               <h3 style={{ margin: 0 }}>+ Add Property Record</h3>
               <button type="button" className="btn-sm" onClick={() => setShowModal(false)}><X size={14} /></button>
@@ -381,6 +381,7 @@ export function CustomerPropertyHistoryTab({ customer, crmProperties = [], trigg
                   <label>Cost ($ optional)</label>
                   <input
                     type="number"
+                    inputMode="decimal"
                     step="0.01"
                     min="0"
                     placeholder="0.00"

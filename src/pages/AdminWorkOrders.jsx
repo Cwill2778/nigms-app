@@ -213,10 +213,10 @@ export function WorkOrdersPanel() {
         )}
       </div>
 
-      {/* MODAL POPUP */}
+      {/* MODAL POPUP (Bottom Sheet on Mobile) */}
       {view !== 'list' && (
-        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.8)', zIndex: 1000, display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '20px' }}>
-          <div style={{ background: 'var(--admin-card)', border: '1px solid var(--admin-border)', borderRadius: '12px', padding: '32px', width: '100%', maxWidth: '900px', maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 20px 40px rgba(0,0,0,0.8)' }}>
+        <div className="fixed inset-0 bg-black/80 z-[1000] flex items-end sm:items-center justify-center sm:p-5">
+          <div className="bg-[#111111] border border-white/10 rounded-t-2xl sm:rounded-2xl p-5 sm:p-8 w-full max-w-[900px] max-h-[90dvh] overflow-y-auto shadow-2xl" style={{ paddingBottom: 'calc(20px + env(safe-area-inset-bottom))' }}>
 
             {view === 'add' && (
               <>

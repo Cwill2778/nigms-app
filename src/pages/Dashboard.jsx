@@ -255,8 +255,8 @@ function Dashboard() {
           </div>
         </div>
 
-        {/* TAB NAVIGATION PILLS */}
-        <div className="flex flex-wrap gap-2 mb-6 border-b border-white/10 pb-4">
+          {/* TAB NAVIGATION PILLS (Desktop >= md, compact scroll strip on < md) */}
+        <div className="flex overflow-x-auto md:flex-wrap gap-2 mb-6 border-b border-white/10 pb-4">
           {TABS.map((t) => {
             const isActive = tab === t.id;
             const TabIcon = t.Icon;
@@ -353,6 +353,7 @@ function Dashboard() {
               submissions={submissions}
               workOrders={filteredWorkOrders}
               pendingInvoices={pendingInvoices}
+              laborBlocks={laborBlocks}
               onSelectTab={handleSelectTab}
               onRequestRepair={() => setShowRequestModal(true)}
               onLogout={handleLogout}
@@ -397,6 +398,42 @@ function Dashboard() {
         defaultPropertyId={globalPropertyId}
         onCreated={() => loadData(session.user.id, session)}
       />
+
+      {/* MOBILE 4-TAB BOTTOM BAR (< md) */}
+      <nav
+        className="md:hidden fixed bottom-0 left-0 right-0 z-50 nips-mobile-bottom-nav bg-[#111111]/95 backdrop-blur border-t border-white/15 grid grid-cols-4 px-1 pt-1.5"
+        style={{ paddingBottom: 'calc(6px + env(safe-area-inset-bottom))' }}
+        aria-label="Client Portal Navigation"
+      >
+        {[
+          { id: 'welcome', label: 'Home', Icon: Home },
+          { id: 'vault', label: 'Vault', Icon: Lock },
+          { id: 'billing', label: 'Billing', Icon: CreditCard },
+        ].map(({ id, label, Icon }) => {
+          const active = tab === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => handleSelectTab(id)}
+              className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold uppercase tracking-wider cursor-pointer ${
+                active ? 'text-brand-gold' : 'text-[#CBD5E1]'
+              }`}
+            >
+              <Icon className="w-5 h-5" />
+              <span>{label}</span>
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          onClick={() => setShowRequestModal(true)}
+          className="min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold uppercase tracking-wider text-brand-gold cursor-pointer"
+        >
+          <Plus className="w-5 h-5" />
+          <span>Request</span>
+        </button>
+      </nav>
     </div>
   );
 }
@@ -404,7 +441,7 @@ function Dashboard() {
 // ----------------------------------------------------------------------------
 // WELCOME DASHBOARD TAB
 // ----------------------------------------------------------------------------
-function WelcomeTab({ profile, properties, subscriptions, submissions, workOrders, pendingInvoices = [], onSelectTab, onRequestRepair }) {
+function WelcomeTab({ profile, properties, subscriptions, submissions, workOrders, pendingInvoices = [], laborBlocks = [], onSelectTab, onRequestRepair }) {
   const [payingId, setPayingId] = useState(null);
 
   async function handlePayInvoice(inv) {
@@ -430,13 +467,121 @@ function WelcomeTab({ profile, properties, subscriptions, submissions, workOrder
   const primarySub = activeSubscriptions[0];
   const pendingRequests = submissions.filter((s) => s.status === 'new' || s.status === 'viewed');
   const activeWorkOrders = workOrders?.filter((wo) => wo.status !== 'completed' && wo.status !== 'cancelled' && wo.status !== 'declined') || [];
+  const bankedLaborHours = laborBlocks.reduce(
+    (sum, b) => sum + Math.max(0, Number(b.total_hours || 0) - Number(b.used_hours || 0)),
+    0
+  );
+  const totalBalanceDue = pendingInvoices.reduce((sum, inv) => sum + Number(inv.total_due || 0), 0);
   const pendingApprovalsCount = [
     ...workOrders.filter((wo) => wo.status === 'pending_approval' || wo.status === 'estimate_sent' || (wo.estimated_cost && !wo.approved && wo.status === 'scheduled')),
     ...submissions.filter((s) => s.status === 'countered')
   ].length;
 
   return (
-    <div className="space-y-10">
+    <div className="space-y-6 md:space-y-10 pb-20 md:pb-0">
+      {/* 1. HIGH-CONTRAST BALANCE DUE — PAY NOW BANNER */}
+      {pendingInvoices.length > 0 && (
+        <div className="bg-amber-950/35 border-2 border-amber-400/70 rounded-2xl p-4 sm:p-5 space-y-3 shadow-lg">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div>
+              <span className="text-[11px] font-black uppercase tracking-widest text-amber-300 block">
+                Balance Due — Action Needed
+              </span>
+              <h3 className="text-lg sm:text-xl font-heading font-bold text-white">
+                ${totalBalanceDue.toFixed(2)} ({pendingInvoices.length} {pendingInvoices.length === 1 ? 'Invoice' : 'Invoices'})
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => onSelectTab('billing')}
+              className="text-xs font-bold uppercase tracking-wider text-brand-gold hover:underline cursor-pointer min-h-[44px]"
+            >
+              View Billing &rarr;
+            </button>
+          </div>
+          <div className="divide-y divide-white/10">
+            {pendingInvoices.map((inv) => (
+              <div key={inv.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <span className="text-xs font-mono font-bold text-brand-gold">{inv.invoice_number}</span>
+                  <p className="text-sm text-white font-medium">{inv.notes || 'Service Charge / Invoice'}</p>
+                </div>
+                <div className="flex items-center justify-between sm:justify-end gap-4">
+                  <span className="text-base font-number font-bold text-white">${Number(inv.total_due || 0).toFixed(2)}</span>
+                  <button
+                    type="button"
+                    disabled={payingId === inv.id}
+                    onClick={() => handlePayInvoice(inv)}
+                    className="min-h-[44px] w-full sm:w-auto bg-brand-gold hover:opacity-90 text-[#0A0A0A] font-heading font-bold uppercase text-xs tracking-wider px-5 py-2.5 rounded-lg cursor-pointer disabled:opacity-50"
+                  >
+                    {payingId === inv.id ? 'Opening...' : 'Pay Now'}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 2. COMPACT 2-COLUMN GRID: ACTIVE PLAN & BANKED LABOR HOURS */}
+      <div className="grid grid-cols-2 gap-3 sm:gap-5">
+        <button
+          type="button"
+          onClick={() => onSelectTab('subscription')}
+          className="bg-[#0A0A0A] border border-white/15 hover:border-brand-gold/50 rounded-xl p-4 text-left cursor-pointer transition-all min-h-[88px]"
+        >
+          <span className="text-[10px] font-bold uppercase tracking-wider text-[#CBD5E1] block">Active Maintenance Plan</span>
+          <p className="text-base sm:text-xl font-heading font-bold text-brand-gold mt-1 truncate">
+            {primarySub ? primarySub.subscription_tiers?.name || 'Active Plan' : 'Pay-As-You-Go'}
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onSelectTab('subscription')}
+          className="bg-[#0A0A0A] border border-white/15 hover:border-brand-gold/50 rounded-xl p-4 text-left cursor-pointer transition-all min-h-[88px]"
+        >
+          <span className="text-[10px] font-bold uppercase tracking-wider text-[#CBD5E1] block">Banked Labor Hours</span>
+          <p className="text-base sm:text-xl font-number font-bold text-white mt-1">
+            {bankedLaborHours.toFixed(1)} hrs
+          </p>
+        </button>
+      </div>
+
+      {/* 3. THUMB-FRIENDLY QUICK ACTIONS */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-4">
+        <button
+          type="button"
+          onClick={onRequestRepair}
+          className="min-h-[44px] bg-brand-gold hover:opacity-90 text-[#0A0A0A] font-heading font-bold uppercase tracking-wider px-3 py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+        >
+          <Plus className="w-4 h-4 shrink-0" />
+          <span>Request Service</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => onSelectTab('vault')}
+          className="min-h-[44px] bg-[#161616] border border-white/15 text-white hover:text-brand-gold font-heading font-bold uppercase tracking-wider px-3 py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+        >
+          <Lock className="w-4 h-4 text-brand-gold shrink-0" />
+          <span>The Vault</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => onSelectTab('support')}
+          className="min-h-[44px] bg-[#161616] border border-white/15 text-white hover:text-brand-gold font-heading font-bold uppercase tracking-wider px-3 py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+        >
+          <Mail className="w-4 h-4 text-brand-gold shrink-0" />
+          <span>Message Team</span>
+        </button>
+        <a
+          href={`tel:${SITE_CONFIG.phone}`}
+          className="min-h-[44px] bg-[#161616] border border-white/15 text-white hover:text-brand-gold font-heading font-bold uppercase tracking-wider px-3 py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 no-underline"
+        >
+          <Phone className="w-4 h-4 text-brand-gold shrink-0" />
+          <span>Call</span>
+        </a>
+      </div>
       <div className="bg-gradient-to-r from-[#18140e] via-[#121212] to-[#0d0d0d] border border-brand-gold/30 p-6 md:p-8 rounded-2xl shadow-xl relative overflow-hidden">
         <div className="relative z-10 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
           <div>
@@ -488,46 +633,7 @@ function WelcomeTab({ profile, properties, subscriptions, submissions, workOrder
         </div>
       </div>
 
-      {/* PENDING INVOICES / CHARGES */}
-      {pendingInvoices.length > 0 && (
-        <div className="bg-amber-950/25 border border-amber-500/40 rounded-2xl p-5 space-y-3">
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            <h3 className="text-sm font-heading font-bold uppercase tracking-wider text-amber-300">
-              Unpaid Invoices &amp; Pending Charges ({pendingInvoices.length})
-            </h3>
-            <button
-              type="button"
-              onClick={() => onSelectTab('billing')}
-              className="text-xs font-bold uppercase tracking-wider text-brand-gold hover:underline cursor-pointer"
-            >
-              View All in Billing &rarr;
-            </button>
-          </div>
-          <div className="divide-y divide-white/10">
-            {pendingInvoices.map((inv) => (
-              <div key={inv.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <span className="text-xs font-mono font-bold text-brand-gold">{inv.invoice_number}</span>
-                  <p className="text-sm text-white font-medium">{inv.notes || 'Service Charge / Invoice'}</p>
-                </div>
-                <div className="flex items-center gap-4">
-                  <span className="text-base font-number font-bold text-white">${Number(inv.total_due || 0).toFixed(2)}</span>
-                  <button
-                    type="button"
-                    disabled={payingId === inv.id}
-                    onClick={() => handlePayInvoice(inv)}
-                    className="bg-brand-gold hover:opacity-90 text-[#0A0A0A] font-heading font-bold uppercase text-xs tracking-wider px-4 py-2 rounded-lg cursor-pointer disabled:opacity-50"
-                  >
-                    {payingId === inv.id ? 'Opening...' : 'Pay Now'}
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* STATS PILLARS */}
+      {/* RECENT ACTIVITY & STATS PILLARS */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
         <button
           type="button"

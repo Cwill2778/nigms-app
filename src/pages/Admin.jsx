@@ -3,7 +3,7 @@ import { useLocation, useNavigate, Link } from 'react-router-dom';
 import {
   LayoutDashboard, Inbox, Wrench, Users, ShieldCheck, Box, CreditCard,
   UserCog, FileText, Settings as SettingsIcon, ExternalLink, Search, X, Trash2, UserPlus, Radio, BarChart2,
-  Eye, EyeOff, Bell, Copy
+  Eye, EyeOff, Bell, Copy, MoreHorizontal, Phone, MapPin, ArrowLeft
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../lib/supabase';
@@ -77,10 +77,12 @@ function Admin() {
   const [error, setError] = useState('');
   const [pushEnabled, setPushEnabled] = useState(() => typeof Notification !== 'undefined' && Notification.permission === 'granted');
   const [newLeadCount, setNewLeadCount] = useState(0);
+  const [moreDrawerOpen, setMoreDrawerOpen] = useState(false);
 
   const pathSegments = location.pathname.replace(/^\/admin\/?/, '').split('/').filter(Boolean);
   const tab = VALID_TABS.has(pathSegments[0]) ? pathSegments[0] : 'live-ops';
   const subtab = pathSegments[1] || '';
+  const activeNavLabel = NAV_GROUPS.flatMap((g) => g.items).find((i) => i.id === tab)?.label || 'Command Center';
 
   function goToTab(nextTab, nextSubtab = '') {
     navigate(nextSubtab ? `/admin/${nextTab}/${nextSubtab}` : `/admin/${nextTab}`);
@@ -331,9 +333,9 @@ function Admin() {
   }
 
   return (
-    <div className="admin" style={{ display: 'flex', minHeight: '100vh', padding: 0, maxWidth: '100%', margin: 0 }}>
-      {/* SIDEBAR */}
-      <div className="admin-sidebar" style={{ width: '250px', background: 'var(--admin-panel)', borderRight: '1px solid var(--admin-border)', display: 'flex', flexDirection: 'column' }}>
+    <div className="admin admin-shell">
+      {/* SIDEBAR (Desktop >= lg) */}
+      <div className="admin-sidebar">
         <div style={{ padding: '24px', borderBottom: '1px solid var(--admin-border)' }}>
           <h2 style={{ margin: '0 0 16px 0', fontSize: '1.2rem', color: 'var(--admin-accent)' }}>COMMAND CENTER</h2>
           <div className="admin-user-info" style={{ marginBottom: '16px' }}>
@@ -397,8 +399,16 @@ function Admin() {
 
       {/* MAIN CONTENT AREA */}
       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', background: 'var(--admin-bg)' }}>
-        {/* Slim Top Utility Bar */}
-        <div className="admin-top-bar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '16px', padding: '12px 32px', borderBottom: '1px solid var(--admin-border)', background: 'var(--admin-panel)', flexWrap: 'wrap' }}>
+        {/* Slim Sticky Top Utility Bar */}
+        <div className="admin-top-bar">
+          <div className="admin-mobile-title">
+            <span>{activeNavLabel}</span>
+            {newLeadCount > 0 && (
+              <span style={{ background: 'var(--admin-accent)', color: '#111', fontSize: '0.68rem', fontWeight: 800, padding: '2px 7px', borderRadius: '999px' }}>
+                {newLeadCount}
+              </span>
+            )}
+          </div>
           <form
             ref={searchRef}
             onSubmit={(e) => {
@@ -487,7 +497,7 @@ function Admin() {
           </div>
         </div>
 
-        <div style={{ flex: 1, padding: '28px 32px', overflowY: 'auto', minWidth: 0 }}>
+        <div className="admin-main-scroll">
           <div className="admin-panel" style={{ minHeight: 'calc(100vh - 120px)', margin: '0 auto', maxWidth: '1400px', minWidth: 0 }}>
             {tab === 'live-ops' && <LiveOpsPanel adminProfile={adminProfile} onNavigate={goToTab} />}
             {tab === 'dashboard' && <DashboardPanel adminProfile={adminProfile} onNavigate={goToTab} />}
@@ -513,6 +523,102 @@ function Admin() {
           </div>
         </div>
       </div>
+
+      {/* MOBILE BOTTOM TAB BAR (< lg) */}
+      <nav className="admin-mobile-bottom-bar nips-mobile-bottom-nav" aria-label="Admin Mobile Navigation">
+        {[
+          { id: 'live-ops', label: 'Ops', icon: Radio },
+          { id: 'crm', label: 'CRM', icon: Users },
+          { id: 'dispatch', label: 'Jobs', icon: Wrench },
+          { id: 'billing', label: 'Billing', icon: CreditCard },
+        ].map((item) => {
+          const Icon = item.icon;
+          const isActive = tab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => { setMoreDrawerOpen(false); goToTab(item.id); }}
+              className={`admin-mobile-bottom-btn${isActive ? ' admin-mobile-bottom-btn--active' : ''}`}
+            >
+              <Icon size={18} />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          onClick={() => setMoreDrawerOpen((v) => !v)}
+          className={`admin-mobile-bottom-btn${moreDrawerOpen || !['live-ops', 'crm', 'dispatch', 'billing'].includes(tab) ? ' admin-mobile-bottom-btn--active' : ''}`}
+        >
+          <MoreHorizontal size={18} />
+          <span>More</span>
+        </button>
+      </nav>
+
+      {/* MOBILE "MORE" SLIDE-UP DRAWER */}
+      {moreDrawerOpen && (
+        <div
+          className="nips-mobile-drawer fixed inset-0 z-[60] bg-black/75 flex items-end lg:hidden"
+          onClick={() => setMoreDrawerOpen(false)}
+        >
+          <div
+            className="w-full bg-[#111111] border-t border-white/15 rounded-t-2xl p-5 max-h-[80dvh] overflow-y-auto space-y-4"
+            style={{ paddingBottom: 'calc(20px + env(safe-area-inset-bottom))' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <div>
+                <h3 className="m-0 text-sm font-bold text-[#C5A059] uppercase tracking-wider">All Admin Modules</h3>
+                <p className="m-0 text-xs text-[#A0A0A0]">{adminProfile?.first_name} {adminProfile?.last_name} · EMP-{adminProfile?.employee_id}</p>
+              </div>
+              <button type="button" className="btn-sm" onClick={() => setMoreDrawerOpen(false)}>
+                <X size={16} />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              {[
+                { id: 'inbox', label: 'Inbox & Chat', icon: Inbox },
+                { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+                { id: 'analytics', label: 'Analytics', icon: BarChart2 },
+                { id: 'records', label: 'Property Records', icon: ShieldCheck },
+                { id: 'assets', label: 'PM & Assets', icon: Box },
+                { id: 'team', label: 'Team', icon: UserCog },
+                { id: 'content', label: 'Content', icon: FileText },
+                { id: 'settings', label: 'Settings', icon: SettingsIcon },
+              ].map((m) => {
+                const MIcon = m.icon;
+                const active = tab === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => { setMoreDrawerOpen(false); goToTab(m.id); }}
+                    className={`min-h-[48px] flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-left text-xs font-bold uppercase tracking-wider cursor-pointer ${
+                      active
+                        ? 'border-[#C5A059] bg-[#C5A059]/20 text-white'
+                        : 'border-white/10 bg-[#0A0A0A] text-[#CBD5E1]'
+                    }`}
+                  >
+                    <MIcon size={16} className="text-[#C5A059] shrink-0" />
+                    <span className="truncate">{m.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="pt-2 border-t border-white/10 flex gap-2">
+              <button
+                type="button"
+                className="btn-sm btn-sm--danger flex-1"
+                onClick={() => { setMoreDrawerOpen(false); handleLogout(); }}
+                disabled={loggingOut}
+              >
+                {loggingOut ? 'Logging out...' : 'Logout'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
 
   );
@@ -1159,6 +1265,8 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
   const [triggerCreditKey, setTriggerCreditKey] = useState(0);
   const [showChargeModal, setShowChargeModal] = useState(false);
   const [backfillingStripe, setBackfillingStripe] = useState(false);
+  const [laborBalanceMap, setLaborBalanceMap] = useState({});
+  const [openedAsNew, setOpenedAsNew] = useState(false);
   const [form, setForm] = useState({
     first_name: '', last_name: '', email: '', phone: '', secondary_phone: '',
     mailing_address: '', mailing_city: 'Rome', mailing_state: 'GA', mailing_zip: '',
@@ -1172,10 +1280,27 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
 
   async function fetchCustomers() {
     setLoading(true);
-    const { data, error } = await supabase
-      .from('customers')
-      .select('*, properties!properties_owner_id_fkey(id, zone)')
-      .order('created_at', { ascending: false });
+    const [{ data, error }, { data: ledgerRows }] = await Promise.all([
+      supabase
+        .from('customers')
+        .select('*, properties!properties_owner_id_fkey(id, zone, address_line_1, city, state, zip_code)')
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('labor_hour_transactions')
+        .select('customer_id, running_balance, created_at')
+        .order('created_at', { ascending: false }),
+    ]);
+
+    if (ledgerRows) {
+      const balMap = {};
+      for (const tx of ledgerRows) {
+        if (tx.customer_id && balMap[tx.customer_id] === undefined) {
+          balMap[tx.customer_id] = Number(tx.running_balance || 0);
+        }
+      }
+      setLaborBalanceMap(balMap);
+    }
+
     if (error) {
       // Fallback to plain select if FK hint differs
       const { data: plain } = await supabase.from('customers').select('*').order('created_at', { ascending: false });
@@ -1434,6 +1559,7 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
   }
 
   async function openDetail(customer) {
+    setOpenedAsNew(!customer.admin_first_viewed_at);
     setSelected(customer);
     setDetailTab('overview');
     setView('detail');
@@ -1583,7 +1709,85 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
         ) : filtered.length === 0 ? (
           <p className="empty-state">No customers found.</p>
         ) : (
-          <div style={{ overflowX: 'auto' }}>
+          <>
+          {/* MOBILE CRM CARDS (< md) */}
+          <div className="md:hidden space-y-3">
+            {filtered.map((c) => {
+              const primaryZone = c.properties?.[0]?.zone || 'Unassigned';
+              const bankedHrs = laborBalanceMap[c.id] ?? 0;
+              return (
+                <div
+                  key={`m-cust-${c.id}`}
+                  className="bg-[#111111] border border-white/10 rounded-xl p-4 space-y-3"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <strong className="text-base text-white truncate">{c.first_name} {c.last_name}</strong>
+                        {!c.admin_first_viewed_at && (
+                          <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-[#ff8a00] text-black uppercase tracking-wider">
+                            NEW
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-[#A0A0A0] truncate m-0 mt-0.5">{c.email}</p>
+                    </div>
+                    {c.account_number && (
+                      <code className="text-[11px] px-2 py-0.5 rounded bg-[#ff8a00]/15 text-[#C5A059] font-bold shrink-0">
+                        {c.account_number}
+                      </code>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 text-xs bg-[#0A0A0A] border border-white/5 rounded-lg p-2.5">
+                    <div>
+                      <span className="text-[10px] uppercase text-[#A0A0A0] block">Zone</span>
+                      <span className="text-white font-semibold truncate block">{primaryZone}</span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] uppercase text-[#A0A0A0] block">Plan</span>
+                      <span className="text-white font-semibold truncate block">{tierLabels[c.subscription_tier] || 'None'}</span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] uppercase text-[#A0A0A0] block">Banked</span>
+                      <span className="text-[#C5A059] font-bold block">{bankedHrs} hrs</span>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2">
+                    {c.phone ? (
+                      <a
+                        href={`tel:${c.phone}`}
+                        className="btn-sm min-h-[44px] flex items-center justify-center gap-1.5 no-underline"
+                      >
+                        <Phone size={14} /> Call
+                      </a>
+                    ) : (
+                      <span className="btn-sm min-h-[44px] flex items-center justify-center opacity-40">No Phone</span>
+                    )}
+                    <button
+                      type="button"
+                      className="btn-sm min-h-[44px] flex items-center justify-center gap-1"
+                      onClick={() => { setSelected(c); setShowChargeModal(true); }}
+                    >
+                      <CreditCard size={14} /> Charge
+                    </button>
+                    <button
+                      type="button"
+                      className="cta-button min-h-[44px] flex items-center justify-center text-xs"
+                      style={{ padding: '8px 10px' }}
+                      onClick={() => openDetail(c)}
+                    >
+                      Open
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* DESKTOP CRM TABLE (>= md) */}
+          <div className="hidden md:block overflow-x-auto">
           <table className="admin-table">
             <thead>
               <tr>
@@ -1641,13 +1845,15 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
             </tbody>
           </table>
           </div>
+          </>
         )}
       </div>
 
-      {/* MODAL POPUP */}
+      {/* MODAL POPUP (Bottom Sheet on Mobile) */}
       {view !== 'list' && (
-        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.8)', zIndex: 1000, display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '20px' }}>
-          <div style={{ background: 'var(--admin-card)', border: '1px solid var(--admin-border)', borderRadius: '12px', padding: '32px', width: '100%', maxWidth: '900px', maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 20px 40px rgba(0,0,0,0.8)' }}>
+        <div className="fixed inset-0 bg-black/80 z-[1000] flex items-end sm:items-center justify-center sm:p-5">
+          <div className="bg-[#111111] border border-white/10 rounded-t-2xl sm:rounded-2xl w-full max-w-[920px] max-h-[90dvh] flex flex-col overflow-hidden shadow-2xl">
+          <div className="overflow-y-auto p-4 sm:p-8 flex-1" style={{ paddingBottom: 'calc(24px + env(safe-area-inset-bottom))' }}>
           
           {(view === 'add' || view === 'edit') && (
             <>
@@ -1739,102 +1945,177 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
 
           {view === 'detail' && selected && (
             <>
-              <div className="customer-detail-header" style={{ marginBottom: '16px' }}>
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                    <h2 style={{ margin: 0 }}>{selected.first_name} {selected.last_name}</h2>
-                    {selected.account_number && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          navigator.clipboard?.writeText(selected.account_number);
-                          toast.success(`Copied ${selected.account_number}`);
-                        }}
-                        title="Copy Account Number"
-                        style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '3px 8px', borderRadius: '4px', background: 'rgba(255,138,0,0.14)', border: '1px solid var(--admin-accent)', color: 'var(--admin-accent)', fontSize: '0.75rem', fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}
-                      >
-                        <code>{selected.account_number}</code>
-                        <Copy size={12} />
-                      </button>
-                    )}
-                  </div>
-                  <div style={{ display: 'flex', gap: '8px', marginTop: '8px', flexWrap: 'wrap' }}>
-                    <span className="customer-badge" style={{ background: roleColors[selected.role] }}>{selected.role}</span>
-                    <span className="customer-badge" style={{ background: statusColors[selected.status] }}>{selected.status}</span>
-                    {selected.subscription_tier !== 'none' && (
-                      <span className="customer-badge" style={{ background: 'var(--admin-accent)' }}>{tierLabels[selected.subscription_tier]}</span>
-                    )}
+              {/* TOP STICKY BAR */}
+              <div className="sticky top-0 z-20 -mx-4 sm:-mx-8 px-4 sm:px-8 py-3 bg-[#111111]/95 backdrop-blur border-b border-white/10 flex items-center justify-between gap-2 mb-4">
+                <div className="flex items-center gap-2 min-w-0">
+                  <button
+                    type="button"
+                    className="btn-sm min-h-[44px] flex items-center gap-1.5 shrink-0"
+                    onClick={() => { setView('list'); setSelected(null); }}
+                  >
+                    <ArrowLeft size={15} />
+                    <span>Back</span>
+                  </button>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h2 className="m-0 text-base sm:text-xl truncate">{selected.first_name} {selected.last_name}</h2>
+                      {openedAsNew && (
+                        <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-[#ff8a00] text-black uppercase tracking-wider">
+                          NEW
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
-                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                  <button
-                    type="button"
-                    className="cta-button"
-                    style={{ padding: '6px 12px', fontSize: '0.76rem' }}
-                    onClick={() => setShowChargeModal(true)}
-                  >
-                    Charge Client
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {selected.account_number && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(selected.account_number);
+                        toast.success(`Copied ${selected.account_number}`);
+                      }}
+                      title="Copy Account Number"
+                      className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded bg-[#ff8a00]/15 border border-[#C5A059] text-[#C5A059] text-xs font-bold cursor-pointer"
+                    >
+                      <code>{selected.account_number}</code>
+                      <Copy size={12} />
+                    </button>
+                  )}
+                  <button type="button" className="btn-sm min-h-[44px]" onClick={() => { setView('list'); setSelected(null); }}>
+                    <X size={15} />
                   </button>
-                  <button
-                    type="button"
-                    className="btn-sm"
-                    onClick={() => {
-                      setDetailTab('overview');
-                      setEditingPropertyId(null);
-                      resetPropertyForm();
-                      setShowPropertyForm(true);
-                    }}
-                  >
-                    + Add Property
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-sm"
-                    onClick={() => {
-                      setDetailTab('property_history');
-                      setTriggerRecordKey((k) => k + 1);
-                    }}
-                  >
-                    + Add Property Record
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-sm"
-                    onClick={() => {
-                      setDetailTab('invoices');
-                      setTriggerInvoiceKey((k) => k + 1);
-                    }}
-                  >
-                    + Create Invoice
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-sm"
-                    onClick={() => {
-                      setDetailTab('ledger');
-                      setTriggerCreditKey((k) => k + 1);
-                    }}
-                  >
-                    + Credit / Adjust Hours
-                  </button>
-                  <button className="btn-sm" onClick={() => openEdit(selected)}>Edit</button>
-                  <button className="btn-sm btn-sm--danger" onClick={() => handleDeleteCustomer(selected.id)}>Delete</button>
-                  <button className="btn-sm" onClick={() => { setView('list'); setSelected(null); }}>Close</button>
                 </div>
               </div>
 
-              <div className="admin-subtabs no-print" style={{ marginBottom: '20px' }}>
+              {/* COMPACT FIELD-TECH SUMMARY CARD */}
+              {(() => {
+                const primaryProp = properties[0] || selected.properties?.[0];
+                const fullPropAddress = primaryProp
+                  ? `${primaryProp.address_line_1}, ${primaryProp.city || 'Rome'}, ${primaryProp.state || 'GA'} ${primaryProp.zip_code || ''}`.trim()
+                  : '';
+                const bankedHours = laborBalanceMap[selected.id] ?? 0;
+                return (
+                  <div className="bg-[#0A0A0A] border border-white/10 rounded-xl p-3.5 sm:p-4 mb-4 space-y-3">
+                    <div className="flex items-center justify-between flex-wrap gap-2">
+                      <div className="flex gap-2 flex-wrap">
+                        <span className="customer-badge" style={{ background: roleColors[selected.role] }}>{selected.role}</span>
+                        <span className="customer-badge" style={{ background: statusColors[selected.status] }}>{selected.status}</span>
+                        <span className="customer-badge" style={{ background: 'var(--admin-accent)', color: '#111' }}>
+                          {tierLabels[selected.subscription_tier] || 'No Plan'}
+                        </span>
+                      </div>
+                      <span className="text-xs font-bold text-[#C5A059] font-mono">
+                        Banked Labor: {bankedHours} hrs
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {selected.phone ? (
+                        <a
+                          href={`tel:${selected.phone}`}
+                          className="min-h-[44px] flex items-center gap-2 px-3 py-2 rounded-lg bg-[#161616] border border-white/10 text-white text-xs font-semibold no-underline"
+                        >
+                          <Phone size={14} className="text-[#C5A059] shrink-0" />
+                          <span>Call {formatPhone(selected.phone)}</span>
+                        </a>
+                      ) : (
+                        <div className="min-h-[44px] flex items-center gap-2 px-3 py-2 rounded-lg bg-[#161616] border border-white/5 text-[#A0A0A0] text-xs">
+                          <Phone size={14} className="shrink-0" />
+                          <span>No phone on file</span>
+                        </div>
+                      )}
+
+                      {fullPropAddress ? (
+                        <a
+                          href={`https://maps.google.com/?q=${encodeURIComponent(fullPropAddress)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="min-h-[44px] flex items-center gap-2 px-3 py-2 rounded-lg bg-[#161616] border border-white/10 text-white text-xs font-semibold no-underline truncate"
+                        >
+                          <MapPin size={14} className="text-[#C5A059] shrink-0" />
+                          <span className="truncate">{fullPropAddress}</span>
+                        </a>
+                      ) : (
+                        <div className="min-h-[44px] flex items-center gap-2 px-3 py-2 rounded-lg bg-[#161616] border border-white/5 text-[#A0A0A0] text-xs">
+                          <MapPin size={14} className="shrink-0" />
+                          <span>No property added yet</span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* 2x2 THUMB ACTION GRID ON MOBILE / SINGLE ROW ON DESKTOP */}
+              <div className="grid grid-cols-2 md:flex md:flex-wrap gap-2 mb-4">
+                <button
+                  type="button"
+                  className="cta-button min-h-[44px] text-xs"
+                  style={{ padding: '8px 14px' }}
+                  onClick={() => setShowChargeModal(true)}
+                >
+                  Charge Client
+                </button>
+                <button
+                  type="button"
+                  className="btn-sm min-h-[44px]"
+                  onClick={() => {
+                    setDetailTab('overview');
+                    setEditingPropertyId(null);
+                    resetPropertyForm();
+                    setShowPropertyForm(true);
+                  }}
+                >
+                  + Add Property
+                </button>
+                <button
+                  type="button"
+                  className="btn-sm min-h-[44px]"
+                  onClick={() => {
+                    setDetailTab('property_history');
+                    setTriggerRecordKey((k) => k + 1);
+                  }}
+                >
+                  + Add Record
+                </button>
+                <button
+                  type="button"
+                  className="btn-sm min-h-[44px]"
+                  onClick={() => {
+                    setDetailTab('invoices');
+                    setTriggerInvoiceKey((k) => k + 1);
+                  }}
+                >
+                  + Create Invoice
+                </button>
+                <button
+                  type="button"
+                  className="btn-sm min-h-[44px]"
+                  onClick={() => {
+                    setDetailTab('ledger');
+                    setTriggerCreditKey((k) => k + 1);
+                  }}
+                >
+                  + Credit Hours
+                </button>
+                <button type="button" className="btn-sm min-h-[44px]" onClick={() => openEdit(selected)}>Edit</button>
+                <button type="button" className="btn-sm btn-sm--danger min-h-[44px]" onClick={() => handleDeleteCustomer(selected.id)}>Delete</button>
+              </div>
+
+              {/* STICKY HORIZONTALLY SCROLLABLE SUBTAB STRIP */}
+              <div className="admin-subtabs no-print sticky top-[57px] z-10 bg-[#111111] py-2 -mx-4 sm:-mx-8 px-4 sm:px-8 overflow-x-auto whitespace-nowrap flex gap-2 border-b border-white/10 mb-5">
                 {[
                   { id: 'overview', label: 'Overview & Properties' },
-                  { id: 'property_history', label: 'Property History' },
+                  { id: 'property_history', label: 'History' },
+                  { id: 'invoices', label: 'Invoices' },
+                  { id: 'ledger', label: 'Labor Hours' },
                   { id: 'work_orders', label: 'Work Orders' },
-                  { id: 'invoices', label: 'Invoices & Materials' },
-                  { id: 'ledger', label: 'Labor Hours Ledger' },
                 ].map((dt) => (
                   <button
                     key={dt.id}
                     type="button"
-                    className={`admin-subtab${detailTab === dt.id ? ' admin-subtab--active' : ''}`}
+                    className={`admin-subtab shrink-0 whitespace-nowrap${detailTab === dt.id ? ' admin-subtab--active' : ''}`}
                     onClick={() => setDetailTab(dt.id)}
                   >
                     {dt.label}
@@ -1979,6 +2260,7 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
             </>
           )}
 
+          </div>
           </div>
         </div>
       )}

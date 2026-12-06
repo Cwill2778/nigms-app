@@ -163,8 +163,61 @@ export function GlobalInvoicesTab() {
       ) : filtered.length === 0 ? (
         <p className="empty-state">No invoices match this filter.</p>
       ) : (
-        <div style={{ overflowX: 'auto' }}>
-          <table className="admin-table">
+        <>
+          {/* Mobile Stacked Cards */}
+          <div className="md:hidden space-y-3">
+            {filtered.map((inv) => (
+              <div key={`m-${inv.id}`} className="bg-[#111111] border border-white/10 rounded-xl p-4 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-mono text-xs font-bold text-[#C5A059] truncate">{inv.invoice_number}</div>
+                    <div className="text-sm font-bold text-white truncate">
+                      {inv.customers ? `${inv.customers.first_name} ${inv.customers.last_name}` : inv.account_number}
+                    </div>
+                    {inv.customers?.email && (
+                      <div className="text-xs text-[#A0A0A0] truncate">{inv.customers.email}</div>
+                    )}
+                  </div>
+                  <div className="text-right shrink-0">
+                    <div className="text-base font-bold text-white">{formatUSD(inv.total_due)}</div>
+                    <span className="customer-badge" style={{ background: STATUS_COLORS[inv.status] || '#555' }}>
+                      {isOverdue(inv) ? 'OVERDUE' : inv.status?.toUpperCase()}
+                    </span>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between text-xs text-[#A0A0A0] border-t border-white/10 pt-2">
+                  <span>Issued: {inv.issue_date ? new Date(`${inv.issue_date}T12:00:00`).toLocaleDateString() : '—'}</span>
+                  <span style={{ color: isOverdue(inv) ? '#ef4444' : undefined }}>
+                    Due: {inv.due_date ? new Date(`${inv.due_date}T12:00:00`).toLocaleDateString() : '—'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <button type="button" className="btn-sm min-h-[44px] justify-center" onClick={() => setViewingInvoice(inv)}>
+                    <Eye size={14} /> View / Print
+                  </button>
+                  {inv.status !== 'paid' && inv.status !== 'void' && (
+                    <button type="button" className="btn-sm min-h-[44px] justify-center" onClick={() => updateInvoiceStatus(inv, 'paid')}>
+                      <CheckCircle2 size={14} /> Mark Paid
+                    </button>
+                  )}
+                  {inv.status !== 'paid' && inv.status !== 'void' && (
+                    <button type="button" className="btn-sm min-h-[44px] justify-center" onClick={() => handleSendPaymentLink(inv)}>
+                      <Send size={14} /> Payment Link
+                    </button>
+                  )}
+                  {inv.status !== 'paid' && inv.status !== 'void' && (
+                    <button type="button" className="btn-sm btn-sm--danger min-h-[44px] justify-center" onClick={() => updateInvoiceStatus(inv, 'void')}>
+                      <Ban size={14} /> Void
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Desktop Table */}
+          <div className="hidden md:block overflow-x-auto">
+            <table className="admin-table">
             <thead>
               <tr>
                 <th>Invoice #</th>
@@ -217,13 +270,14 @@ export function GlobalInvoicesTab() {
                 </tr>
               ))}
             </tbody>
-          </table>
-        </div>
+            </table>
+          </div>
+        </>
       )}
 
       {viewingInvoice && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 300, background: 'rgba(0,0,0,0.8)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}>
-          <div style={{ background: 'var(--admin-card)', border: '1px solid var(--admin-border)', borderRadius: '8px', maxWidth: '640px', width: '100%', padding: '24px', color: 'var(--admin-text)' }}>
+        <div className="fixed inset-0 z-[300] bg-black/80 flex items-end sm:items-center justify-center sm:p-4">
+          <div className="bg-[#111111] border border-white/10 rounded-t-2xl sm:rounded-2xl max-w-[640px] w-full max-h-[90dvh] overflow-y-auto p-5 sm:p-6 text-white" style={{ paddingBottom: 'calc(20px + env(safe-area-inset-bottom))' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', borderBottom: '1px solid var(--admin-border)', paddingBottom: '10px' }}>
               <div>
                 <h3 style={{ margin: 0 }}>{viewingInvoice.invoice_number}</h3>

@@ -168,8 +168,8 @@ export function ChargeClientModal({ customer: initialCustomer, customersList = [
   }
 
   return (
-    <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.82)', zIndex: 1150, display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '16px' }}>
-      <div style={{ background: 'var(--admin-card)', border: '1px solid var(--admin-border)', borderRadius: '12px', padding: '24px', width: '100%', maxWidth: '620px', maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 20px 50px rgba(0,0,0,0.75)' }}>
+    <div className="fixed inset-0 bg-black/80 z-[1150] flex items-end sm:items-center justify-center sm:p-4">
+      <div className="bg-[#111111] border border-white/10 rounded-t-2xl sm:rounded-2xl p-5 sm:p-6 w-full max-w-[620px] max-h-[90dvh] overflow-y-auto shadow-2xl" style={{ paddingBottom: 'calc(20px + env(safe-area-inset-bottom))' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
           <div>
             <h3 style={{ margin: 0 }}>Charge Client</h3>
@@ -285,6 +285,7 @@ export function ChargeClientModal({ customer: initialCustomer, customersList = [
                 <label>Amount (USD) *</label>
                 <input
                   type="number"
+                  inputMode="decimal"
                   step="0.01"
                   min="0.50"
                   placeholder="150.00"
