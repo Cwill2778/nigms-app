@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import Header from './Header';
 import Footer from './Footer';
@@ -22,15 +23,18 @@ function Layout() {
   useDwellTimeTracker();
   useLeadAttribution();
 
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+
   return (
-    <div className="min-h-screen flex flex-col w-full relative">
-      <Header />
+    <div className="min-h-screen flex flex-col w-full relative overflow-x-hidden">
+      <Header onMenuOpenChange={setMobileMenuOpen} />
       <main className="flex-1 w-full page-fade-in">
         <Outlet />
       </main>
       <Footer />
-      <ChatBubble />
-      <MobileBottomBar />
+      <ChatBubble onOpenChange={setChatOpen} />
+      <MobileBottomBar hidden={mobileMenuOpen || chatOpen} />
     </div>
   );
 }

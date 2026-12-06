@@ -82,46 +82,54 @@ function Home() {
 
       {/* FULL-BLEED HERO SECTION */}
       <section
-        className="relative w-full min-h-[58vh] md:min-h-[64vh] flex flex-col items-center justify-center bg-cover bg-center text-center px-4 py-10 md:py-12"
+        className="relative w-full min-h-[52vh] md:min-h-[64vh] flex flex-col items-center justify-center bg-cover bg-center text-center px-4 py-8 md:py-12"
         style={{ backgroundImage: `url(${heroImage})` }}
       >
         <div className="absolute inset-0 bg-black/65"></div>
 
-        <div className="relative z-10 max-w-5xl mx-auto flex flex-col items-center">
-          <h1 className="text-3xl md:text-4xl lg:text-[3.25rem] text-brand-gold font-heading font-bold uppercase tracking-wide leading-tight mb-4 drop-shadow-2xl">
-            PREMIUM PROPERTY SOLUTIONS IN<br />ROME &amp; FLOYD COUNTY, GEORGIA
+        <div className="relative z-10 max-w-5xl mx-auto flex flex-col items-center w-full">
+          <h1 className="text-[1.65rem] sm:text-3xl md:text-4xl lg:text-[3.25rem] text-brand-gold font-heading font-bold uppercase tracking-wide leading-tight mb-3 md:mb-4 drop-shadow-2xl">
+            PREMIUM PROPERTY SOLUTIONS IN<br className="hidden sm:inline" /> ROME &amp; FLOYD COUNTY, GA
           </h1>
-          <p className="text-base md:text-lg text-white font-body font-medium mb-8 tracking-wide drop-shadow-md">
+          <p className="text-sm sm:text-base md:text-lg text-white font-body font-medium mb-5 md:mb-8 tracking-wide drop-shadow-md max-w-2xl">
             Keeping homes ready, repairs reliable, and property history protected.
           </p>
 
-          <div className="flex flex-col sm:flex-row items-center gap-4">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 sm:gap-4 w-full sm:w-auto">
             <Link
               to="/contact#estimate-form"
               data-track="Hero: Free Photo/Video Estimate"
-              className="inline-block gold-gradient text-[#0A0A0A] font-body font-bold tracking-widest text-sm uppercase px-10 py-4 rounded-full hover:scale-105 transition-transform shadow-[0_10px_30px_rgba(197,160,89,0.25)]"
+              className="min-h-[44px] inline-flex items-center justify-center gold-gradient text-[#0A0A0A] font-body font-bold tracking-wider sm:tracking-widest text-xs sm:text-sm uppercase px-6 sm:px-10 py-3.5 sm:py-4 rounded-full hover:scale-105 transition-transform shadow-[0_10px_30px_rgba(197,160,89,0.25)]"
             >
               GET A FREE PHOTO / VIDEO ESTIMATE
             </Link>
             <Link
               to="/checkout?tier=diagnostic"
               data-track="Hero: $100 Onsite Evaluation"
-              className="inline-flex items-center gap-2 bg-[#111111]/90 hover:bg-[#1a1a1a] border border-brand-gold/60 text-brand-gold font-body font-bold tracking-widest text-xs uppercase px-7 py-4 rounded-full hover:scale-105 transition-transform font-number"
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 bg-[#111111]/90 hover:bg-[#1a1a1a] border border-brand-gold/60 text-brand-gold font-body font-bold tracking-wider sm:tracking-widest text-xs uppercase px-6 sm:px-7 py-3.5 sm:py-4 rounded-full hover:scale-105 transition-transform font-number"
             >
               <CalendarCheck className="w-4 h-4 shrink-0" />
               <span>$100 Onsite Evaluation by Charles</span>
             </Link>
           </div>
 
-          <p className="mt-5 text-xs sm:text-sm text-[#e2e8f0] font-body bg-black/55 border border-white/15 px-4 py-2 rounded-full backdrop-blur-sm font-number">
-            {SITE_CONFIG.diagnosticPolicy}
-          </p>
+          <div className="mt-4 sm:mt-5 flex flex-wrap items-center justify-center gap-2 text-[11px] sm:text-xs text-[#e2e8f0] font-body font-number">
+            <span className="bg-black/60 border border-white/15 px-3 py-1 rounded-full backdrop-blur-sm">
+              $100 Diagnostic Credited Within 30 Days
+            </span>
+            <span className="bg-black/60 border border-white/15 px-3 py-1 rounded-full backdrop-blur-sm">
+              {SITE_CONFIG.workmanshipGuarantee}
+            </span>
+            <span className="bg-black/60 border border-white/15 px-3 py-1 rounded-full backdrop-blur-sm">
+              Rome &amp; Floyd County, GA
+            </span>
+          </div>
         </div>
       </section>
 
       {/* MAIN BODY SECTION */}
-      <section className="relative z-20 py-20 px-4 bg-[#0A0A0A]">
-        <div className="max-w-[1400px] mx-auto space-y-24">
+      <section className="relative z-20 py-12 md:py-20 px-4 bg-[#0A0A0A]">
+        <div className="max-w-[1400px] mx-auto space-y-16 md:space-y-24">
 
           {/* 4 CORE SERVICE CARDS */}
           <div>

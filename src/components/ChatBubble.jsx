@@ -16,7 +16,7 @@ function readStoredSession() {
   return { id, secret };
 }
 
-function ChatBubble() {
+function ChatBubble({ onOpenChange }) {
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
   const [sessionState, setSessionState] = useState(() => readStoredSession());
@@ -165,7 +165,7 @@ function ChatBubble() {
             </div>
             <button 
               className="text-[#a0a0a0] hover:text-brand-gold text-2xl leading-none transition-colors" 
-              onClick={() => setOpen(false)}
+              onClick={() => { setOpen(false); onOpenChange?.(false); }}
             >
               &times;
             </button>
@@ -231,7 +231,12 @@ function ChatBubble() {
 
       <button
         className="relative w-12 h-12 md:w-14 md:h-14 rounded-full bg-brand-gold text-[#0A0A0A] hover:opacity-90 flex items-center justify-center text-wood-900 border-4 border-wood-900 shadow-[0_0_0_2px_rgba(255,95,31,0.3),_0_8px_24px_rgba(0,0,0,0.6)] hover:shadow-[0_0_0_4px_rgba(255,95,31,0.4),_0_12px_28px_rgba(0,0,0,0.8)] transition-all hover:scale-105"
-        onClick={() => { setOpen(!open); setUnread(false); }}
+        onClick={() => {
+          const next = !open;
+          setOpen(next);
+          onOpenChange?.(next);
+          setUnread(false);
+        }}
         aria-label="Open live chat"
         data-track="Live Chat: Toggle"
       >

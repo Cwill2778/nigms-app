@@ -16,22 +16,22 @@ function VaultShowcase() {
             <span>Included With Every Service</span>
           </span>
 
-          <h2 className="text-3xl md:text-4xl text-white font-heading font-bold uppercase tracking-wider leading-tight">
+          <h2 className="text-2xl sm:text-3xl md:text-4xl text-white font-heading font-bold uppercase tracking-wider leading-tight">
             See Inside <span className="text-brand-gold">The Vault</span>
           </h2>
 
           <p className="text-[#CBD5E1] text-sm sm:text-base leading-relaxed">
-            Every completed repair, inspection, and appliance service is permanently logged in your digital property dossier—giving you audit-grade proof of upkeep when it matters most.
+            Unlike typical handyman services, every completed repair, inspection, and banked labor hour is tracked in your Certified Property Dossier—giving you audit-grade proof of upkeep when it matters most.
           </p>
 
           <ul className="space-y-3 text-sm text-[#e2e8f0]">
             <li className="flex items-start gap-2.5">
               <CheckCircle2 className="w-4 h-4 text-brand-gold shrink-0 mt-0.5" />
-              <span><strong className="text-white">Higher Resale &amp; Appraisal Value:</strong> Hand buyers and appraisers a verified maintenance timeline.</span>
+              <span><strong className="text-white">Certified Property Dossier:</strong> Exportable PDF maintenance timeline for resale, appraisals, and insurance.</span>
             </li>
             <li className="flex items-start gap-2.5">
               <CheckCircle2 className="w-4 h-4 text-brand-gold shrink-0 mt-0.5" />
-              <span><strong className="text-white">Faster Insurance &amp; Refinance Approvals:</strong> Timestamped before/after photos and receipts on demand.</span>
+              <span><strong className="text-white">Banked Labor Hours Ledger:</strong> Track included plan hours and pre-paid labor blocks in real time.</span>
             </li>
             <li className="flex items-start gap-2.5">
               <CheckCircle2 className="w-4 h-4 text-brand-gold shrink-0 mt-0.5" />
@@ -39,17 +39,17 @@ function VaultShowcase() {
             </li>
           </ul>
 
-          <div className="pt-2 flex flex-wrap gap-3">
+          <div className="pt-2 flex flex-col sm:flex-row flex-wrap gap-3">
             <Link
               to="/signup"
-              className="gold-gradient text-[#0A0A0A] font-body font-bold text-xs uppercase tracking-widest px-6 py-3 rounded-md hover:opacity-90 transition-opacity inline-flex items-center gap-2 shadow-lg"
+              className="min-h-[44px] w-full sm:w-auto gold-gradient text-[#0A0A0A] font-body font-bold text-xs uppercase tracking-widest px-6 py-3 rounded-md hover:opacity-90 transition-opacity inline-flex items-center justify-center gap-2 shadow-lg"
             >
               <span>Create Your Property Vault</span>
               <ArrowRight className="w-4 h-4" />
             </Link>
             <Link
               to="/what-we-do"
-              className="border border-white/20 hover:border-brand-gold text-white hover:text-brand-gold font-body font-bold text-xs uppercase tracking-widest px-5 py-3 rounded-md transition-colors"
+              className="min-h-[44px] w-full sm:w-auto border border-white/20 hover:border-brand-gold text-white hover:text-brand-gold font-body font-bold text-xs uppercase tracking-widest px-5 py-3 rounded-md transition-colors inline-flex items-center justify-center"
             >
               How Logs Work
             </Link>
