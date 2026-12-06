@@ -1353,9 +1353,9 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
       mailing_city: form.mailing_city || 'Rome',
       mailing_state: form.mailing_state || 'GA',
       mailing_zip: form.mailing_zip || null,
-      role: form.role,
-      status: form.status,
-      subscription_tier: form.subscription_tier,
+      role: form.role || 'homeowner',
+      status: form.status || 'lead',
+      subscription_tier: form.subscription_tier || 'none',
       notes: form.notes || null,
     }).select().single();
     if (error) { toast.error('Error inserting customer: ' + error.message); return; }
@@ -1429,9 +1429,9 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
       mailing_city: form.mailing_city || 'Rome',
       mailing_state: form.mailing_state || 'GA',
       mailing_zip: form.mailing_zip || null,
-      role: form.role,
-      status: form.status,
-      subscription_tier: form.subscription_tier,
+      role: form.role || 'homeowner',
+      status: form.status || 'lead',
+      subscription_tier: form.subscription_tier || 'none',
       notes: form.notes || null,
     }).eq('id', selected.id).select().single();
     if (error) {
@@ -1636,9 +1636,19 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
   }
 
   function openEdit(customer) {
+    const rawTier = customer.subscription_tier;
+    const canonicalTier =
+      rawTier === 'essential'
+        ? 'core'
+        : rawTier === 'proactive' || rawTier === 'comprehensive'
+          ? 'premier'
+          : rawTier || 'none';
     setSelected(customer);
     setForm({
       ...customer,
+      role: customer.role || 'homeowner',
+      status: customer.status || 'lead',
+      subscription_tier: canonicalTier,
       mailing_address: customer.mailing_address || '',
       mailing_city: customer.mailing_city || 'Rome',
       mailing_state: customer.mailing_state || 'GA',
