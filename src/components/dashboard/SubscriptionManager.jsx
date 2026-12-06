@@ -318,7 +318,7 @@ export function SubscriptionManager({
               <p className="text-xs text-[#CBD5E1]">
                 {totalIncludedHours > 0
                   ? 'Hours allocated toward preventative tasks, hardware tune-ups, and micro-repairs.'
-                  : 'Upgrade to Advanced or Premier to unlock monthly included craftsman hours.'}
+                  : 'Upgrade to Advanced (5 annual hrs) or Premier (8 annual hrs) to unlock annual included craftsman hours.'}
               </p>
             </div>
             <div className="text-right font-number">
@@ -344,7 +344,7 @@ export function SubscriptionManager({
 
           <div className="flex justify-between items-center text-[11px] text-[#CBD5E1] mt-2 font-number">
             <span>{daysRemaining !== null ? `Cycle resets in ${daysRemaining} days` : 'No active billing cycle'}</span>
-            <span>Monthly subscription hours reset each cycle</span>
+            <span>Annual included hours reset each year</span>
           </div>
         </div>
       </div>

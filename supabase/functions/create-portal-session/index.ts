@@ -44,27 +44,48 @@ Deno.serve(async (req) => {
     }
 
     const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey);
-    const { data: sub } = await supabaseAdmin
-      .from("customer_subscriptions")
-      .select("stripe_customer_id")
-      .eq("customer_id", user.id)
-      .not("stripe_customer_id", "is", null)
-      .limit(1)
-      .maybeSingle();
+    const [{ data: sub }, { data: crmCust }] = await Promise.all([
+      supabaseAdmin
+        .from("customer_subscriptions")
+        .select("stripe_customer_id")
+        .eq("customer_id", user.id)
+        .not("stripe_customer_id", "is", null)
+        .limit(1)
+        .maybeSingle(),
+      supabaseAdmin
+        .from("customers")
+        .select("id, first_name, last_name, phone, stripe_customer_id")
+        .or(`auth_user_id.eq.${user.id},email.ilike.${user.email || ""}`)
+        .limit(1)
+        .maybeSingle(),
+    ]);
 
     const stripe = new Stripe(stripeKey, { apiVersion: "2024-06-20" });
 
-    let stripeCustomerId = sub?.stripe_customer_id;
+    let stripeCustomerId = sub?.stripe_customer_id || crmCust?.stripe_customer_id;
     if (!stripeCustomerId && user.email) {
-      const customers = await stripe.customers.list({ email: user.email, limit: 1 });
+      const customers = await stripe.customers.list({ email: user.email.toLowerCase(), limit: 1 });
       stripeCustomerId = customers.data[0]?.id;
     }
 
     if (!stripeCustomerId) {
-      return new Response(
-        JSON.stringify({ error: "No active Stripe billing profile found yet. Subscribe to a plan first." }),
-        { status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
+      const created = await stripe.customers.create({
+        email: user.email || undefined,
+        name: crmCust ? `${crmCust.first_name || ""} ${crmCust.last_name || ""}`.trim() || undefined : undefined,
+        phone: crmCust?.phone || undefined,
+        metadata: {
+          auth_user_id: user.id,
+          crm_customer_id: crmCust?.id || "",
+        },
+      });
+      stripeCustomerId = created.id;
+    }
+
+    if (crmCust?.id && !crmCust.stripe_customer_id) {
+      await supabaseAdmin
+        .from("customers")
+        .update({ stripe_customer_id: stripeCustomerId })
+        .eq("id", crmCust.id);
     }
 
     const origin = req.headers.get("origin") || "https://www.naileditpropertysolutions.com";

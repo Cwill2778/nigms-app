@@ -55,16 +55,17 @@ Deno.serve(async (req) => {
       );
     }
 
-    const { planId, propertyId, successUrl, cancelUrl } = await req.json();
-    const config = PLAN_CONFIG[planId];
-    if (!config) {
+    const { planId, propertyId, invoiceId, successUrl, cancelUrl } = await req.json();
+    const isInvoicePayment = Boolean(invoiceId);
+    const config = !isInvoicePayment ? PLAN_CONFIG[planId] : null;
+    if (!isInvoicePayment && !config) {
       return new Response(JSON.stringify({ error: `Invalid plan or block ID: ${planId}` }), {
         status: 400,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
-    const isGuestAllowed = planId === "diagnostic";
+    const isGuestAllowed = planId === "diagnostic" && !isInvoicePayment;
     const authHeader = req.headers.get("Authorization");
     let user = null;
 
@@ -86,24 +87,109 @@ Deno.serve(async (req) => {
     }
 
     const stripe = new Stripe(stripeKey, { apiVersion: "2024-06-20" });
-    const configuredId = Deno.env.get(config.envKey) || config.defaultProductId;
+    const origin = req.headers.get("origin") || "https://www.naileditpropertysolutions.com";
+    const supabaseAdmin = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
+    );
+
+    let crmCustomer: { id: string; stripe_customer_id?: string | null } | null = null;
+    if (user) {
+      const { data: cRow } = await supabaseAdmin
+        .from("customers")
+        .select("id, stripe_customer_id")
+        .or(`auth_user_id.eq.${user.id},email.ilike.${user.email || ""}`)
+        .limit(1)
+        .maybeSingle();
+      crmCustomer = cRow;
+    }
+
+    if (isInvoicePayment) {
+      const { data: invRow, error: invErr } = await supabaseAdmin
+        .from("invoices")
+        .select("*")
+        .eq("id", invoiceId)
+        .maybeSingle();
+
+      if (invErr || !invRow || !crmCustomer || invRow.customer_id !== crmCustomer.id) {
+        return new Response(JSON.stringify({ error: "Invoice not found" }), {
+          status: 404,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      if (invRow.status === "paid") {
+        return new Response(JSON.stringify({ error: "Invoice is already paid" }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const amountCents = Math.round(Number(invRow.total_due || 0) * 100);
+      const session = await stripe.checkout.sessions.create({
+        mode: "payment",
+        ...(crmCustomer.stripe_customer_id
+          ? { customer: crmCustomer.stripe_customer_id }
+          : user?.email
+            ? { customer_email: user.email }
+            : {}),
+        line_items: [{
+          price_data: {
+            currency: "usd",
+            unit_amount: amountCents,
+            product_data: { name: `Invoice ${invRow.invoice_number}` },
+          },
+          quantity: 1,
+        }],
+        allow_promotion_codes: true,
+        success_url: successUrl || `${origin}/dashboard?tab=billing&checkout=success`,
+        cancel_url: cancelUrl || `${origin}/dashboard?tab=billing&checkout=cancelled`,
+        metadata: {
+          customer_id: user?.id || "",
+          crm_customer_id: crmCustomer.id,
+          crm_invoice_id: invRow.id,
+          plan_id: invRow.plan_id || "invoice_payment",
+          block_hours: invRow.block_hours ? String(invRow.block_hours) : "",
+          block_name: `Invoice ${invRow.invoice_number}`,
+        },
+      });
+
+      await supabaseAdmin
+        .from("invoices")
+        .update({
+          stripe_checkout_session_id: session.id,
+          payment_url: session.url,
+          payment_method: "stripe_checkout",
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", invRow.id);
+
+      return new Response(JSON.stringify({ url: session.url, sessionId: session.id }), {
+        status: 200,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const configuredId = Deno.env.get(config!.envKey) || config!.defaultProductId;
     const priceId = await resolveStripePriceId(stripe, configuredId);
 
-    const origin = req.headers.get("origin") || "https://www.naileditpropertysolutions.com";
-
     const session = await stripe.checkout.sessions.create({
-      mode: config.mode,
-      ...(user?.email ? { customer_email: user.email } : {}),
+      mode: config!.mode,
+      ...(crmCustomer?.stripe_customer_id
+        ? { customer: crmCustomer.stripe_customer_id }
+        : user?.email
+          ? { customer_email: user.email }
+          : {}),
       line_items: [{ price: priceId, quantity: 1 }],
       allow_promotion_codes: true,
       success_url: successUrl || `${origin}/dashboard?tab=subscription&checkout=success`,
       cancel_url: cancelUrl || `${origin}/dashboard?tab=subscription&checkout=cancelled`,
       metadata: {
         customer_id: user?.id || "",
+        crm_customer_id: crmCustomer?.id || "",
         plan_id: planId,
         property_id: propertyId || "",
-        block_hours: config.hours ? String(config.hours) : "",
-        block_name: config.label,
+        block_hours: config!.hours ? String(config!.hours) : "",
+        block_name: config!.label,
       },
     });
 

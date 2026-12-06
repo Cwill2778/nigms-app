@@ -18,6 +18,7 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId }
   const [dateFilter, setDateFilter] = useState('all');
   const [mountNow] = useState(() => Date.now());
   const [isPrintingReceipt, setIsPrintingReceipt] = useState(false);
+  const [payingInvoiceId, setPayingInvoiceId] = useState(null);
   const businessAddress = useBusinessAddress();
 
   const activeSub = subscriptions.find((s) => s.status === 'active' || s.status === 'past_due');
@@ -35,12 +36,30 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId }
       return () => { active = false; };
     }
     async function loadBillingAndVault() {
-      const [{ data: invData }, { data: propsData }] = await Promise.all([
+      const [{ data: invData }, { data: propsData }, { data: crmInvData }] = await Promise.all([
         supabase.from('billing_invoices').select('*').eq('customer_id', userId).order('billed_at', { ascending: false }),
         supabase.from('customer_properties').select('id').eq('customer_id', userId),
+        supabase.from('invoices').select('*, invoice_line_items(*)').order('created_at', { ascending: false }),
       ]);
 
       const existingInvs = invData || [];
+      const crmNormalized = (crmInvData || [])
+        .filter((ci) => !existingInvs.some((bi) => bi.invoice_number === ci.invoice_number))
+        .map((ci) => {
+          const lineSummary = (ci.invoice_line_items || []).map((li) => li.description).filter(Boolean).join(', ');
+          return {
+            id: `crm-${ci.id}`,
+            crm_invoice_id: ci.id,
+            invoice_number: ci.invoice_number,
+            billed_at: ci.issue_date || ci.created_at,
+            description: lineSummary || ci.notes || `Service Invoice ${ci.invoice_number}`,
+            diagnostic_credit_cents: Math.round(Number(ci.credit_applied || 0) * 100),
+            amount_cents: Math.round(Number(ci.total_due || 0) * 100),
+            status: ci.status === 'paid' ? 'paid' : ci.status,
+            hosted_invoice_url: ci.payment_url || null,
+          };
+        });
+
       const propIds = (propsData || []).map((p) => p.id);
       let vaultReceipts = [];
 
@@ -65,7 +84,7 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId }
           }));
       }
 
-      const merged = [...existingInvs, ...vaultReceipts].sort(
+      const merged = [...crmNormalized, ...existingInvs, ...vaultReceipts].sort(
         (a, b) => new Date(b.billed_at) - new Date(a.billed_at)
       );
       setInvoices(merged);
@@ -232,15 +251,68 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId }
           return true;
         });
 
-        const handlePayOutstanding = (tx) => {
+        const handlePayOutstanding = async (tx) => {
           if (tx.hosted_invoice_url) {
-            window.open(tx.hosted_invoice_url, '_blank', 'noopener,noreferrer');
-          } else {
-            navigate('/contact#estimate-form');
+            window.location.assign(tx.hosted_invoice_url);
+            return;
           }
+          if (tx.crm_invoice_id) {
+            setPayingInvoiceId(tx.id);
+            try {
+              const { data, error } = await supabase.functions.invoke('create-checkout-session', {
+                body: { invoiceId: tx.crm_invoice_id },
+              });
+              if (error) throw error;
+              if (data?.error) throw new Error(data.error);
+              if (data?.url) {
+                window.location.assign(data.url);
+                return;
+              }
+            } catch (err) {
+              toast.error(err.message || 'Unable to start payment session.');
+            } finally {
+              setPayingInvoiceId(null);
+            }
+            return;
+          }
+          navigate('/contact#estimate-form');
         };
 
+        const pendingCharges = invoices.filter((tx) => tx.status === 'sent' || tx.status === 'draft' || tx.status === 'past_due');
+
         return (
+      <>
+      {pendingCharges.length > 0 && (
+        <div className="bg-amber-950/20 border border-amber-500/40 rounded-xl p-5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-heading font-bold uppercase tracking-wider text-amber-300 flex items-center gap-2">
+              <AlertCircle className="w-4 h-4" />
+              <span>Unpaid Invoices &amp; Pending Charges ({pendingCharges.length})</span>
+            </h3>
+          </div>
+          <div className="divide-y divide-white/10">
+            {pendingCharges.map((tx) => (
+              <div key={`pending-${tx.id}`} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-mono font-bold text-brand-gold">{tx.invoice_number}</p>
+                  <p className="text-sm text-white font-medium">{tx.description}</p>
+                </div>
+                <div className="flex items-center gap-4">
+                  <span className="text-base font-number font-bold text-white">${(tx.amount_cents / 100).toFixed(2)}</span>
+                  <button
+                    type="button"
+                    disabled={payingInvoiceId === tx.id}
+                    onClick={() => handlePayOutstanding(tx)}
+                    className="bg-brand-gold hover:opacity-90 text-[#0A0A0A] font-heading font-bold uppercase text-xs tracking-wider px-4 py-2 rounded-lg cursor-pointer disabled:opacity-50"
+                  >
+                    {payingInvoiceId === tx.id ? 'Opening...' : 'Pay Now'}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="bg-[#0A0A0A] border border-white/10 rounded-xl overflow-hidden shadow-lg">
         <div className="p-6 border-b border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
@@ -398,6 +470,7 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId }
           </>
         )}
       </div>
+      </>
         );
       })()}
 

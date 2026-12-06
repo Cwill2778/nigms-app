@@ -42,51 +42,112 @@ Deno.serve(async (req) => {
       case "checkout.session.completed": {
         const session = event.data.object as Stripe.Checkout.Session;
         const customerId = session.metadata?.customer_id || null;
-        const planId = session.metadata?.plan_id;
+        const crmCustomerId = session.metadata?.crm_customer_id || null;
+        const crmInvoiceId = session.metadata?.crm_invoice_id || null;
+        const planId = session.metadata?.plan_id || (crmInvoiceId ? "invoice_payment" : "");
         const propertyId = session.metadata?.property_id || null;
 
         if (!planId) break;
 
-        if (customerId && session.mode === "subscription" && session.subscription) {
+        const paidAt = new Date().toISOString();
+
+        // Reconcile admin-created / CRM public.invoices row if linked
+        if (crmInvoiceId) {
+          await supabaseAdmin
+            .from("invoices")
+            .update({
+              status: "paid",
+              payment_method: "stripe_checkout",
+              stripe_checkout_session_id: session.id,
+              paid_at: paidAt,
+              updated_at: paidAt,
+            })
+            .eq("id", crmInvoiceId);
+        } else {
+          await supabaseAdmin
+            .from("invoices")
+            .update({
+              status: "paid",
+              payment_method: "stripe_checkout",
+              paid_at: paidAt,
+              updated_at: paidAt,
+            })
+            .eq("stripe_checkout_session_id", session.id);
+        }
+
+        // Persist stripe_customer_id onto CRM customer if available
+        if (session.customer && (crmCustomerId || session.customer_details?.email || session.customer_email)) {
+          const custEmail = session.customer_details?.email || session.customer_email;
+          if (crmCustomerId) {
+            await supabaseAdmin
+              .from("customers")
+              .update({ stripe_customer_id: String(session.customer) })
+              .eq("id", crmCustomerId)
+              .is("stripe_customer_id", null);
+          } else if (custEmail) {
+            await supabaseAdmin
+              .from("customers")
+              .update({ stripe_customer_id: String(session.customer) })
+              .ilike("email", custEmail)
+              .is("stripe_customer_id", null);
+          }
+        }
+
+        if (session.mode === "subscription" && session.subscription) {
           const subscription = await stripe.subscriptions.retrieve(String(session.subscription));
-          await supabaseAdmin.from("customer_subscriptions").upsert(
-            {
-              customer_id: customerId,
-              property_id: propertyId,
-              tier_id: planId,
-              status: subscription.status,
-              stripe_customer_id: String(session.customer),
-              stripe_subscription_id: subscription.id,
-              current_period_start: new Date(subscription.current_period_start * 1000).toISOString(),
-              current_period_end: new Date(subscription.current_period_end * 1000).toISOString(),
-              cancel_at_period_end: subscription.cancel_at_period_end,
-              updated_at: new Date().toISOString(),
-            },
-            { onConflict: "stripe_subscription_id" }
-          );
-        } else if (customerId && session.mode === "payment" && session.metadata?.block_hours) {
+          if (customerId) {
+            await supabaseAdmin.from("customer_subscriptions").upsert(
+              {
+                customer_id: customerId,
+                property_id: propertyId,
+                tier_id: planId,
+                status: subscription.status,
+                stripe_customer_id: String(session.customer),
+                stripe_subscription_id: subscription.id,
+                current_period_start: new Date(subscription.current_period_start * 1000).toISOString(),
+                current_period_end: new Date(subscription.current_period_end * 1000).toISOString(),
+                cancel_at_period_end: subscription.cancel_at_period_end,
+                updated_at: paidAt,
+              },
+              { onConflict: "stripe_subscription_id" }
+            );
+          }
+
+          const custEmail = session.customer_details?.email || session.customer_email;
+          if (crmCustomerId) {
+            await supabaseAdmin
+              .from("customers")
+              .update({ subscription_tier: planId, status: "active" })
+              .eq("id", crmCustomerId);
+          } else if (custEmail) {
+            await supabaseAdmin
+              .from("customers")
+              .update({ subscription_tier: planId, status: "active" })
+              .ilike("email", custEmail);
+          }
+        } else if (session.mode === "payment" && session.metadata?.block_hours) {
           const purchasedHrs = Number(session.metadata.block_hours);
-          await supabaseAdmin.from("labor_block_purchases").upsert(
-            {
-              customer_id: customerId,
-              block_name: session.metadata.block_name || `${session.metadata.block_hours}-Hour Labor Block`,
-              total_hours: purchasedHrs,
-              used_hours: 0,
-              amount_cents: session.amount_total || 0,
-              stripe_session_id: session.id,
-              status: "active",
-            },
-            { onConflict: "stripe_session_id" }
-          );
+          if (customerId) {
+            await supabaseAdmin.from("labor_block_purchases").upsert(
+              {
+                customer_id: customerId,
+                block_name: session.metadata.block_name || `${session.metadata.block_hours}-Hour Labor Block`,
+                total_hours: purchasedHrs,
+                used_hours: 0,
+                amount_cents: session.amount_total || 0,
+                stripe_session_id: session.id,
+                status: "active",
+              },
+              { onConflict: "stripe_session_id" }
+            );
+          }
 
           // Credit immutable labor_hour_transactions ledger if customer exists in CRM customers table
           const custEmail = session.customer_details?.email || session.customer_email;
-          if (custEmail && purchasedHrs > 0) {
-            const { data: crmCust } = await supabaseAdmin
-              .from("customers")
-              .select("id, account_number")
-              .ilike("email", custEmail)
-              .maybeSingle();
+          if (purchasedHrs > 0 && (crmCustomerId || custEmail)) {
+            const { data: crmCust } = crmCustomerId
+              ? await supabaseAdmin.from("customers").select("id, account_number").eq("id", crmCustomerId).maybeSingle()
+              : await supabaseAdmin.from("customers").select("id, account_number").ilike("email", custEmail!).maybeSingle();
             if (crmCust?.id) {
               const { data: lastTx } = await supabaseAdmin
                 .from("labor_hour_transactions")
@@ -167,6 +228,20 @@ Deno.serve(async (req) => {
       case "invoice.paid":
       case "invoice.payment_failed": {
         const invoice = event.data.object as Stripe.Invoice;
+
+        if (event.type === "invoice.paid") {
+          const paidAt = new Date().toISOString();
+          await supabaseAdmin
+            .from("invoices")
+            .update({
+              status: "paid",
+              payment_method: "stripe_card",
+              paid_at: paidAt,
+              updated_at: paidAt,
+            })
+            .eq("stripe_invoice_id", invoice.id);
+        }
+
         const { data: sub } = await supabaseAdmin
           .from("customer_subscriptions")
           .select("customer_id")

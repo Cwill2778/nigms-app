@@ -57,6 +57,7 @@ function Dashboard() {
   const [submissions, setSubmissions] = useState([]);
   const [workOrders, setWorkOrders] = useState([]);
   const [laborBlocks, setLaborBlocks] = useState([]);
+  const [pendingInvoices, setPendingInvoices] = useState([]);
   const [tab, setTab] = useState(initialTab);
   const [globalPropertyId, setGlobalPropertyId] = useState('all');
   const [showRequestModal, setShowRequestModal] = useState(false);
@@ -104,13 +105,14 @@ function Dashboard() {
     const activeSession = currentSession || session;
     setLoading(true);
     try {
-      const [profileRes, propsRes, subsRes, nypsRes, woRes, blocksRes] = await Promise.all([
+      const [profileRes, propsRes, subsRes, nypsRes, woRes, blocksRes, invRes] = await Promise.all([
         supabase.from('customer_profiles').select('*').eq('id', userId).maybeSingle(),
         supabase.from('customer_properties').select('*').eq('customer_id', userId).order('created_at', { ascending: false }),
         supabase.from('customer_subscriptions').select('*, subscription_tiers(*)').eq('customer_id', userId),
         supabase.from('name_your_price').select('*').eq('customer_email', activeSession?.user?.email).order('created_at', { ascending: false }),
         supabase.from('work_orders').select('*, customer_properties(id, label, address_line1, city)').eq('customer_id', userId).order('created_at', { ascending: false }),
         supabase.from('labor_block_purchases').select('*').eq('customer_id', userId).eq('status', 'active'),
+        supabase.from('invoices').select('id, invoice_number, total_due, status, issue_date, payment_url, notes').in('status', ['draft', 'sent']).order('created_at', { ascending: false }),
       ]);
 
       let userProfile = profileRes.data;
@@ -140,6 +142,7 @@ function Dashboard() {
       setSubmissions(nypsRes.data || []);
       setWorkOrders(woRes.data || []);
       setLaborBlocks(blocksRes.data || []);
+      setPendingInvoices(invRes.data || []);
     } catch (err) {
       console.error('Error loading dashboard data:', err);
     } finally {
@@ -349,6 +352,7 @@ function Dashboard() {
               subscriptions={subscriptions}
               submissions={submissions}
               workOrders={filteredWorkOrders}
+              pendingInvoices={pendingInvoices}
               onSelectTab={handleSelectTab}
               onRequestRepair={() => setShowRequestModal(true)}
               onLogout={handleLogout}
@@ -400,7 +404,28 @@ function Dashboard() {
 // ----------------------------------------------------------------------------
 // WELCOME DASHBOARD TAB
 // ----------------------------------------------------------------------------
-function WelcomeTab({ profile, properties, subscriptions, submissions, workOrders, onSelectTab, onRequestRepair }) {
+function WelcomeTab({ profile, properties, subscriptions, submissions, workOrders, pendingInvoices = [], onSelectTab, onRequestRepair }) {
+  const [payingId, setPayingId] = useState(null);
+
+  async function handlePayInvoice(inv) {
+    if (inv.payment_url) {
+      window.location.assign(inv.payment_url);
+      return;
+    }
+    setPayingId(inv.id);
+    try {
+      const { data, error } = await supabase.functions.invoke('create-checkout-session', {
+        body: { invoiceId: inv.id },
+      });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+      if (data?.url) window.location.assign(data.url);
+    } catch (err) {
+      toast.error(err.message || 'Unable to start payment.');
+    } finally {
+      setPayingId(null);
+    }
+  }
   const activeSubscriptions = subscriptions.filter((s) => s.status === 'active');
   const primarySub = activeSubscriptions[0];
   const pendingRequests = submissions.filter((s) => s.status === 'new' || s.status === 'viewed');
@@ -462,6 +487,45 @@ function WelcomeTab({ profile, properties, subscriptions, submissions, workOrder
           </div>
         </div>
       </div>
+
+      {/* PENDING INVOICES / CHARGES */}
+      {pendingInvoices.length > 0 && (
+        <div className="bg-amber-950/25 border border-amber-500/40 rounded-2xl p-5 space-y-3">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <h3 className="text-sm font-heading font-bold uppercase tracking-wider text-amber-300">
+              Unpaid Invoices &amp; Pending Charges ({pendingInvoices.length})
+            </h3>
+            <button
+              type="button"
+              onClick={() => onSelectTab('billing')}
+              className="text-xs font-bold uppercase tracking-wider text-brand-gold hover:underline cursor-pointer"
+            >
+              View All in Billing &rarr;
+            </button>
+          </div>
+          <div className="divide-y divide-white/10">
+            {pendingInvoices.map((inv) => (
+              <div key={inv.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <span className="text-xs font-mono font-bold text-brand-gold">{inv.invoice_number}</span>
+                  <p className="text-sm text-white font-medium">{inv.notes || 'Service Charge / Invoice'}</p>
+                </div>
+                <div className="flex items-center gap-4">
+                  <span className="text-base font-number font-bold text-white">${Number(inv.total_due || 0).toFixed(2)}</span>
+                  <button
+                    type="button"
+                    disabled={payingId === inv.id}
+                    onClick={() => handlePayInvoice(inv)}
+                    className="bg-brand-gold hover:opacity-90 text-[#0A0A0A] font-heading font-bold uppercase text-xs tracking-wider px-4 py-2 rounded-lg cursor-pointer disabled:opacity-50"
+                  >
+                    {payingId === inv.id ? 'Opening...' : 'Pay Now'}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* STATS PILLARS */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">

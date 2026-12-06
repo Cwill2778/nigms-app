@@ -18,6 +18,7 @@ import { CustomerLaborLedgerTab } from '../components/admin/CustomerLaborLedgerT
 import { GlobalInvoicesTab } from '../components/admin/GlobalInvoicesTab';
 import { CustomerWorkOrdersTab } from '../components/admin/CustomerWorkOrdersTab';
 import { CustomerPropertyHistoryTab } from '../components/admin/CustomerPropertyHistoryTab';
+import { ChargeClientModal } from '../components/admin/ChargeClientModal';
 import { SERVICE_ZONES, getZoneId } from '../config/serviceZones';
 import { resolvePortalProfileId } from '../utils/portalSync';
 import './Admin.css';
@@ -650,19 +651,45 @@ function InboxPanel({ adminProfile, subtab, onSubtab }) {
 function BillingPanel({ subtab, onSubtab, onOpenCustomer }) {
   const billingTab = subtab === 'invoices' ? 'invoices' : 'subscriptions';
   const [customers, setCustomers] = useState([]);
+  const [allCustomers, setAllCustomers] = useState([]);
   const [laborBlocks, setLaborBlocks] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filterTier, setFilterTier] = useState('all');
+  const [backfillingStripe, setBackfillingStripe] = useState(false);
+  const [backfillSummary, setBackfillSummary] = useState('');
+  const [showChargeModal, setShowChargeModal] = useState(false);
 
   async function fetchBilling() {
     setLoading(true);
-    const [{ data: custData }, { data: blockData }] = await Promise.all([
+    const [{ data: custData }, { data: allCustData }, { data: blockData }] = await Promise.all([
       supabase.from('customers').select('*').neq('subscription_tier', 'none').order('last_name'),
+      supabase.from('customers').select('*').order('last_name'),
       supabase.from('labor_block_purchases').select('*, customers(first_name, last_name, email)').order('created_at', { ascending: false }),
     ]);
     setCustomers(custData || []);
+    setAllCustomers(allCustData || []);
     setLaborBlocks(blockData || []);
     setLoading(false);
+  }
+
+  async function handleBackfillStripe() {
+    setBackfillingStripe(true);
+    setBackfillSummary('');
+    try {
+      const { data, error } = await supabase.functions.invoke('admin-billing-action', {
+        body: { action: 'backfill_stripe_customers' },
+      });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+      const summary = `Matched ${data.matched || 0} existing, created ${data.created || 0} new Stripe customers (${data.total || 0} processed).`;
+      setBackfillSummary(summary);
+      toast.success(summary);
+      fetchBilling();
+    } catch (err) {
+      toast.error(err.message || 'Stripe backfill failed.');
+    } finally {
+      setBackfillingStripe(false);
+    }
   }
 
   useEffect(() => {
@@ -701,17 +728,47 @@ function BillingPanel({ subtab, onSubtab, onOpenCustomer }) {
     <>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '12px' }}>
         <h2 style={{ margin: 0 }}>Billing &amp; Accounts Receivable</h2>
-        <a
-          href="https://dashboard.stripe.com"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="btn-sm"
-          style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', textDecoration: 'none' }}
-        >
-          <span>Open Stripe Dashboard</span>
-          <ExternalLink size={13} />
-        </a>
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+          <button
+            type="button"
+            className="cta-button"
+            onClick={() => setShowChargeModal(true)}
+            style={{ padding: '7px 14px', fontSize: '0.78rem' }}
+          >
+            + Charge Client
+          </button>
+          <button
+            type="button"
+            className="btn-sm"
+            disabled={backfillingStripe}
+            onClick={handleBackfillStripe}
+          >
+            {backfillingStripe ? 'Syncing Stripe...' : 'Sync / Backfill Stripe Customers'}
+          </button>
+          <a
+            href="https://dashboard.stripe.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn-sm"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', textDecoration: 'none' }}
+          >
+            <span>Open Stripe Dashboard</span>
+            <ExternalLink size={13} />
+          </a>
+        </div>
       </div>
+      {backfillSummary && (
+        <div style={{ marginBottom: '12px', padding: '10px 14px', borderRadius: '6px', background: 'rgba(16,185,129,0.1)', border: '1px solid #10b981', fontSize: '0.82rem', color: '#10b981', fontWeight: 600 }}>
+          {backfillSummary}
+        </div>
+      )}
+      {showChargeModal && (
+        <ChargeClientModal
+          customersList={allCustomers}
+          onClose={() => setShowChargeModal(false)}
+          onCompleted={fetchBilling}
+        />
+      )}
 
       <div className="admin-subtabs" style={{ marginBottom: '20px' }}>
         {[
@@ -1100,6 +1157,8 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
   const [triggerRecordKey, setTriggerRecordKey] = useState(0);
   const [triggerInvoiceKey, setTriggerInvoiceKey] = useState(0);
   const [triggerCreditKey, setTriggerCreditKey] = useState(0);
+  const [showChargeModal, setShowChargeModal] = useState(false);
+  const [backfillingStripe, setBackfillingStripe] = useState(false);
   const [form, setForm] = useState({
     first_name: '', last_name: '', email: '', phone: '', secondary_phone: '',
     mailing_address: '', mailing_city: 'Rome', mailing_state: 'GA', mailing_zip: '',
@@ -1451,7 +1510,32 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
       <div style={{ width: '100%', display: 'flex', flexDirection: 'column' }}>
         <div className="customers-header">
           <h2>Customers ({filtered.length})</h2>
-          <button className="cta-button" style={{ padding: '8px 16px', fontSize: '0.8rem' }} onClick={() => { resetForm(); setView('add'); setSelected(null); }}>+ Add Customer</button>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn-sm"
+              disabled={backfillingStripe}
+              onClick={async () => {
+                setBackfillingStripe(true);
+                try {
+                  const { data, error } = await supabase.functions.invoke('admin-billing-action', {
+                    body: { action: 'backfill_stripe_customers' },
+                  });
+                  if (error) throw error;
+                  if (data?.error) throw new Error(data.error);
+                  toast.success(`Matched ${data.matched || 0} existing, created ${data.created || 0} new Stripe customers.`);
+                  fetchCustomers();
+                } catch (err) {
+                  toast.error(err.message || 'Stripe backfill failed.');
+                } finally {
+                  setBackfillingStripe(false);
+                }
+              }}
+            >
+              {backfillingStripe ? 'Syncing Stripe...' : 'Sync / Backfill Stripe Customers'}
+            </button>
+            <button className="cta-button" style={{ padding: '8px 16px', fontSize: '0.8rem' }} onClick={() => { resetForm(); setView('add'); setSelected(null); }}>+ Add Customer</button>
+          </div>
         </div>
 
         <div className="customers-filters">
@@ -1685,6 +1769,14 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
                 <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                   <button
                     type="button"
+                    className="cta-button"
+                    style={{ padding: '6px 12px', fontSize: '0.76rem' }}
+                    onClick={() => setShowChargeModal(true)}
+                  >
+                    Charge Client
+                  </button>
+                  <button
+                    type="button"
                     className="btn-sm"
                     onClick={() => {
                       setDetailTab('overview');
@@ -1889,6 +1981,18 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
 
           </div>
         </div>
+      )}
+
+      {showChargeModal && selected && (
+        <ChargeClientModal
+          customer={selected}
+          onClose={() => setShowChargeModal(false)}
+          onCompleted={async () => {
+            await fetchCustomers();
+            const { data: refreshed } = await supabase.from('customers').select('*').eq('id', selected.id).maybeSingle();
+            if (refreshed) setSelected(refreshed);
+          }}
+        />
       )}
     </div>
   );
