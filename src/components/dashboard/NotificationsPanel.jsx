@@ -1,0 +1,266 @@
+import { useState, useEffect, useRef } from 'react';
+import {
+  Bell,
+  CreditCard,
+  ShieldCheck,
+  Wrench,
+  Clock,
+  MessageSquare,
+  Sparkles,
+  CheckCheck,
+  X,
+} from 'lucide-react';
+import { supabase } from '../../lib/supabase';
+
+function formatRelativeTime(iso) {
+  if (!iso) return '';
+  const diffSec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+  if (diffSec < 60) return 'Just now';
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  if (days < 7) return `${days}d ago`;
+  return new Date(iso).toLocaleDateString();
+}
+
+function getTypeIcon(type) {
+  switch (type) {
+    case 'invoice_due':
+      return CreditCard;
+    case 'vault_record':
+      return ShieldCheck;
+    case 'work_order_update':
+      return Wrench;
+    case 'labor_hours':
+      return Clock;
+    case 'chat_message':
+      return MessageSquare;
+    default:
+      return Sparkles;
+  }
+}
+
+export function NotificationsPanel({ userId, onNavigateNotification }) {
+  const [notifications, setNotifications] = useState([]);
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const containerRef = useRef(null);
+
+  useEffect(() => {
+    let active = true;
+    if (!userId) {
+      Promise.resolve().then(() => {
+        if (active) setLoading(false);
+      });
+      return () => { active = false; };
+    }
+
+    supabase
+      .from('client_notifications')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(50)
+      .then(({ data }) => {
+        if (!active) return;
+        setNotifications(data || []);
+        setLoading(false);
+      });
+
+    const channel = supabase
+      .channel(`client-notifications-${userId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'client_notifications',
+          filter: `auth_user_id=eq.${userId}`,
+        },
+        (payload) => {
+          if (!active) return;
+          if (payload.eventType === 'INSERT' && payload.new) {
+            setNotifications((prev) => [payload.new, ...prev.filter((n) => n.id !== payload.new.id)].slice(0, 50));
+          } else if (payload.eventType === 'UPDATE' && payload.new) {
+            setNotifications((prev) => prev.map((n) => (n.id === payload.new.id ? payload.new : n)));
+          } else if (payload.eventType === 'DELETE' && payload.old) {
+            setNotifications((prev) => prev.filter((n) => n.id !== payload.old.id));
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      active = false;
+      supabase.removeChannel(channel);
+    };
+  }, [userId]);
+
+  useEffect(() => {
+    if (!open) return;
+    function handleOutside(e) {
+      if (containerRef.current && !containerRef.current.contains(e.target)) {
+        setOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [open]);
+
+  const unreadCount = notifications.filter((n) => !n.read_at).length;
+  const badgeText = unreadCount > 99 ? '99+' : String(unreadCount);
+
+  async function handleMarkAllRead() {
+    const unreadIds = notifications.filter((n) => !n.read_at).map((n) => n.id);
+    if (unreadIds.length === 0) return;
+    const nowIso = new Date().toISOString();
+    setNotifications((prev) => prev.map((n) => (n.read_at ? n : { ...n, read_at: nowIso })));
+    await supabase
+      .from('client_notifications')
+      .update({ read_at: nowIso })
+      .in('id', unreadIds);
+  }
+
+  async function handleTapNotification(item) {
+    if (!item.read_at) {
+      const nowIso = new Date().toISOString();
+      setNotifications((prev) => prev.map((n) => (n.id === item.id ? { ...n, read_at: nowIso } : n)));
+      await supabase
+        .from('client_notifications')
+        .update({ read_at: nowIso })
+        .eq('id', item.id);
+    }
+    setOpen(false);
+    onNavigateNotification?.(item);
+  }
+
+  const listBody = (
+    <>
+      <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-white/10">
+        <div className="flex items-center gap-2">
+          <h3 className="m-0 text-sm font-heading font-bold uppercase tracking-wider text-white">
+            Notifications
+          </h3>
+          {unreadCount > 0 && (
+            <span className="px-2 py-0.5 rounded-full bg-brand-gold text-[#0A0A0A] text-[10px] font-black font-number">
+              {badgeText}
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-2">
+          {unreadCount > 0 && (
+            <button
+              type="button"
+              onClick={handleMarkAllRead}
+              className="min-h-[36px] inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-brand-gold hover:underline cursor-pointer"
+            >
+              <CheckCheck className="w-3.5 h-3.5" />
+              <span>Mark all read</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setOpen(false)}
+            aria-label="Close notifications"
+            className="md:hidden min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg bg-white/5 text-[#CBD5E1] cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+
+      <div className="overflow-y-auto flex-1 divide-y divide-white/10">
+        {loading ? (
+          <div className="p-6 text-center text-xs text-[#CBD5E1]">Loading notifications...</div>
+        ) : notifications.length === 0 ? (
+          <div className="p-8 text-center space-y-2">
+            <Bell className="w-7 h-7 text-brand-gold/60 mx-auto" />
+            <p className="text-sm font-semibold text-white m-0">You&apos;re all caught up</p>
+            <p className="text-xs text-[#9CA3AF] m-0">
+              New invoices, Vault records, work order updates, and messages will appear here.
+            </p>
+          </div>
+        ) : (
+          notifications.map((item) => {
+            const Icon = getTypeIcon(item.type);
+            const isUnread = !item.read_at;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => handleTapNotification(item)}
+                className={`w-full text-left px-4 py-3.5 flex items-start gap-3 transition-colors cursor-pointer min-h-[56px] ${
+                  isUnread ? 'bg-brand-gold/10 hover:bg-brand-gold/15' : 'hover:bg-white/[0.03]'
+                }`}
+              >
+                <div className="relative mt-0.5 shrink-0 w-9 h-9 rounded-lg bg-[#0A0A0A] border border-white/10 flex items-center justify-center">
+                  <Icon className="w-4 h-4 text-brand-gold" />
+                  {isUnread && (
+                    <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-brand-gold ring-2 ring-[#111111]" />
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <p className={`text-xs font-bold m-0 ${isUnread ? 'text-white' : 'text-[#CBD5E1]'}`}>
+                      {item.title}
+                    </p>
+                    <span className="text-[10px] text-[#9CA3AF] whitespace-nowrap shrink-0 font-mono">
+                      {formatRelativeTime(item.created_at)}
+                    </span>
+                  </div>
+                  {item.body && (
+                    <p className="text-xs text-[#9CA3AF] m-0 mt-1 line-clamp-2 leading-snug">
+                      {item.body}
+                    </p>
+                  )}
+                </div>
+              </button>
+            );
+          })
+        )}
+      </div>
+    </>
+  );
+
+  return (
+    <div ref={containerRef} className="relative print:hidden">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-label={`Notifications${unreadCount > 0 ? ` (${unreadCount} unread)` : ''}`}
+        className="relative min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg bg-[#1a1a1a] hover:bg-[#0A0A0A] border border-white/15 text-white hover:text-brand-gold transition-colors cursor-pointer"
+      >
+        <Bell className="w-4 h-4" />
+        {unreadCount > 0 && (
+          <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1.5 rounded-full bg-brand-gold text-[#0A0A0A] text-[10px] font-black font-number flex items-center justify-center shadow">
+            {badgeText}
+          </span>
+        )}
+      </button>
+
+      {open && (
+        <>
+          {/* Mobile Bottom Sheet (< md) */}
+          <div
+            className="md:hidden fixed inset-0 z-[70] bg-black/75 flex items-end print:hidden"
+            onClick={() => setOpen(false)}
+          >
+            <div
+              className="w-full bg-[#111111] border-t border-white/15 rounded-t-2xl max-h-[85dvh] flex flex-col overflow-hidden shadow-2xl"
+              style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              {listBody}
+            </div>
+          </div>
+
+          {/* Desktop Popover (>= md) */}
+          <div className="hidden md:flex flex-col absolute right-0 mt-2 w-96 max-h-[520px] bg-[#111111] border border-white/15 rounded-2xl shadow-2xl z-50 overflow-hidden print:hidden">
+            {listBody}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

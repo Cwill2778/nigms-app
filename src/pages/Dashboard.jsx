@@ -28,6 +28,7 @@ import { MaintenanceTracker } from '../components/dashboard/MaintenanceTracker';
 import { MaintenanceVault } from '../components/dashboard/MaintenanceVault';
 import { SubscriptionManager } from '../components/dashboard/SubscriptionManager';
 import { PropertyAssetRegistry } from '../components/dashboard/PropertyAssetRegistry';
+import { NotificationsPanel } from '../components/dashboard/NotificationsPanel';
 import { BillingLedger } from '../components/dashboard/BillingLedger';
 import { RequestRepairModal } from '../components/dashboard/RequestRepairModal';
 
@@ -198,26 +199,56 @@ function Dashboard() {
     <div className="w-full bg-[#0A0A0A] min-h-screen py-10 md:py-12">
       <div className="max-w-7xl mx-auto px-4">
         {/* TOP WELCOME BAR */}
-        <div className="bg-[#111111] border border-white/10 p-6 md:p-8 rounded-2xl shadow-2xl mb-6">
-          <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6">
-            <div>
-              <div className="flex flex-wrap items-center gap-3 mb-1">
-                <span className="text-xs px-2.5 py-0.5 rounded-full font-bold uppercase tracking-wider bg-brand-gold/20 text-brand-gold border border-brand-gold/40">
-                  {profile?.role === 'staff' || profile?.role === 'admin' ? 'Staff Portal' : 'Customer Command Portal'}
-                </span>
-                {profile?.account_number && (
-                  <span className="text-xs text-[#CBD5E1] font-mono">
-                    Account: <strong className="text-white">{profile.account_number}</strong>
+        <div className="bg-[#111111] border border-white/10 p-4 sm:p-6 md:p-8 rounded-2xl shadow-2xl mb-6 sticky top-2 z-30 md:static">
+          <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 lg:gap-6">
+            <div className="w-full lg:w-auto flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-3 mb-1">
+                  <span className="text-xs px-2.5 py-0.5 rounded-full font-bold uppercase tracking-wider bg-brand-gold/20 text-brand-gold border border-brand-gold/40">
+                    {profile?.role === 'staff' || profile?.role === 'admin' ? 'Staff Portal' : 'Customer Command Portal'}
                   </span>
-                )}
+                  {profile?.account_number && (
+                    <span className="text-xs text-[#CBD5E1] font-mono">
+                      Account: <strong className="text-white">{profile.account_number}</strong>
+                    </span>
+                  )}
+                </div>
+                <h1 className="text-2xl sm:text-3xl md:text-4xl text-white font-heading font-bold uppercase tracking-wider truncate">
+                  Welcome back{profile?.first_name ? `, ${profile.first_name}` : ''}
+                </h1>
+                <p className="text-[#CBD5E1] text-xs sm:text-sm mt-1 truncate">{session.user.email}</p>
               </div>
-              <h1 className="text-3xl md:text-4xl text-white font-heading font-bold uppercase tracking-wider">
-                Welcome back{profile?.first_name ? `, ${profile.first_name}` : ''}
-              </h1>
-              <p className="text-[#CBD5E1] text-sm mt-1">{session.user.email}</p>
+              <div className="lg:hidden shrink-0">
+                <NotificationsPanel
+                  userId={session.user.id}
+                  onNavigateNotification={(item) => {
+                    const mapped =
+                      item.target_tab === 'home'
+                        ? 'welcome'
+                        : item.target_tab === 'request'
+                          ? (item.type === 'chat_message' ? 'support' : 'tracker')
+                          : item.target_tab || 'welcome';
+                    handleSelectTab(mapped);
+                  }}
+                />
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto">
+              <div className="hidden lg:block">
+                <NotificationsPanel
+                  userId={session.user.id}
+                  onNavigateNotification={(item) => {
+                    const mapped =
+                      item.target_tab === 'home'
+                        ? 'welcome'
+                        : item.target_tab === 'request'
+                          ? (item.type === 'chat_message' ? 'support' : 'tracker')
+                          : item.target_tab || 'welcome';
+                    handleSelectTab(mapped);
+                  }}
+                />
+              </div>
               {properties.length > 0 && (
                 <select
                   value={globalPropertyId}
