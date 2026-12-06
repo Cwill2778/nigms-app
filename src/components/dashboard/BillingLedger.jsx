@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CreditCard, Receipt, CheckCircle2, AlertCircle } from 'lucide-react';
+import { CreditCard, Receipt, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
 import { CHARLES_SIGNATURE_SRC } from './CharlesSignature';
@@ -177,10 +177,14 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId }
             type="button"
             onClick={handleOpenStripePortal}
             disabled={openingPortal}
-            className="bg-brand-gold hover:opacity-90 text-[#0A0A0A] font-heading font-bold uppercase text-xs tracking-wider px-5 py-2.5 rounded-lg transition-all shadow-md flex items-center gap-2 cursor-pointer disabled:opacity-50"
+            className="bg-brand-gold hover:opacity-90 text-[#0A0A0A] font-heading font-bold uppercase text-xs tracking-wider px-5 py-2.5 rounded-lg transition-all shadow-md flex items-center gap-2 cursor-pointer disabled:opacity-75"
           >
-            <CreditCard className="w-4 h-4" />
-            <span>{openingPortal ? 'Opening Portal...' : 'Manage Payment Methods'}</span>
+            {openingPortal ? (
+              <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+            ) : (
+              <CreditCard className="w-4 h-4 shrink-0" />
+            )}
+            <span>{openingPortal ? 'Opening secure Stripe Billing Portal...' : 'Manage Payment Methods'}</span>
           </button>
         </div>
       </div>

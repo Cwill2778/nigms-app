@@ -67,14 +67,28 @@ function Privacy() {
         </div>
 
         <div>
-          <h2 className="text-xl font-heading font-bold uppercase text-brand-gold mb-3">5. Your Rights &amp; Account Control</h2>
+          <h2 className="text-xl font-heading font-bold uppercase text-brand-gold mb-3">5. Property Access &amp; Gate Code Privacy</h2>
+          <p>
+            Gate codes, lockbox details, alarm notes, and interior diagnostic photos submitted via work orders or property profiles are restricted by role-based access controls, used solely for service dispatch and your verified property records (The Vault), and are never sold or shared with third parties.
+          </p>
+        </div>
+
+        <div>
+          <h2 className="text-xl font-heading font-bold uppercase text-brand-gold mb-3">6. Cookies &amp; Session Storage</h2>
+          <p>
+            We use essential cookies and browser session/local storage strictly for secure authentication (Supabase), payment processing and fraud prevention (Stripe), and core site functionality (such as remembering dismissed notices or active portal preferences).
+          </p>
+        </div>
+
+        <div>
+          <h2 className="text-xl font-heading font-bold uppercase text-brand-gold mb-3">7. Your Rights &amp; Account Control</h2>
           <p>
             You retain the right to review, update, or remove your registered properties and equipment assets at any time through your Customer Command Portal. To request complete deletion of your account and service records, contact our privacy officer at <a href="mailto:info@naileditpropertysolutions.com" className="text-brand-gold hover:underline">info@naileditpropertysolutions.com</a>.
           </p>
         </div>
 
         <div>
-          <h2 className="text-xl font-heading font-bold uppercase text-brand-gold mb-3">6. Contact Our Team</h2>
+          <h2 className="text-xl font-heading font-bold uppercase text-brand-gold mb-3">8. Contact Our Team</h2>
           <p className="text-xs text-[#CBD5E1] font-number">
             Nailed It Property Solutions LLC<br />
             {SITE_CONFIG.addressDisplay} &bull; {SITE_CONFIG.serviceArea}<br />

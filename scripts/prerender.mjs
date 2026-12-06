@@ -123,6 +123,13 @@ const ROUTES = [
     body: 'How Nailed It Property Solutions LLC protects your personal, property, and billing information.',
   },
   {
+    route: '/accessibility',
+    title: 'Accessibility Statement | Nailed It Property Solutions',
+    description: 'Nailed It Property Solutions LLC is committed to WCAG 2.1 Level AA digital accessibility for all Rome & Floyd County visitors.',
+    h1: 'Accessibility Statement',
+    body: 'Commitment to WCAG 2.1 Level AA accessibility. Call (706) 237-8184 or email info@naileditpropertysolutions.com for assistance.',
+  },
+  {
     route: '/terms',
     title: 'Terms of Use & Policy Updates | Nailed It Property Solutions',
     description: 'Review the terms of use, service policies, warranty disclosures, and legal terms for Nailed It Property Solutions in Rome, GA.',

@@ -65,7 +65,7 @@ function Header({ onMenuOpenChange }) {
       </div>
 
       {/* Main Header */}
-      <div className="bg-[#111111] border-b border-white/5 relative z-10">
+      <div className="bg-[#111111]/95 backdrop-blur-md border-b border-white/5 relative z-10">
         <div className="max-w-[1600px] mx-auto px-3 sm:px-6 lg:px-8">
           <div className="flex justify-between items-center h-14 md:h-20 gap-2">
             {/* Logo */}

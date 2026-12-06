@@ -4,6 +4,7 @@ import Header from './Header';
 import Footer from './Footer';
 import ChatBubble from './ChatBubble';
 import MobileBottomBar from './MobileBottomBar';
+import CookieNotice from './CookieNotice';
 import useScrollToTop from '../hooks/useScrollToTop';
 import usePageTracker from '../hooks/usePageTracker';
 import useScrollDepthTracker from '../hooks/useScrollDepthTracker';
@@ -33,6 +34,7 @@ function Layout() {
         <Outlet />
       </main>
       <Footer />
+      <CookieNotice />
       <ChatBubble onOpenChange={setChatOpen} />
       <MobileBottomBar hidden={mobileMenuOpen || chatOpen} />
     </div>

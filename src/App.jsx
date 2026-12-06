@@ -27,6 +27,7 @@ import FAQ from './pages/FAQ';
 const Admin = lazy(() => import('./pages/Admin'));
 import Terms from './pages/Terms';
 import Privacy from './pages/Privacy';
+import Accessibility from './pages/Accessibility';
 import NameYourPricePage from './pages/NameYourPricePage';
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 import Login from './pages/Login';
@@ -84,6 +85,7 @@ function App() {
             <Route path="faq" element={<FAQ />} />
             <Route path="terms" element={<Terms />} />
             <Route path="privacy" element={<Privacy />} />
+            <Route path="accessibility" element={<Accessibility />} />
             <Route path="name-your-price" element={<NameYourPricePage />} />
             <Route path="horselegcreek" element={<HorselegCreek />} />
             <Route path="login" element={<Login />} />

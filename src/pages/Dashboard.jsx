@@ -50,7 +50,8 @@ function Dashboard() {
 
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
-  const initialTab = TABS.some((t) => t.id === searchParams.get('tab')) ? searchParams.get('tab') : 'welcome';
+  const paramTab = searchParams.get('tab');
+  const tab = paramTab && TABS.some((t) => t.id === paramTab) ? paramTab : 'welcome';
 
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -61,7 +62,6 @@ function Dashboard() {
   const [workOrders, setWorkOrders] = useState([]);
   const [laborBlocks, setLaborBlocks] = useState([]);
   const [pendingInvoices, setPendingInvoices] = useState([]);
-  const [tab, setTab] = useState(initialTab);
   const [globalPropertyId, setGlobalPropertyId] = useState('all');
   const [showRequestModal, setShowRequestModal] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
@@ -79,20 +79,8 @@ function Dashboard() {
   }, [accountMenuOpen]);
 
   function handleSelectTab(nextTab) {
-    setTab(nextTab);
     setSearchParams({ tab: nextTab }, { replace: true });
   }
-
-  useEffect(() => {
-    let active = true;
-    const paramTab = searchParams.get('tab');
-    if (paramTab && TABS.some((t) => t.id === paramTab) && paramTab !== tab) {
-      Promise.resolve().then(() => {
-        if (active) setTab(paramTab);
-      });
-    }
-    return () => { active = false; };
-  }, [searchParams, tab]);
 
   useEffect(() => {
     let active = true;
@@ -1528,9 +1516,10 @@ function SettingsTab({ profile, userEmail, userId, onRefresh }) {
     try {
       return JSON.parse(localStorage.getItem('nips_notify_prefs') || '{"sms":true,"email":true}');
     } catch {
-      return { sms: true, email: true };
+      return { sms: false, email: true };
     }
   });
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
 
   function togglePref(key) {
     const next = { ...prefs, [key]: !prefs[key] };
@@ -1738,15 +1727,20 @@ function SettingsTab({ profile, userEmail, userId, onRefresh }) {
             Notification Preferences
           </h3>
           <div className="space-y-3 text-sm">
-            <label className="flex items-center justify-between p-3 rounded-lg bg-[#111111] border border-white/10 cursor-pointer">
-              <span className="text-white">SMS Dispatch &amp; Arrival Alerts</span>
-              <input
-                type="checkbox"
-                checked={!!prefs.sms}
-                onChange={() => togglePref('sms')}
-                className="accent-brand-gold w-4 h-4"
-              />
-            </label>
+            <div className="p-3 rounded-lg bg-[#111111] border border-white/10 space-y-1.5">
+              <label className="flex items-center justify-between cursor-pointer">
+                <span className="text-white">SMS Dispatch &amp; Arrival Alerts</span>
+                <input
+                  type="checkbox"
+                  checked={!!prefs.sms}
+                  onChange={() => togglePref('sms')}
+                  className="accent-brand-gold w-4 h-4"
+                />
+              </label>
+              <p className="text-[11px] text-[#9CA3AF] m-0">
+                Message &amp; data rates may apply. Reply STOP to opt out.
+              </p>
+            </div>
             <label className="flex items-center justify-between p-3 rounded-lg bg-[#111111] border border-white/10 cursor-pointer">
               <span className="text-white">Email Estimates, Invoices &amp; Vault Receipts</span>
               <input
@@ -1777,6 +1771,9 @@ function SettingsTab({ profile, userEmail, userId, onRefresh }) {
                 Save
               </button>
             </div>
+            <p className="text-[11px] text-[#9CA3AF] m-0 leading-snug">
+              By adding a contact here, you confirm they are authorized to grant property access and approve maintenance work on your behalf.
+            </p>
           </form>
         </div>
 
@@ -1820,8 +1817,52 @@ function SettingsTab({ profile, userEmail, userId, onRefresh }) {
               {signingOutAll ? 'Signing Out...' : 'Sign Out Everywhere'}
             </button>
           </div>
+
+          <div className="pt-4 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-bold text-[#CBD5E1] uppercase tracking-wider">Account &amp; Data Deletion</p>
+              <p className="text-[11px] text-[#9CA3AF]">Request permanent removal of your portal account and personal data.</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowDeleteModal(true)}
+              className="text-xs font-bold text-red-400 hover:text-red-300 underline cursor-pointer text-left sm:text-right"
+            >
+              Request Account &amp; Data Deletion
+            </button>
+          </div>
         </div>
       </div>
+
+      {showDeleteModal && (
+        <div className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setShowDeleteModal(false)}>
+          <div className="bg-[#111111] border border-white/15 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-lg font-heading font-bold uppercase tracking-wider text-white">
+              Request Account &amp; Data Deletion
+            </h3>
+            <p className="text-xs text-[#CBD5E1] leading-relaxed">
+              To protect your property records and prevent accidental loss of active subscriptions or Vault history, account deletions are verified by our support team. Click below to open a pre-filled deletion request to{' '}
+              <span className="text-brand-gold font-semibold">{SITE_CONFIG.email}</span>.
+            </p>
+            <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
+              <a
+                href={`mailto:${SITE_CONFIG.email}?subject=${encodeURIComponent(`Account & Data Deletion Request (${profile?.account_number || userEmail || 'Client Portal'})`)}&body=${encodeURIComponent(`Please permanently delete my Client Portal account and personal data.\n\nName: ${[profile?.first_name, profile?.last_name].filter(Boolean).join(' ') || 'N/A'}\nEmail: ${profile?.email || userEmail || 'N/A'}\nAccount #: ${profile?.account_number || 'N/A'}\n`)}`}
+                onClick={() => setShowDeleteModal(false)}
+                className="min-h-[44px] flex-1 bg-red-600 hover:bg-red-500 text-white font-heading font-bold uppercase tracking-wider text-xs px-4 py-2.5 rounded-lg inline-flex items-center justify-center no-underline"
+              >
+                Email Deletion Request
+              </a>
+              <button
+                type="button"
+                onClick={() => setShowDeleteModal(false)}
+                className="min-h-[44px] px-4 py-2.5 rounded-lg border border-white/15 text-[#CBD5E1] hover:text-white text-xs font-bold uppercase tracking-wider cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

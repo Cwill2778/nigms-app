@@ -136,10 +136,12 @@ function Footer() {
           <p className="text-[11px] text-[#CBD5E1] font-body tracking-wider uppercase font-number text-center sm:text-left">
             &copy; {currentYear} {SITE_CONFIG.legalName}. All rights reserved.
           </p>
-          <div className="flex items-center gap-4 text-[11px] text-[#CBD5E1] font-body tracking-wider uppercase">
+          <div className="flex flex-wrap items-center justify-center gap-4 text-[11px] text-[#CBD5E1] font-body tracking-wider uppercase">
             <Link to="/privacy" className="hover:text-brand-gold transition-colors">Privacy Policy</Link>
             <span aria-hidden="true">&bull;</span>
             <Link to="/terms" className="hover:text-brand-gold transition-colors">Terms of Use</Link>
+            <span aria-hidden="true">&bull;</span>
+            <Link to="/accessibility" className="hover:text-brand-gold transition-colors">Accessibility</Link>
           </div>
         </div>
       </div>

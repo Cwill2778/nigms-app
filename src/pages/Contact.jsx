@@ -26,12 +26,25 @@ import storeFront from '../assets/storeFront.webp';
 
 const MAX_FILE_SIZE = 25 * 1024 * 1024;
 
-const contactSchema = z.object({
-  name: z.string().min(2, 'Please provide your name'),
-  phone: z.string().min(10, 'Please provide a valid phone number'),
-  contactPreference: z.enum(['SMS', 'Call', 'No Preference']),
-  message: z.string().min(10, 'Please describe what you need help with'),
-});
+const contactSchema = z
+  .object({
+    name: z.string().min(2, 'Please provide your name'),
+    phone: z.string().min(10, 'Please provide a valid phone number'),
+    email: z.string().email('Please provide a valid email address').optional().or(z.literal('')),
+    propertyAddress: z.string().optional(),
+    contactPreference: z.enum(['SMS', 'Call', 'No Preference']),
+    message: z.string().min(10, 'Please describe what you need help with'),
+    smsConsent: z.boolean().optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.contactPreference === 'SMS' && !data.smsConsent) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['smsConsent'],
+        message: 'Please check the SMS & Terms consent box above when selecting SMS.',
+      });
+    }
+  });
 
 function Contact() {
   useScrollToTop();
@@ -50,7 +63,10 @@ function Contact() {
   const { register, handleSubmit, reset, setValue, watch, formState: { errors } } = useForm({
     resolver: zodResolver(contactSchema),
     defaultValues: {
+      email: '',
+      propertyAddress: '',
       contactPreference: 'No Preference',
+      smsConsent: false,
     },
   });
 
@@ -117,12 +133,13 @@ function Contact() {
       }
 
       const photoNote = attachmentPaths.length > 0 ? `\n\nAttached Photos/Videos (${attachmentPaths.length}): ${attachmentPaths.join(', ')}` : '';
+      const addressLine = data.propertyAddress?.trim() ? `Property Address / ZIP: ${data.propertyAddress.trim()}\n` : '';
       const dbData = {
         name: data.name,
-        email: 'Not provided',
+        email: data.email?.trim() || 'Not provided',
         phone: data.phone,
         interest: `Free Photo/Video Estimate (${data.contactPreference})`,
-        message: `Preferred Contact: ${data.contactPreference}\n\n${data.message}${photoNote}`,
+        message: `Preferred Contact: ${data.contactPreference}\n${addressLine}SMS Consent: ${data.smsConsent ? 'Yes' : 'No'}\n\n${data.message}${photoNote}`,
       };
 
       const { error } = await supabase.from('contact_submissions').insert(dbData);
@@ -134,8 +151,11 @@ function Contact() {
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({
           name: data.name,
+          email: data.email?.trim() || '',
           phone: data.phone,
+          property_address: data.propertyAddress?.trim() || '',
           contact_preference: data.contactPreference,
+          sms_consent: Boolean(data.smsConsent),
           message: data.message,
           attachments_count: attachmentPaths.length,
           attachment_paths: attachmentPaths.join(', '),
@@ -149,7 +169,7 @@ function Contact() {
         setSubmittedSuccess(true);
         setFiles([]);
         if (fileInputRef.current) fileInputRef.current.value = '';
-        reset({ contactPreference: 'No Preference' });
+        reset({ email: '', propertyAddress: '', contactPreference: 'No Preference', smsConsent: false });
       } else {
         throw new Error('Formspree returned an error');
       }
@@ -388,6 +408,34 @@ function Contact() {
                   </div>
                 </div>
 
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <div>
+                    <label htmlFor="email" className="block text-sm font-bold text-[#CBD5E1] uppercase tracking-wider mb-2">
+                      Email Address
+                    </label>
+                    <input
+                      type="email"
+                      id="email"
+                      {...register('email')}
+                      placeholder="you@example.com"
+                      className={`w-full bg-[#0A0A0A] border border-white/15 rounded-md px-4 py-3 text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold transition-colors ${errors.email ? 'border-red-500' : ''}`}
+                    />
+                    {errors.email && <p className="text-red-400 text-xs mt-1">{errors.email.message}</p>}
+                  </div>
+                  <div>
+                    <label htmlFor="propertyAddress" className="block text-sm font-bold text-[#CBD5E1] uppercase tracking-wider mb-2">
+                      Property Address / ZIP
+                    </label>
+                    <input
+                      type="text"
+                      id="propertyAddress"
+                      {...register('propertyAddress')}
+                      placeholder="e.g. 412 Broad St, Rome, GA 30161"
+                      className="w-full bg-[#0A0A0A] border border-white/15 rounded-md px-4 py-3 text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold transition-colors"
+                    />
+                  </div>
+                </div>
+
                 <div>
                   <span className="block text-sm font-bold text-[#CBD5E1] uppercase tracking-wider mb-2">
                     Preferred Contact Method <span className="text-brand-gold">*</span>
@@ -466,6 +514,25 @@ function Contact() {
                       ))}
                     </div>
                   )}
+                </div>
+
+                <div>
+                  <label className="flex items-start gap-3 p-3.5 rounded-lg bg-[#0A0A0A] border border-white/15 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      {...register('smsConsent')}
+                      className="mt-0.5 w-4 h-4 accent-brand-gold shrink-0"
+                    />
+                    <span className="text-xs text-[#CBD5E1] leading-relaxed">
+                      I agree to the{' '}
+                      <Link to="/terms" className="text-brand-gold hover:underline font-semibold">Terms of Service</Link>{' '}
+                      and{' '}
+                      <Link to="/privacy" className="text-brand-gold hover:underline font-semibold">Privacy Policy</Link>{' '}
+                      and consent to receive SMS estimate and dispatch updates from Nailed It Property Solutions LLC. Message &amp; data rates may apply. Reply STOP to opt out, HELP for help.
+                      {selectedPreference === 'SMS' && <span className="text-brand-gold font-bold"> *</span>}
+                    </span>
+                  </label>
+                  {errors.smsConsent && <p className="text-red-400 text-xs mt-1">{errors.smsConsent.message}</p>}
                 </div>
 
                 <button

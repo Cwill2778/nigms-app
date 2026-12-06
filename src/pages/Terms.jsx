@@ -94,6 +94,60 @@ function Terms() {
           </div>
         </section>
 
+        {/* Refund & Cancellation Policy */}
+        <section className="bg-[#111111] p-8 md:p-12 rounded-xl border border-white/10 shadow-[8px_8px_16px_rgba(0,0,0,0.6)] reveal">
+          <h2 className="text-2xl md:text-3xl text-brand-gold font-heading font-bold uppercase tracking-wider mb-4 border-b border-white/10 pb-4">
+            Refund &amp; Cancellation Policy
+          </h2>
+          <div className="space-y-5 text-[#e2e8f0] leading-relaxed text-sm md:text-base">
+            <p>
+              <strong className="text-white">1. Maintenance Subscriptions:</strong> Subscriptions renew monthly until canceled via the Client Portal (<em>Billing &rarr; Manage Payment Methods</em>) or by emailing{' '}
+              <a href={`mailto:${SITE_CONFIG.email}`} className="text-brand-gold hover:underline">{SITE_CONFIG.email}</a>{' '}
+              prior to the next billing date. Partial months are non-refundable; active plan benefits remain available through the end of the current paid billing cycle. Unused annual banked labor hours do not convert to cash upon cancellation.
+            </p>
+            <p>
+              <strong className="text-white">2. Prepaid Discounted Labor Blocks (5-Hour, 10-Hour, 20-Hour):</strong> Valid for <span className="font-number">12</span> months from the purchase date. Unused labor blocks may be refunded within <span className="font-number">14</span> days of purchase if zero hours have been redeemed; partially used or expired blocks are non-refundable.
+            </p>
+          </div>
+        </section>
+
+        {/* Insurance & Professional Coverage */}
+        <section className="bg-[#111111] p-8 md:p-12 rounded-xl border border-white/10 shadow-[8px_8px_16px_rgba(0,0,0,0.6)] reveal">
+          <h2 className="text-2xl md:text-3xl text-brand-gold font-heading font-bold uppercase tracking-wider mb-4 border-b border-white/10 pb-4">
+            Insurance &amp; Professional Coverage
+          </h2>
+          <div className="space-y-5 text-[#e2e8f0] leading-relaxed text-sm md:text-base">
+            <p>
+              Nailed It Property Solutions LLC maintains an active <strong className="text-white font-number">$3,000,000 Commercial General Liability policy including Errors &amp; Omissions coverage</strong>, with Certificates of Insurance (COIs) available upon request for homeowners, landlords, and property managers.
+            </p>
+          </div>
+        </section>
+
+        {/* Georgia Service Scope & Trade Coordination */}
+        <section className="bg-[#111111] p-8 md:p-12 rounded-xl border border-white/10 shadow-[8px_8px_16px_rgba(0,0,0,0.6)] reveal">
+          <h2 className="text-2xl md:text-3xl text-brand-gold font-heading font-bold uppercase tracking-wider mb-4 border-b border-white/10 pb-4">
+            Georgia Service Scope &amp; Trade Coordination
+          </h2>
+          <div className="space-y-5 text-[#e2e8f0] leading-relaxed text-sm md:text-base">
+            <p>
+              Nailed It Property Solutions LLC provides residential preventative maintenance, property diagnostics, and non-structural/non-life-safety repair services in accordance with Georgia law (O.C.G.A. &sect; 43-41). When a project requires permitted plumbing, electrical, HVAC, low-voltage, or structural contracting work, Nailed It Property Solutions LLC coordinates with properly licensed and insured Georgia trade contractors.
+            </p>
+          </div>
+        </section>
+
+        {/* Property Access, Authorization & Photo Documentation */}
+        <section className="bg-[#111111] p-8 md:p-12 rounded-xl border border-white/10 shadow-[8px_8px_16px_rgba(0,0,0,0.6)] reveal">
+          <h2 className="text-2xl md:text-3xl text-brand-gold font-heading font-bold uppercase tracking-wider mb-4 border-b border-white/10 pb-4">
+            Property Access, Landlord/Tenant Authorization &amp; Photo Documentation
+          </h2>
+          <div className="space-y-5 text-[#e2e8f0] leading-relaxed text-sm md:text-base">
+            <p>
+              The client (or listed Authorized Contact / Co-Owner) warrants that they have full legal authority to grant property entry and approve maintenance work, agrees to secure all pets during scheduled visits, and grants permission for anonymized before-and-after project photography for quality documentation (The Vault) and marketing. Clients may opt out of marketing photography at any time by emailing{' '}
+              <a href={`mailto:${SITE_CONFIG.email}`} className="text-brand-gold hover:underline">{SITE_CONFIG.email}</a>.
+            </p>
+          </div>
+        </section>
+
         {/* Name Your Price Terms */}
         <section className="bg-[#111111] p-8 md:p-12 rounded-xl border border-white/10 shadow-[8px_8px_16px_rgba(0,0,0,0.6)] reveal" id="name-your-price-terms">
           <h2 className="text-2xl md:text-3xl text-brand-gold font-heading font-bold uppercase tracking-wider mb-4 border-b border-white/10 pb-4">Terms of Submission for &ldquo;Name Your Price&rdquo; Requests</h2>

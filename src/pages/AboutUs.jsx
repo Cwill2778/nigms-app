@@ -64,6 +64,39 @@ function AboutUs() {
           </div>
         </div>
 
+        {/* Insurance & Service Standards */}
+        <div className="bg-[#111111] border border-brand-gold/40 rounded-xl p-6 sm:p-8 md:p-10 shadow-xl mb-16">
+          <h2 className="text-2xl md:text-3xl text-brand-gold font-heading font-bold uppercase tracking-wider mb-4">
+            Insurance &amp; Service Standards
+          </h2>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-sm text-[#CBD5E1] leading-relaxed">
+            <div>
+              <h3 className="text-white font-heading font-bold uppercase tracking-wide text-sm mb-1.5">
+                Registered Georgia LLC
+              </h3>
+              <p>
+                Nailed It Property Solutions LLC is a registered Georgia LLC proudly serving homeowners, landlords, and property managers across Rome &amp; Floyd County.
+              </p>
+            </div>
+            <div>
+              <h3 className="text-white font-heading font-bold uppercase tracking-wide text-sm mb-1.5 font-number">
+                $3,000,000 Liability + E&amp;O
+              </h3>
+              <p>
+                Protected by an active <strong className="text-white font-number">$3,000,000 Commercial General Liability</strong> policy with <strong className="text-white">Errors &amp; Omissions</strong> coverage. Certificates of Insurance (COIs) are available upon request.
+              </p>
+            </div>
+            <div>
+              <h3 className="text-white font-heading font-bold uppercase tracking-wide text-sm mb-1.5">
+                O.C.G.A. &sect; 43-41 &amp; Trade Partners
+              </h3>
+              <p>
+                Residential preventative maintenance and repair specialists operating under Georgia O.C.G.A. &sect; 43-41, coordinating directly with licensed and insured trade contractors whenever permitted electrical, plumbing, HVAC, or structural work is needed.
+              </p>
+            </div>
+          </div>
+        </div>
+
         {/* Action Gallery */}
         <div className="bg-[#111111] border border-white/10 py-14 px-6 rounded-xl shadow-2xl">
           <div className="max-w-6xl mx-auto">
