@@ -31,6 +31,7 @@ const Dashboard = lazy(() => import('./pages/Dashboard'));
 import Login from './pages/Login';
 import Signup from './pages/Signup';
 import CheckEmail from './pages/CheckEmail';
+import ClaimAccount from './pages/ClaimAccount';
 import NotFound from './pages/NotFound';
 import Checkout from './pages/Checkout';
 import HorselegCreek from './pages/HorselegCreek';
@@ -88,6 +89,7 @@ function App() {
             <Route path="login" element={<Login />} />
             <Route path="signup" element={<Signup />} />
             <Route path="check-email" element={<CheckEmail />} />
+            <Route path="claim/:token" element={<ClaimAccount />} />
             <Route path="checkout" element={<Checkout />} />
             <Route path="*" element={<NotFound />} />
           </Route>

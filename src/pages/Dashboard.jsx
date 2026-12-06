@@ -105,6 +105,15 @@ function Dashboard() {
     const activeSession = currentSession || session;
     setLoading(true);
     try {
+      const pendingToken =
+        localStorage.getItem('nips_pending_claim_token') ||
+        activeSession?.user?.user_metadata?.claim_token ||
+        '';
+      if (pendingToken) {
+        await supabase.rpc('finalize_client_claim', { p_token: pendingToken }).catch(() => {});
+        localStorage.removeItem('nips_pending_claim_token');
+      }
+
       const [profileRes, propsRes, subsRes, nypsRes, woRes, blocksRes, invRes] = await Promise.all([
         supabase.from('customer_profiles').select('*').eq('id', userId).maybeSingle(),
         supabase.from('customer_properties').select('*').eq('customer_id', userId).order('created_at', { ascending: false }),

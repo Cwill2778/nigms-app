@@ -1271,6 +1271,8 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
     first_name: '', last_name: '', email: '', phone: '', secondary_phone: '',
     mailing_address: '', mailing_city: 'Rome', mailing_state: 'GA', mailing_zip: '',
     role: 'homeowner', status: 'lead', subscription_tier: 'none', notes: '',
+    initial_property_address: '', initial_property_city: 'Rome', initial_property_state: 'GA',
+    initial_property_zip: '', initial_property_zone: 'North Rome',
   });
   const [propertyForm, setPropertyForm] = useState({
     address_line_1: '', address_line_2: '', city: 'Rome', state: 'GA',
@@ -1336,14 +1338,15 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
 
   async function handleAddCustomer(e) {
     e.preventDefault();
-    if (!form.first_name || !form.last_name || !form.email) {
-      alert('Please fill out First Name, Last Name, and Email.');
+    if (!form.first_name.trim() || !form.last_name.trim()) {
+      toast.error('Please fill out First Name and Last Name.');
       return;
     }
+    const safeEmail = form.email.trim() || `pending-${crypto.randomUUID().slice(0, 8)}@no-email.local`;
     const { data: inserted, error } = await supabase.from('customers').insert({
-      first_name: form.first_name,
-      last_name: form.last_name,
-      email: form.email,
+      first_name: form.first_name.trim(),
+      last_name: form.last_name.trim(),
+      email: safeEmail,
       phone: form.phone || null,
       secondary_phone: form.secondary_phone || null,
       mailing_address: form.mailing_address || null,
@@ -1356,10 +1359,58 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
       notes: form.notes || null,
     }).select().single();
     if (error) { toast.error('Error inserting customer: ' + error.message); return; }
-    toast.success(`Customer created (${inserted?.account_number || 'Account assigned'})`);
-    fetchCustomers();
-    setView('list');
+
+    let activeCustomer = inserted;
+    if (form.initial_property_address.trim() && inserted?.id) {
+      const propPayload = {
+        owner_id: inserted.id,
+        customer_id: inserted.id,
+        address_line_1: form.initial_property_address.trim(),
+        city: form.initial_property_city.trim() || 'Rome',
+        state: form.initial_property_state.trim() || 'GA',
+        zip_code: form.initial_property_zip.trim() || '30161',
+        zone: form.initial_property_zone || 'North Rome',
+        status: 'active',
+      };
+      const { error: propErr } = await supabase.from('properties').insert(propPayload);
+      if (!propErr) {
+        await ensureZoneAccountNumber(inserted, propPayload.zone);
+      }
+      const { data: refreshed } = await supabase.from('customers').select('*').eq('id', inserted.id).maybeSingle();
+      if (refreshed) activeCustomer = refreshed;
+    }
+
+    toast.success(`Client created (${activeCustomer?.account_number || 'Account assigned'})`);
+    await fetchCustomers();
     resetForm();
+    if (activeCustomer) {
+      openDetail(activeCustomer);
+    } else {
+      setView('list');
+    }
+  }
+
+  async function handleRegenerateClaimToken(customerRow) {
+    if (!customerRow?.id || customerRow.auth_user_id) return;
+    const bytes = new Uint8Array(24);
+    crypto.getRandomValues(bytes);
+    const nextToken = btoa(String.fromCharCode(...bytes))
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/, '');
+    const nowIso = new Date().toISOString();
+    const { error } = await supabase
+      .from('customers')
+      .update({ claim_token: nextToken, claim_token_created_at: nowIso })
+      .eq('id', customerRow.id);
+    if (error) {
+      toast.error(`Could not regenerate claim link: ${error.message}`);
+      return;
+    }
+    const updated = { ...customerRow, claim_token: nextToken, claim_token_created_at: nowIso };
+    setSelected(updated);
+    setCustomers((prev) => prev.map((c) => (c.id === customerRow.id ? updated : c)));
+    toast.success('Claim link regenerated!');
   }
 
   async function handleEditCustomer(e) {
@@ -1551,6 +1602,8 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
       first_name: '', last_name: '', email: '', phone: '', secondary_phone: '',
       mailing_address: '', mailing_city: 'Rome', mailing_state: 'GA', mailing_zip: '',
       role: 'homeowner', status: 'lead', subscription_tier: 'none', notes: '',
+      initial_property_address: '', initial_property_city: 'Rome', initial_property_state: 'GA',
+      initial_property_zip: '', initial_property_zone: 'North Rome',
     });
   }
 
@@ -1660,7 +1713,7 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
             >
               {backfillingStripe ? 'Syncing Stripe...' : 'Sync / Backfill Stripe Customers'}
             </button>
-            <button className="cta-button" style={{ padding: '8px 16px', fontSize: '0.8rem' }} onClick={() => { resetForm(); setView('add'); setSelected(null); }}>+ Add Customer</button>
+            <button className="cta-button" style={{ padding: '8px 16px', fontSize: '0.8rem' }} onClick={() => { resetForm(); setView('add'); setSelected(null); }}>+ New Client</button>
           </div>
         </div>
 
@@ -1858,23 +1911,23 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
           {(view === 'add' || view === 'edit') && (
             <>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-                <h2 style={{ margin: 0 }}>{view === 'add' ? 'Add New Customer' : `Edit: ${form.first_name} ${form.last_name}`}</h2>
+                <h2 style={{ margin: 0 }}>{view === 'add' ? '+ New Client' : `Edit: ${form.first_name} ${form.last_name}`}</h2>
                 <button className="btn-sm" onClick={() => { setView(view === 'edit' ? 'detail' : 'list'); resetForm(); }}>Close</button>
               </div>
               <form className="admin-form" onSubmit={view === 'add' ? handleAddCustomer : handleEditCustomer} style={{ maxWidth: '100%' }}>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                   <div>
                     <label>First Name *</label>
-                    <input type="text" value={form.first_name} onChange={(e) => setForm({ ...form, first_name: e.target.value })} />
+                    <input type="text" value={form.first_name} onChange={(e) => setForm({ ...form, first_name: e.target.value })} required />
                   </div>
                   <div>
                     <label>Last Name *</label>
-                    <input type="text" value={form.last_name} onChange={(e) => setForm({ ...form, last_name: e.target.value })} />
+                    <input type="text" value={form.last_name} onChange={(e) => setForm({ ...form, last_name: e.target.value })} required />
                   </div>
                 </div>
                 <div>
-                  <label>Email *</label>
-                  <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+                  <label>Email {view === 'edit' ? '*' : '(Optional — client can provide when claiming portal)'}</label>
+                  <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required={view === 'edit'} placeholder="client@example.com" />
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                   <div>
@@ -1936,8 +1989,61 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
                   <label>Internal Notes</label>
                   <textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Admin-only notes about this customer..." />
                 </div>
-                <button type="submit" className="cta-button" style={{ alignSelf: 'flex-start', padding: '10px 20px', fontSize: '0.8rem' }}>
-                  {view === 'add' ? 'Create Customer' : 'Save Changes'}
+                {view === 'add' && (
+                  <div className="bg-[#0A0A0A] border border-white/10 rounded-xl p-3.5 space-y-3">
+                    <div className="text-xs font-bold uppercase tracking-wider text-[#C5A059]">
+                      Initial Service Property (Optional — auto-assigns ZONE_ID-RANDOM4 Account #)
+                    </div>
+                    <div>
+                      <label>Property Street Address</label>
+                      <input
+                        type="text"
+                        placeholder="e.g., 412 Broad St"
+                        value={form.initial_property_address}
+                        onChange={(e) => setForm({ ...form, initial_property_address: e.target.value })}
+                      />
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '10px' }}>
+                      <div>
+                        <label>City</label>
+                        <input
+                          type="text"
+                          value={form.initial_property_city}
+                          onChange={(e) => setForm({ ...form, initial_property_city: e.target.value })}
+                        />
+                      </div>
+                      <div>
+                        <label>State</label>
+                        <input
+                          type="text"
+                          value={form.initial_property_state}
+                          onChange={(e) => setForm({ ...form, initial_property_state: e.target.value })}
+                        />
+                      </div>
+                      <div>
+                        <label>ZIP</label>
+                        <input
+                          type="text"
+                          value={form.initial_property_zip}
+                          onChange={(e) => setForm({ ...form, initial_property_zip: e.target.value })}
+                        />
+                      </div>
+                      <div>
+                        <label>Service Zone</label>
+                        <select
+                          value={form.initial_property_zone}
+                          onChange={(e) => setForm({ ...form, initial_property_zone: e.target.value })}
+                        >
+                          {SERVICE_ZONES.map((z) => (
+                            <option key={z.id} value={z.name}>{z.name} ({z.id})</option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+                )}
+                <button type="submit" className="cta-button min-h-[44px]" style={{ alignSelf: 'flex-start', padding: '10px 20px', fontSize: '0.8rem' }}>
+                  {view === 'add' ? 'Create Client & Open Profile' : 'Save Changes'}
                 </button>
               </form>
             </>
@@ -2004,11 +2110,56 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
                         <span className="customer-badge" style={{ background: 'var(--admin-accent)', color: '#111' }}>
                           {tierLabels[selected.subscription_tier] || 'No Plan'}
                         </span>
+                        <span
+                          className="customer-badge"
+                          style={{
+                            background: selected.auth_user_id ? 'rgba(16,185,129,0.2)' : 'rgba(245,158,11,0.2)',
+                            color: selected.auth_user_id ? '#10b981' : '#f59e0b',
+                            border: `1px solid ${selected.auth_user_id ? '#10b981' : '#f59e0b'}`,
+                          }}
+                        >
+                          {selected.auth_user_id ? 'Portal Active' : 'Not Claimed'}
+                        </span>
                       </div>
                       <span className="text-xs font-bold text-[#C5A059] font-mono">
                         Banked Labor: {bankedHours} hrs
                       </span>
                     </div>
+
+                    {!selected.auth_user_id && selected.claim_token && (
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+                        <button
+                          type="button"
+                          className="btn-sm min-h-[44px] flex items-center justify-center gap-1.5"
+                          onClick={() => {
+                            const url = `https://naileditpropertysolutions.com/claim/${selected.claim_token}`;
+                            navigator.clipboard?.writeText(url);
+                            toast.success('Claim link copied to clipboard!');
+                          }}
+                        >
+                          <Copy size={13} /> Copy Claim Link
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-sm min-h-[44px] flex items-center justify-center gap-1.5"
+                          onClick={() => {
+                            const url = `https://naileditpropertysolutions.com/claim/${selected.claim_token}`;
+                            const sms = `Hi ${selected.first_name || 'there'}, your Nailed It Property Solutions client portal (Account #${selected.account_number || 'Pending'}) with your property records is ready. Set your password anytime here: ${url}`;
+                            navigator.clipboard?.writeText(sms);
+                            toast.success('SMS invite copied to clipboard!');
+                          }}
+                        >
+                          <Copy size={13} /> Copy Text Invite
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-sm min-h-[44px] flex items-center justify-center gap-1.5"
+                          onClick={() => handleRegenerateClaimToken(selected)}
+                        >
+                          Regenerate Link
+                        </button>
+                      </div>
+                    )}
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       {selected.phone ? (
