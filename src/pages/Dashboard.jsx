@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -24,6 +24,7 @@ import { supabase } from '../lib/supabase';
 import usePageMeta from '../hooks/usePageMeta';
 import { toast } from 'sonner';
 import { SITE_CONFIG } from '../config/site';
+import logo from '../assets/logo.png';
 import { SkeletonCard, SkeletonText } from '../components/LoadingSkeleton';
 import { MaintenanceTracker } from '../components/dashboard/MaintenanceTracker';
 import { MaintenanceVault } from '../components/dashboard/MaintenanceVault';
@@ -63,6 +64,19 @@ function Dashboard() {
   const [tab, setTab] = useState(initialTab);
   const [globalPropertyId, setGlobalPropertyId] = useState('all');
   const [showRequestModal, setShowRequestModal] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const accountMenuRef = useRef(null);
+
+  useEffect(() => {
+    if (!accountMenuOpen) return undefined;
+    function handleOutsideClick(e) {
+      if (accountMenuRef.current && !accountMenuRef.current.contains(e.target)) {
+        setAccountMenuOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, [accountMenuOpen]);
 
   function handleSelectTab(nextTab) {
     setTab(nextTab);
@@ -221,60 +235,127 @@ function Dashboard() {
     ...submissions.filter((s) => s.status === 'countered')
   ].length;
 
+  const clientFullName = [profile?.first_name, profile?.last_name].filter(Boolean).join(' ').trim();
+  const clientInitials = clientFullName
+    ? clientFullName.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase()
+    : (session.user.email?.[0] || 'C').toUpperCase();
+
+  function handleNotificationNav(item) {
+    const mapped =
+      item.target_tab === 'home'
+        ? 'welcome'
+        : item.target_tab === 'request'
+          ? (item.type === 'chat_message' ? 'support' : 'tracker')
+          : item.target_tab || 'welcome';
+    handleSelectTab(mapped);
+  }
+
   return (
-    <div className="w-full bg-[#0A0A0A] min-h-screen py-10 md:py-12">
-      <div className="max-w-7xl mx-auto px-4">
-        {/* TOP WELCOME BAR */}
-        <div className="bg-[#111111] border border-white/10 p-4 sm:p-6 md:p-8 rounded-2xl shadow-2xl mb-6 sticky top-2 z-30 md:static">
-          <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 lg:gap-6">
-            <div className="w-full lg:w-auto flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-3 mb-1">
-                  <span className="text-xs px-2.5 py-0.5 rounded-full font-bold uppercase tracking-wider bg-brand-gold/20 text-brand-gold border border-brand-gold/40">
-                    {profile?.role === 'staff' || profile?.role === 'admin' ? 'Staff Portal' : 'Customer Command Portal'}
-                  </span>
-                  {profile?.account_number && (
-                    <span className="text-xs text-[#CBD5E1] font-mono">
-                      Account: <strong className="text-white">{profile.account_number}</strong>
-                    </span>
-                  )}
+    <div className="w-full bg-[#0A0A0A] min-h-screen overflow-x-hidden">
+      {/* FACEBOOK-STYLE STANDALONE PORTAL TOP APP BAR */}
+      <header className="sticky top-0 z-40 h-14 sm:h-16 bg-[#111111]/95 backdrop-blur-md border-b border-white/10 shadow-lg print:hidden">
+        <div className="max-w-7xl mx-auto h-full px-3 sm:px-4 flex items-center justify-between gap-2">
+          {/* Left: Logo + Client Portal + Account Pill */}
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <Link to="/" className="shrink-0 flex items-center gap-2 group" aria-label="Nailed It Property Solutions Home">
+              <img src={logo} alt="Nailed It Property Solutions" className="h-8 sm:h-9 w-auto" />
+            </Link>
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-sm sm:text-base font-heading font-bold uppercase tracking-wider text-white truncate">
+                Client Portal
+              </span>
+              {profile?.account_number && (
+                <span className="text-[10px] sm:text-xs font-mono font-bold text-brand-gold bg-brand-gold/10 border border-brand-gold/30 px-2 py-0.5 rounded-full whitespace-nowrap shrink-0">
+                  {profile.account_number}
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* Right: Circular Notifications Bell + Account Avatar/Menu */}
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+            <NotificationsPanel
+              userId={session.user.id}
+              onNavigateNotification={handleNotificationNav}
+            />
+
+            <div ref={accountMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setAccountMenuOpen((v) => !v)}
+                aria-label="Account menu"
+                aria-expanded={accountMenuOpen}
+                className="min-h-[44px] min-w-[44px] w-11 h-11 rounded-full bg-brand-gold/20 hover:bg-brand-gold/30 border border-brand-gold/50 text-brand-gold font-heading font-bold text-sm flex items-center justify-center transition-colors cursor-pointer"
+              >
+                {clientInitials}
+              </button>
+
+              {accountMenuOpen && (
+                <div className="absolute right-0 mt-2 w-72 max-w-[calc(100vw-24px)] bg-[#111111] border border-white/15 rounded-2xl shadow-2xl z-50 overflow-hidden">
+                  <div className="p-4 border-b border-white/10 bg-[#0A0A0A]/60 space-y-1">
+                    <p className="text-sm font-bold text-white m-0 truncate">
+                      {clientFullName || 'Client Account'}
+                    </p>
+                    <p className="text-xs text-[#CBD5E1] m-0 truncate">{session.user.email}</p>
+                    {profile?.account_number && (
+                      <p className="text-[11px] font-mono text-brand-gold m-0 pt-0.5">
+                        Account #{profile.account_number}
+                      </p>
+                    )}
+                  </div>
+                  <div className="p-2 space-y-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleSelectTab('settings');
+                        setAccountMenuOpen(false);
+                      }}
+                      className="w-full min-h-[44px] px-3 py-2 rounded-xl text-left text-xs font-bold uppercase tracking-wider text-[#CBD5E1] hover:text-white hover:bg-white/5 flex items-center gap-2.5 cursor-pointer"
+                    >
+                      <Settings className="w-4 h-4 text-brand-gold" />
+                      <span>Account Settings</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAccountMenuOpen(false);
+                        handleLogout();
+                      }}
+                      className="w-full min-h-[44px] px-3 py-2 rounded-xl text-left text-xs font-bold uppercase tracking-wider text-red-300 hover:text-red-200 hover:bg-red-950/40 flex items-center gap-2.5 cursor-pointer"
+                    >
+                      <LogOut className="w-4 h-4" />
+                      <span>Sign Out</span>
+                    </button>
+                  </div>
                 </div>
-                <h1 className="text-2xl sm:text-3xl md:text-4xl text-white font-heading font-bold uppercase tracking-wider truncate">
-                  Welcome back{profile?.first_name ? `, ${profile.first_name}` : ''}
-                </h1>
-                <p className="text-[#CBD5E1] text-xs sm:text-sm mt-1 truncate">{session.user.email}</p>
+              )}
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <div className="max-w-7xl mx-auto px-4 pt-4 sm:pt-6 pb-24 md:pb-8">
+        {/* TOP WELCOME BAR */}
+        <div className="bg-[#111111] border border-white/10 p-4 sm:p-6 md:p-8 rounded-2xl shadow-2xl mb-6">
+          <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 lg:gap-6">
+            <div className="w-full lg:w-auto min-w-0">
+              <div className="flex flex-wrap items-center gap-3 mb-1">
+                <span className="text-xs px-2.5 py-0.5 rounded-full font-bold uppercase tracking-wider bg-brand-gold/20 text-brand-gold border border-brand-gold/40">
+                  {profile?.role === 'staff' || profile?.role === 'admin' ? 'Staff Portal' : 'Customer Command Portal'}
+                </span>
+                {profile?.account_number && (
+                  <span className="text-xs text-[#CBD5E1] font-mono">
+                    Account: <strong className="text-white">{profile.account_number}</strong>
+                  </span>
+                )}
               </div>
-              <div className="lg:hidden shrink-0">
-                <NotificationsPanel
-                  userId={session.user.id}
-                  onNavigateNotification={(item) => {
-                    const mapped =
-                      item.target_tab === 'home'
-                        ? 'welcome'
-                        : item.target_tab === 'request'
-                          ? (item.type === 'chat_message' ? 'support' : 'tracker')
-                          : item.target_tab || 'welcome';
-                    handleSelectTab(mapped);
-                  }}
-                />
-              </div>
+              <h1 className="text-2xl sm:text-3xl md:text-4xl text-white font-heading font-bold uppercase tracking-wider truncate">
+                Welcome back{profile?.first_name ? `, ${profile.first_name}` : ''}
+              </h1>
+              <p className="text-[#CBD5E1] text-xs sm:text-sm mt-1 truncate">{session.user.email}</p>
             </div>
 
             <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto">
-              <div className="hidden lg:block">
-                <NotificationsPanel
-                  userId={session.user.id}
-                  onNavigateNotification={(item) => {
-                    const mapped =
-                      item.target_tab === 'home'
-                        ? 'welcome'
-                        : item.target_tab === 'request'
-                          ? (item.type === 'chat_message' ? 'support' : 'tracker')
-                          : item.target_tab || 'welcome';
-                    handleSelectTab(mapped);
-                  }}
-                />
-              </div>
               {properties.length > 0 && (
                 <select
                   value={globalPropertyId}
@@ -307,15 +388,6 @@ function Dashboard() {
               >
                 <Phone className="w-3.5 h-3.5 text-brand-gold" />
                 <span>Support</span>
-              </button>
-
-              <button
-                type="button"
-                className="bg-[#1a1a1a] hover:bg-[#0A0A0A] border border-white/15 text-white hover:text-brand-gold font-heading font-bold uppercase tracking-wider px-4 py-2.5 rounded-lg transition-colors text-xs cursor-pointer inline-flex items-center gap-1.5"
-                onClick={handleLogout}
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                <span>Sign Out</span>
               </button>
             </div>
           </div>
@@ -469,7 +541,7 @@ function Dashboard() {
       {typeof document !== 'undefined' &&
         createPortal(
           <nav
-            className="md:hidden fixed bottom-0 left-0 right-0 z-50 nips-mobile-bottom-nav bg-[#111111]/95 backdrop-blur border-t border-white/15 grid grid-cols-4 px-1 pt-1.5"
+            className="md:hidden fixed bottom-0 left-0 right-0 z-50 nips-mobile-bottom-nav bg-[#111111]/95 backdrop-blur border-t border-white/15 grid grid-cols-4 px-1 pt-1.5 print:hidden"
             style={{ paddingBottom: 'calc(6px + env(safe-area-inset-bottom))' }}
             aria-label="Client Portal Navigation"
           >

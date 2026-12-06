@@ -18,11 +18,11 @@ function formatRelativeTime(iso) {
   const diffSec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
   if (diffSec < 60) return 'Just now';
   const mins = Math.floor(diffSec / 60);
-  if (mins < 60) return `${mins}m ago`;
+  if (mins < 60) return `${mins}m`;
   const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
+  if (hrs < 24) return `${hrs}h`;
   const days = Math.floor(hrs / 24);
-  if (days < 7) return `${days}d ago`;
+  if (days < 7) return `${days}d`;
   return new Date(iso).toLocaleDateString();
 }
 
@@ -179,10 +179,10 @@ export function NotificationsPanel({ userId, onNavigateNotification }) {
             <button
               type="button"
               onClick={handleMarkAllRead}
-              className="min-h-[36px] inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-brand-gold hover:underline cursor-pointer"
+              className="min-h-[36px] inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-sky-400 hover:underline cursor-pointer"
             >
               <CheckCheck className="w-3.5 h-3.5" />
-              <span>Mark all read</span>
+              <span>Mark all as read</span>
             </button>
           )}
           <button
@@ -216,22 +216,19 @@ export function NotificationsPanel({ userId, onNavigateNotification }) {
                 key={item.id}
                 type="button"
                 onClick={() => handleTapNotification(item)}
-                className={`w-full text-left px-4 py-3.5 flex items-start gap-3 transition-colors cursor-pointer min-h-[56px] ${
-                  isUnread ? 'bg-brand-gold/10 hover:bg-brand-gold/15' : 'hover:bg-white/[0.03]'
+                className={`w-full text-left px-4 py-3.5 flex items-center gap-3 transition-colors cursor-pointer min-h-[56px] ${
+                  isUnread ? 'bg-sky-500/10 hover:bg-sky-500/15' : 'hover:bg-white/[0.03]'
                 }`}
               >
-                <div className="relative mt-0.5 shrink-0 w-9 h-9 rounded-lg bg-[#0A0A0A] border border-white/10 flex items-center justify-center">
+                <div className="shrink-0 w-10 h-10 rounded-full bg-[#0A0A0A] border border-white/10 flex items-center justify-center">
                   <Icon className="w-4 h-4 text-brand-gold" />
-                  {isUnread && (
-                    <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-brand-gold ring-2 ring-[#111111]" />
-                  )}
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-start justify-between gap-2">
-                    <p className={`text-xs font-bold m-0 ${isUnread ? 'text-white' : 'text-[#CBD5E1]'}`}>
+                    <p className={`text-xs m-0 ${isUnread ? 'font-bold text-white' : 'font-medium text-[#CBD5E1]'}`}>
                       {item.title}
                     </p>
-                    <span className="text-[10px] text-[#9CA3AF] whitespace-nowrap shrink-0 font-mono">
+                    <span className={`text-[11px] whitespace-nowrap shrink-0 font-mono ${isUnread ? 'text-sky-400 font-semibold' : 'text-[#9CA3AF]'}`}>
                       {formatRelativeTime(item.created_at)}
                     </span>
                   </div>
@@ -241,6 +238,9 @@ export function NotificationsPanel({ userId, onNavigateNotification }) {
                     </p>
                   )}
                 </div>
+                {isUnread && (
+                  <span className="shrink-0 w-2.5 h-2.5 rounded-full bg-sky-500" aria-hidden="true" />
+                )}
               </button>
             );
           })
@@ -255,11 +255,15 @@ export function NotificationsPanel({ userId, onNavigateNotification }) {
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-label={`Notifications${unreadCount > 0 ? ` (${unreadCount} unread)` : ''}`}
-        className="relative min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg bg-[#1a1a1a] hover:bg-[#0A0A0A] border border-white/15 text-white hover:text-brand-gold transition-colors cursor-pointer"
+        className={`relative min-h-[44px] min-w-[44px] w-11 h-11 inline-flex items-center justify-center rounded-full border transition-colors cursor-pointer ${
+          open
+            ? 'bg-brand-gold/20 border-brand-gold/50 text-brand-gold'
+            : 'bg-white/10 hover:bg-white/15 border-white/15 text-white hover:text-brand-gold'
+        }`}
       >
-        <Bell className="w-4 h-4" />
+        <Bell className="w-5 h-5" />
         {unreadCount > 0 && (
-          <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1.5 rounded-full bg-brand-gold text-[#0A0A0A] text-[10px] font-black font-number flex items-center justify-center shadow">
+          <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1.5 rounded-full bg-red-600 text-white text-[11px] font-bold font-number flex items-center justify-center ring-2 ring-[#111111] shadow">
             {badgeText}
           </span>
         )}

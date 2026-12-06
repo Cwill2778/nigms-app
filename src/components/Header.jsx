@@ -93,7 +93,7 @@ function Header() {
                     to="/dashboard"
                     className="text-[#CBD5E1] hover:text-brand-gold font-body font-semibold tracking-wider uppercase text-xs transition-colors"
                   >
-                    Portal
+                    Client Portal
                   </Link>
                   <button
                     onClick={handleLogout}

@@ -86,14 +86,6 @@ function App() {
             <Route path="privacy" element={<Privacy />} />
             <Route path="name-your-price" element={<NameYourPricePage />} />
             <Route path="horselegcreek" element={<HorselegCreek />} />
-            <Route
-              path="dashboard"
-              element={
-                <RouteErrorBoundary title="Dashboard Error">
-                  <Dashboard />
-                </RouteErrorBoundary>
-              }
-            />
             <Route path="login" element={<Login />} />
             <Route path="signup" element={<Signup />} />
             <Route path="check-email" element={<CheckEmail />} />
@@ -101,6 +93,14 @@ function App() {
             <Route path="checkout" element={<Checkout />} />
             <Route path="*" element={<NotFound />} />
           </Route>
+          <Route
+            path="dashboard/*"
+            element={
+              <RouteErrorBoundary title="Dashboard Error">
+                <Dashboard />
+              </RouteErrorBoundary>
+            }
+          />
           <Route
             path="admin/*"
             element={
