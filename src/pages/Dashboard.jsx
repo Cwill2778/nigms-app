@@ -80,26 +80,42 @@ function Dashboard() {
   }, [searchParams, tab]);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
+    let active = true;
+    supabase.auth
+      .getSession()
+      .then(({ data: { session } }) => {
+        if (!active) return;
+        setSession(session);
+        if (!session) {
+          setLoading(false);
+          navigate('/login?redirect=/dashboard', { replace: true });
+          return;
+        }
+        loadData(session.user.id, session);
+      })
+      .catch((err) => {
+        console.error('Error checking auth session:', err);
+        if (active) {
+          setLoading(false);
+          navigate('/login?redirect=/dashboard', { replace: true });
+        }
+      });
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!active) return;
       setSession(session);
       if (!session) {
         setLoading(false);
-        navigate('/login?redirect=/dashboard', { replace: true });
-        return;
-      }
-      loadData(session.user.id, session);
-    });
-
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSession(session);
-      if (!session) {
         navigate('/login?redirect=/dashboard', { replace: true });
       } else {
         loadData(session.user.id, session);
       }
     });
 
-    return () => subscription.unsubscribe();
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
   }, [navigate]);
 
   async function loadData(userId, currentSession) {
@@ -111,11 +127,15 @@ function Dashboard() {
         activeSession?.user?.user_metadata?.claim_token ||
         '';
       if (pendingToken) {
-        await supabase.rpc('finalize_client_claim', { p_token: pendingToken }).catch(() => {});
+        try {
+          await supabase.rpc('finalize_client_claim', { p_token: pendingToken });
+        } catch (claimErr) {
+          console.warn('Claim finalization skipped:', claimErr);
+        }
         localStorage.removeItem('nips_pending_claim_token');
       }
 
-      const [profileRes, propsRes, subsRes, nypsRes, woRes, blocksRes, invRes] = await Promise.all([
+      const [profileRes, propsRes, subsRes, nypsRes, woRes, blocksRes, invRes] = await Promise.allSettled([
         supabase.from('customer_profiles').select('*').eq('id', userId).maybeSingle(),
         supabase.from('customer_properties').select('*').eq('customer_id', userId).order('created_at', { ascending: false }),
         supabase.from('customer_subscriptions').select('*, subscription_tiers(*)').eq('customer_id', userId),
@@ -125,34 +145,39 @@ function Dashboard() {
         supabase.from('invoices').select('id, invoice_number, total_due, status, issue_date, payment_url, notes').in('status', ['draft', 'sent']).order('created_at', { ascending: false }),
       ]);
 
-      let userProfile = profileRes.data;
+      const settledData = (res) => (res?.status === 'fulfilled' ? res.value?.data ?? null : null);
+      let userProfile = settledData(profileRes);
 
       if (!userProfile && activeSession?.user) {
-        const meta = activeSession.user.user_metadata || {};
-        const { data: createdProfile, error: createErr } = await supabase
-          .from('customer_profiles')
-          .upsert({
-            id: userId,
-            email: activeSession.user.email,
-            first_name: meta.first_name || '',
-            last_name: meta.last_name || '',
-            role: 'client'
-          }, { onConflict: 'id' })
-          .select()
-          .maybeSingle();
+        try {
+          const meta = activeSession.user.user_metadata || {};
+          const { data: createdProfile, error: createErr } = await supabase
+            .from('customer_profiles')
+            .upsert({
+              id: userId,
+              email: activeSession.user.email,
+              first_name: meta.first_name || '',
+              last_name: meta.last_name || '',
+              role: 'client'
+            }, { onConflict: 'id' })
+            .select()
+            .maybeSingle();
 
-        if (!createErr && createdProfile) {
-          userProfile = createdProfile;
+          if (!createErr && createdProfile) {
+            userProfile = createdProfile;
+          }
+        } catch (profileErr) {
+          console.warn('Unable to upsert customer_profiles fallback:', profileErr);
         }
       }
 
       setProfile(userProfile);
-      setProperties(propsRes.data || []);
-      setSubscriptions(subsRes.data || []);
-      setSubmissions(nypsRes.data || []);
-      setWorkOrders(woRes.data || []);
-      setLaborBlocks(blocksRes.data || []);
-      setPendingInvoices(invRes.data || []);
+      setProperties(settledData(propsRes) ?? []);
+      setSubscriptions(settledData(subsRes) ?? []);
+      setSubmissions(settledData(nypsRes) ?? []);
+      setWorkOrders(settledData(woRes) ?? []);
+      setLaborBlocks(settledData(blocksRes) ?? []);
+      setPendingInvoices(settledData(invRes) ?? []);
     } catch (err) {
       console.error('Error loading dashboard data:', err);
     } finally {
@@ -880,24 +905,30 @@ function SupportTab({ userEmail, profile, workOrders = [] }) {
         if (active) setLoadingThread(false);
         return;
       }
-      const { data: conv } = await supabase
-        .from('chat_conversations')
-        .select('id')
-        .eq('visitor_email', userEmail)
-        .order('updated_at', { ascending: false })
-        .limit(1)
-        .maybeSingle();
+      try {
+        const { data: conv } = await supabase
+          .from('chat_conversations')
+          .select('id')
+          .eq('visitor_email', userEmail)
+          .order('updated_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
 
-      if (conv?.id) {
-        if (active) setConversationId(conv.id);
-        const { data: msgs } = await supabase
-          .from('chat_messages')
-          .select('*')
-          .eq('conversation_id', conv.id)
-          .order('created_at', { ascending: true });
-        if (active) setMessages(msgs || []);
+        if (conv?.id) {
+          if (active) setConversationId(conv.id);
+          const { data: msgs } = await supabase
+            .from('chat_messages')
+            .select('*')
+            .eq('conversation_id', conv.id)
+            .order('created_at', { ascending: true });
+          if (active) setMessages(msgs ?? []);
+        }
+      } catch (err) {
+        console.warn('Error loading support thread:', err);
+        if (active) setMessages([]);
+      } finally {
+        if (active) setLoadingThread(false);
       }
-      if (active) setLoadingThread(false);
     }
     loadThread();
     return () => { active = false; };

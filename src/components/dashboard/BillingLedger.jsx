@@ -36,61 +36,72 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId }
       return () => { active = false; };
     }
     async function loadBillingAndVault() {
-      const [{ data: invData }, { data: propsData }, { data: crmInvData }] = await Promise.all([
-        supabase.from('billing_invoices').select('*').eq('customer_id', userId).order('billed_at', { ascending: false }),
-        supabase.from('customer_properties').select('id').eq('customer_id', userId),
-        supabase.from('invoices').select('*, invoice_line_items(*)').order('created_at', { ascending: false }),
-      ]);
+      try {
+        const [invSettled, propsSettled, crmInvSettled] = await Promise.allSettled([
+          supabase.from('billing_invoices').select('*').eq('customer_id', userId).order('billed_at', { ascending: false }),
+          supabase.from('customer_properties').select('id').eq('customer_id', userId),
+          supabase.from('invoices').select('*, invoice_line_items(*)').order('created_at', { ascending: false }),
+        ]);
 
-      const existingInvs = invData || [];
-      const crmNormalized = (crmInvData || [])
-        .filter((ci) => !existingInvs.some((bi) => bi.invoice_number === ci.invoice_number))
-        .map((ci) => {
-          const lineSummary = (ci.invoice_line_items || []).map((li) => li.description).filter(Boolean).join(', ');
-          return {
-            id: `crm-${ci.id}`,
-            crm_invoice_id: ci.id,
-            invoice_number: ci.invoice_number,
-            billed_at: ci.issue_date || ci.created_at,
-            description: lineSummary || ci.notes || `Service Invoice ${ci.invoice_number}`,
-            diagnostic_credit_cents: Math.round(Number(ci.credit_applied || 0) * 100),
-            amount_cents: Math.round(Number(ci.total_due || 0) * 100),
-            status: ci.status === 'paid' ? 'paid' : ci.status,
-            hosted_invoice_url: ci.payment_url || null,
-          };
-        });
+        const settledData = (res) => (res?.status === 'fulfilled' ? res.value?.data ?? [] : []);
+        const existingInvs = settledData(invSettled) ?? [];
+        const propsData = settledData(propsSettled) ?? [];
+        const crmInvData = settledData(crmInvSettled) ?? [];
 
-      const propIds = (propsData || []).map((p) => p.id);
-      let vaultReceipts = [];
+        const crmNormalized = crmInvData
+          .filter((ci) => !existingInvs.some((bi) => bi.invoice_number === ci.invoice_number))
+          .map((ci) => {
+            const lineSummary = (ci.invoice_line_items || []).map((li) => li.description).filter(Boolean).join(', ');
+            return {
+              id: `crm-${ci.id}`,
+              crm_invoice_id: ci.id,
+              invoice_number: ci.invoice_number,
+              billed_at: ci.issue_date || ci.created_at,
+              description: lineSummary || ci.notes || `Service Invoice ${ci.invoice_number}`,
+              diagnostic_credit_cents: Math.round(Number(ci.credit_applied || 0) * 100),
+              amount_cents: Math.round(Number(ci.total_due || 0) * 100),
+              status: ci.status === 'paid' ? 'paid' : ci.status,
+              hosted_invoice_url: ci.payment_url || null,
+            };
+          });
 
-      if (propIds.length > 0) {
-        const { data: recData } = await supabase
-          .from('property_records')
-          .select('*')
-          .in('property_id', propIds)
-          .gt('cost', 0)
-          .order('service_date', { ascending: false });
+        const propIds = propsData.map((p) => p.id);
+        let vaultReceipts = [];
 
-        vaultReceipts = (recData || [])
-          .filter((r) => !existingInvs.some((inv) => inv.invoice_number === `VLT-${r.id.slice(0, 6).toUpperCase()}`))
-          .map((r) => ({
-            id: `vault-${r.id}`,
-            invoice_number: `VLT-${r.id.slice(0, 6).toUpperCase()}`,
-            billed_at: r.service_date,
-            description: `${r.service_type}: ${r.description}`,
-            diagnostic_credit_cents: 0,
-            amount_cents: r.cost,
-            status: 'paid',
-          }));
+        if (propIds.length > 0) {
+          const { data: recData } = await supabase
+            .from('property_records')
+            .select('*')
+            .in('property_id', propIds)
+            .gt('cost', 0)
+            .order('service_date', { ascending: false });
+
+          vaultReceipts = (recData ?? [])
+            .filter((r) => !existingInvs.some((inv) => inv.invoice_number === `VLT-${r.id.slice(0, 6).toUpperCase()}`))
+            .map((r) => ({
+              id: `vault-${r.id}`,
+              invoice_number: `VLT-${r.id.slice(0, 6).toUpperCase()}`,
+              billed_at: r.service_date,
+              description: `${r.service_type}: ${r.description}`,
+              diagnostic_credit_cents: 0,
+              amount_cents: r.cost,
+              status: 'paid',
+            }));
+        }
+
+        const merged = [...crmNormalized, ...existingInvs, ...vaultReceipts].sort(
+          (a, b) => new Date(b.billed_at) - new Date(a.billed_at)
+        );
+        if (active) setInvoices(merged);
+      } catch (err) {
+        console.error('Error loading billing ledger:', err);
+        if (active) setInvoices([]);
+      } finally {
+        if (active) setLoading(false);
       }
-
-      const merged = [...crmNormalized, ...existingInvs, ...vaultReceipts].sort(
-        (a, b) => new Date(b.billed_at) - new Date(a.billed_at)
-      );
-      setInvoices(merged);
-      setLoading(false);
     }
     loadBillingAndVault();
+    return () => { active = false; };
   }, [userId]);
 
   function handleExportCsv() {

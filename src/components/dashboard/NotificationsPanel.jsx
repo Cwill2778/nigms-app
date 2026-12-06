@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useId } from 'react';
 import {
   Bell,
   CreditCard,
@@ -47,6 +47,7 @@ export function NotificationsPanel({ userId, onNavigateNotification }) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const containerRef = useRef(null);
+  const instanceId = useId();
 
   useEffect(() => {
     let active = true;
@@ -57,45 +58,69 @@ export function NotificationsPanel({ userId, onNavigateNotification }) {
       return () => { active = false; };
     }
 
-    supabase
-      .from('client_notifications')
-      .select('*')
-      .order('created_at', { ascending: false })
-      .limit(50)
-      .then(({ data }) => {
+    async function loadNotifications() {
+      try {
+        const { data, error } = await supabase
+          .from('client_notifications')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(50);
         if (!active) return;
-        setNotifications(data || []);
-        setLoading(false);
-      });
-
-    const channel = supabase
-      .channel(`client-notifications-${userId}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'client_notifications',
-          filter: `auth_user_id=eq.${userId}`,
-        },
-        (payload) => {
-          if (!active) return;
-          if (payload.eventType === 'INSERT' && payload.new) {
-            setNotifications((prev) => [payload.new, ...prev.filter((n) => n.id !== payload.new.id)].slice(0, 50));
-          } else if (payload.eventType === 'UPDATE' && payload.new) {
-            setNotifications((prev) => prev.map((n) => (n.id === payload.new.id ? payload.new : n)));
-          } else if (payload.eventType === 'DELETE' && payload.old) {
-            setNotifications((prev) => prev.filter((n) => n.id !== payload.old.id));
-          }
+        if (error) {
+          console.warn('Notifications unavailable:', error.message);
+          setNotifications([]);
+        } else {
+          setNotifications(data ?? []);
         }
-      )
-      .subscribe();
+      } catch (err) {
+        console.warn('Notifications load failed:', err);
+        if (active) setNotifications([]);
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+
+    loadNotifications();
+
+    let channel = null;
+    try {
+      channel = supabase
+        .channel(`client-notifications-${userId}-${instanceId}`)
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'client_notifications',
+            filter: `auth_user_id=eq.${userId}`,
+          },
+          (payload) => {
+            if (!active) return;
+            if (payload.eventType === 'INSERT' && payload.new) {
+              setNotifications((prev) => [payload.new, ...prev.filter((n) => n.id !== payload.new.id)].slice(0, 50));
+            } else if (payload.eventType === 'UPDATE' && payload.new) {
+              setNotifications((prev) => prev.map((n) => (n.id === payload.new.id ? payload.new : n)));
+            } else if (payload.eventType === 'DELETE' && payload.old) {
+              setNotifications((prev) => prev.filter((n) => n.id !== payload.old.id));
+            }
+          }
+        )
+        .subscribe();
+    } catch (err) {
+      console.warn('Notifications realtime subscription failed:', err);
+    }
 
     return () => {
       active = false;
-      supabase.removeChannel(channel);
+      if (channel) {
+        try {
+          supabase.removeChannel(channel);
+        } catch {
+          // Ignore cleanup errors
+        }
+      }
     };
-  }, [userId]);
+  }, [userId, instanceId]);
 
   useEffect(() => {
     if (!open) return;

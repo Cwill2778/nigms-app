@@ -146,14 +146,18 @@ export function SubscriptionManager({
         if (active) setLoadingLedger(false);
         return;
       }
-      const { data } = await supabase
-        .from('labor_hour_transactions')
-        .select('*')
-        .order('created_at', { ascending: false })
-        .limit(25);
-      if (active) {
-        setLaborLedger(data || []);
-        setLoadingLedger(false);
+      try {
+        const { data } = await supabase
+          .from('labor_hour_transactions')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(25);
+        if (active) setLaborLedger(data ?? []);
+      } catch (err) {
+        console.warn('Error loading labor ledger:', err);
+        if (active) setLaborLedger([]);
+      } finally {
+        if (active) setLoadingLedger(false);
       }
     }
     loadLaborLedger();
@@ -161,19 +165,28 @@ export function SubscriptionManager({
   }, [userId]);
 
   useEffect(() => {
-    if (!selectedPropertyId) return;
-    supabase
-      .from('property_seasonal_checklists')
-      .select('item_id, completed')
-      .eq('property_id', selectedPropertyId)
-      .eq('season', activeSeason)
-      .then(({ data }) => {
+    let active = true;
+    if (!selectedPropertyId) return () => { active = false; };
+    async function loadChecklist() {
+      try {
+        const { data } = await supabase
+          .from('property_seasonal_checklists')
+          .select('item_id, completed')
+          .eq('property_id', selectedPropertyId)
+          .eq('season', activeSeason);
+        if (!active) return;
         const map = {};
-        (data || []).forEach((row) => {
+        (data ?? []).forEach((row) => {
           map[row.item_id] = row.completed;
         });
         setCompletedItems(map);
-      });
+      } catch (err) {
+        console.warn('Error loading seasonal checklist:', err);
+        if (active) setCompletedItems({});
+      }
+    }
+    loadChecklist();
+    return () => { active = false; };
   }, [selectedPropertyId, activeSeason]);
 
   async function handleToggleCheck(itemId) {

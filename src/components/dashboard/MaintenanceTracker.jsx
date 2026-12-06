@@ -62,29 +62,40 @@ export function MaintenanceTracker({ workOrders = [], submissions = [], userId, 
   useEffect(() => {
     if (!userId) return;
 
-    const channel = supabase
-      .channel(`client-work-orders-${userId}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'work_orders',
-          filter: `customer_id=eq.${userId}`,
-        },
-        (payload) => {
-          if (payload.eventType === 'UPDATE') {
-            toast.info(`Work Order "${payload.new.title}" was updated!`, {
-              description: `Status is now: ${payload.new.status?.toUpperCase() ?? 'UPDATED'}`,
-            });
+    let channel = null;
+    try {
+      channel = supabase
+        .channel(`client-work-orders-${userId}`)
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'work_orders',
+            filter: `customer_id=eq.${userId}`,
+          },
+          (payload) => {
+            if (payload.eventType === 'UPDATE') {
+              toast.info(`Work Order "${payload.new.title}" was updated!`, {
+                description: `Status is now: ${payload.new.status?.toUpperCase() ?? 'UPDATED'}`,
+              });
+            }
+            onRefreshRef.current?.();
           }
-          onRefreshRef.current?.();
-        }
-      )
-      .subscribe();
+        )
+        .subscribe();
+    } catch (err) {
+      console.warn('Work orders realtime subscription failed:', err);
+    }
 
     return () => {
-      supabase.removeChannel(channel);
+      if (channel) {
+        try {
+          supabase.removeChannel(channel);
+        } catch {
+          // Ignore cleanup errors
+        }
+      }
     };
   }, [userId]);
 

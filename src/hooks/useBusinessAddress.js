@@ -12,16 +12,21 @@ export function useBusinessAddress() {
 
   useEffect(() => {
     let active = true;
-    supabase
-      .from('business_settings')
-      .select('business_address')
-      .eq('id', 'default')
-      .maybeSingle()
-      .then(({ data }) => {
+    async function loadAddress() {
+      try {
+        const { data } = await supabase
+          .from('business_settings')
+          .select('business_address')
+          .eq('id', 'default')
+          .maybeSingle();
         if (!active) return;
         const addr = data?.business_address?.trim();
         if (addr) setBusinessAddress(addr);
-      });
+      } catch {
+        // Keep DEFAULT_BUSINESS_ADDRESS fallback
+      }
+    }
+    loadAddress();
     return () => { active = false; };
   }, []);
 
