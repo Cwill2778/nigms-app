@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
+import { getEasternDateISO } from '../utils/date';
 import { UpcomingPmDuePanel } from '../components/admin/UpcomingPmDuePanel';
 
 const CATEGORIES = ['hvac', 'plumbing', 'electrical', 'structural', 'appliance', 'exterior', 'roofing', 'flooring', 'other'];
@@ -54,9 +55,9 @@ export function AssetsPanel() {
     const installDate = form.install_date || null;
     let nextDue = null;
     if (installDate && form.maintenance_interval_months) {
-      const d = new Date(installDate);
+      const d = new Date(`${installDate}T12:00:00`);
       d.setMonth(d.getMonth() + parseInt(form.maintenance_interval_months));
-      nextDue = d.toISOString().split('T')[0];
+      nextDue = getEasternDateISO(d);
     }
     let docNote = '';
     if (docFile) {
@@ -88,14 +89,14 @@ export function AssetsPanel() {
   }
 
   async function markServiced(id) {
-    const today = new Date().toISOString().split('T')[0];
+    const today = getEasternDateISO();
     const asset = assets.find((a) => a.id === id);
     const interval = asset?.maintenance_interval_months || 6;
     const next = new Date();
     next.setMonth(next.getMonth() + interval);
     await supabase.from('assets').update({
       last_serviced_date: today,
-      next_service_due: next.toISOString().split('T')[0],
+      next_service_due: getEasternDateISO(next),
     }).eq('id', id);
     fetchAssets();
   }

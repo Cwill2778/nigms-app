@@ -3,6 +3,7 @@ import { ShieldCheck, Plus, Search, FileCheck2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { CertifiedRecordBuilder } from './CertifiedRecordBuilder';
 import { resolvePortalProfileId } from '../../utils/portalSync';
+import { getEasternDateISO } from '../../utils/date';
 
 export function PropertyRecordsPanel() {
   const [customers, setCustomers] = useState([]);
@@ -23,7 +24,7 @@ export function PropertyRecordsPanel() {
   const [viewingRecord, setViewingRecord] = useState(null);
   const [logForm, setLogForm] = useState({
     service_type: 'Routine Maintenance',
-    service_date: new Date().toISOString().split('T')[0],
+    service_date: getEasternDateISO(),
     description: '',
     cost: '',
     performed_by: 'Nailed It Property Solutions',
@@ -222,7 +223,7 @@ export function PropertyRecordsPanel() {
       setEditingRecord(null);
       setLogForm({
         service_type: 'Routine Maintenance',
-        service_date: new Date().toISOString().split('T')[0],
+        service_date: getEasternDateISO(),
         description: '',
         cost: '',
         performed_by: 'Nailed It Property Solutions',
@@ -240,7 +241,7 @@ export function PropertyRecordsPanel() {
     setEditingRecord(r);
     setLogForm({
       service_type: r.service_type || 'Routine Maintenance',
-      service_date: (r.service_date || '').split('T')[0] || new Date().toISOString().split('T')[0],
+      service_date: (r.service_date || '').split('T')[0] || getEasternDateISO(),
       description: r.description || '',
       cost: r.cost ? (r.cost / 100).toFixed(2) : '',
       performed_by: formatPerformedBy(r.performed_by),

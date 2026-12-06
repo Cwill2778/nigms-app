@@ -146,21 +146,9 @@ export function SubscriptionManager({
         if (active) setLoadingLedger(false);
         return;
       }
-      const { data: authData } = await supabase.auth.getUser();
-      const email = authData?.user?.email;
-      let customerIdToQuery = userId;
-      if (email) {
-        const { data: crmCust } = await supabase
-          .from('customers')
-          .select('id')
-          .eq('email', email)
-          .maybeSingle();
-        if (crmCust?.id) customerIdToQuery = crmCust.id;
-      }
       const { data } = await supabase
         .from('labor_hour_transactions')
         .select('*')
-        .eq('customer_id', customerIdToQuery)
         .order('created_at', { ascending: false })
         .limit(25);
       if (active) {

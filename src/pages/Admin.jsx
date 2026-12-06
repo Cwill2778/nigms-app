@@ -2734,13 +2734,13 @@ function ContactsPanel() {
         return;
       }
       const { data: signed } = await supabase.storage.from('nyp-attachments').createSignedUrls(uniquePaths, 3600);
-      const resolved = uniquePaths.map((p, idx) => {
-        const signedUrl = signed?.[idx]?.signedUrl;
-        if (signedUrl) return { path: p, url: signedUrl };
-        const { data: pub } = supabase.storage.from('nyp-attachments').getPublicUrl(p);
-        return { path: p, url: pub?.publicUrl || '' };
-      });
-      setSignedAttachments(resolved.filter((item) => item.url));
+      const resolved = uniquePaths
+        .map((p, idx) => {
+          const signedUrl = signed?.[idx]?.signedUrl;
+          return signedUrl ? { path: p, url: signedUrl } : null;
+        })
+        .filter(Boolean);
+      setSignedAttachments(resolved);
     }
     loadAttachments();
   }, [selectedContact]);

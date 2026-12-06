@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { CalendarClock, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
+import { getEasternDateISO } from '../../utils/date';
 
 const TIER_INTERVAL_MONTHS = {
   core: 6,
@@ -50,7 +51,7 @@ export function UpcomingPmDuePanel({ onScheduled }) {
     setLoading(true);
     const cutoff = new Date();
     cutoff.setDate(cutoff.getDate() + 14);
-    const cutoffIso = cutoff.toISOString().split('T')[0];
+    const cutoffIso = getEasternDateISO(cutoff);
 
     const [{ data: subCusts }, { data: propsData }, { data: assetsData }, { data: schedData }] = await Promise.all([
       supabase.from('customers').select('id, first_name, last_name, subscription_tier, subscription_start, created_at').neq('subscription_tier', 'none'),
@@ -80,7 +81,7 @@ export function UpcomingPmDuePanel({ onScheduled }) {
         while (base < now) {
           base.setMonth(base.getMonth() + interval);
         }
-        nextDueStr = base.toISOString().split('T')[0];
+        nextDueStr = getEasternDateISO(base);
       }
       if (nextDueStr <= cutoffIso) {
         const prop = propByOwner[c.id];
@@ -156,9 +157,9 @@ export function UpcomingPmDuePanel({ onScheduled }) {
       if (error) throw error;
 
       // Advance next due date
-      const next = new Date(item.dueDate);
+      const next = new Date(`${item.dueDate}T12:00:00`);
       next.setMonth(next.getMonth() + item.intervalMonths);
-      const nextIso = next.toISOString().split('T')[0];
+      const nextIso = getEasternDateISO(next);
 
       if (item.assetId) {
         await supabase.from('assets').update({ next_service_due: nextIso }).eq('id', item.assetId);

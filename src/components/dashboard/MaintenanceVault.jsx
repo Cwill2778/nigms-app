@@ -9,6 +9,7 @@ import { CharlesSignatureBlock } from './CharlesSignature';
 import { PrintPortal } from '../print/PrintPortal';
 import { triggerPortalPrint } from '../../utils/print';
 import { useBusinessAddress } from '../../hooks/useBusinessAddress';
+import { getEasternDateISO } from '../../utils/date';
 
 export function MaintenanceVault({ properties = [], userProfile }) {
   const [selectedPropertyId, setSelectedPropertyId] = useState('all');
@@ -121,7 +122,7 @@ export function MaintenanceVault({ properties = [], userProfile }) {
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement('a');
     link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `nailed_it_maintenance_vault_${new Date().toISOString().split('T')[0]}.csv`);
+    link.setAttribute('download', `nailed_it_maintenance_vault_${getEasternDateISO()}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
