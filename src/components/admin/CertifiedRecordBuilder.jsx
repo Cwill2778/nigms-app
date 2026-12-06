@@ -7,6 +7,7 @@ import { getEasternDateISO } from '../../utils/date';
 import { PrintPortal } from '../print/PrintPortal';
 import { triggerPortalPrint } from '../../utils/print';
 import { useBusinessAddress } from '../../hooks/useBusinessAddress';
+import { getTierMeta, normalizeTier } from '../../utils/tier';
 
 function formatMoney(cents) {
   if (cents === null || cents === undefined || cents === 0) return 'Included';
@@ -248,7 +249,11 @@ export function CertifiedRecordBuilder({
     + bundle.laborBlocks.reduce((sum, b) => sum + (b.amount_cents || 0), 0);
 
   const activeSub = bundle.subscriptions.find((s) => s.status === 'active') || bundle.subscriptions[0];
-  const planLabel = activeSub?.subscription_tiers?.name || activeSub?.tier_id || bundle.crmCustomer?.subscription_tier || 'Standard Account';
+  const crmTierLabel =
+    bundle.crmCustomer?.subscription_tier && normalizeTier(bundle.crmCustomer.subscription_tier) !== 'none'
+      ? getTierMeta(bundle.crmCustomer.subscription_tier).shortLabel
+      : null;
+  const planLabel = activeSub?.subscription_tiers?.name || activeSub?.tier_id || crmTierLabel || 'Standard Account';
 
   const [isPrinting, setIsPrinting] = useState(false);
   const businessAddress = useBusinessAddress();

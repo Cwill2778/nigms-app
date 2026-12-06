@@ -3,6 +3,7 @@ import { CalendarClock, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
 import { getEasternDateISO } from '../../utils/date';
+import { normalizeTier } from '../../utils/tier';
 
 const TIER_INTERVAL_MONTHS = {
   core: 6,
@@ -71,7 +72,8 @@ export function UpcomingPmDuePanel({ onScheduled }) {
     });
 
     (subCusts || []).forEach((c) => {
-      const interval = TIER_INTERVAL_MONTHS[c.subscription_tier];
+      const tierKey = normalizeTier(c.subscription_tier);
+      const interval = TIER_INTERVAL_MONTHS[tierKey];
       if (!interval) return;
       const existingSched = schedByCustomer[c.id];
       let nextDueStr = existingSched?.next_due_date;
@@ -94,7 +96,7 @@ export function UpcomingPmDuePanel({ onScheduled }) {
           address: prop?.address_line_1 || 'No property linked',
           zone: prop?.zone || '',
           assetId: null,
-          title: `${c.subscription_tier.toUpperCase()} Seasonal PM Visit`,
+          title: `${tierKey.toUpperCase()} Seasonal PM Visit`,
           dueDate: nextDueStr,
           intervalMonths: interval,
           scheduleId: existingSched?.id || null,

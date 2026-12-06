@@ -21,6 +21,7 @@ import { CustomerPropertyHistoryTab } from '../components/admin/CustomerProperty
 import { ChargeClientModal } from '../components/admin/ChargeClientModal';
 import { SERVICE_ZONES, getZoneId } from '../config/serviceZones';
 import { resolvePortalProfileId } from '../utils/portalSync';
+import { normalizeTier, getTierMeta } from '../utils/tier';
 import './Admin.css';
 
 const NAV_GROUPS = [
@@ -812,23 +813,8 @@ function BillingPanel({ subtab, onSubtab, onOpenCustomer }) {
     fetchBilling();
   }
 
-  const tierMeta = {
-    core: { label: 'Core ($49/mo)', price: 49, hours: 0 },
-    advanced: { label: 'Advanced ($129/mo)', price: 129, hours: 5 },
-    premier: { label: 'Premier ($199/mo)', price: 199, hours: 8 },
-    // Legacy fallbacks if old rows exist in DB
-    essential: { label: 'Core / Legacy ($49/mo)', price: 49, hours: 0 },
-    proactive: { label: 'Premier / Legacy ($199/mo)', price: 199, hours: 8 },
-  };
-
-  const normalizeTier = (t) => {
-    if (t === 'essential') return 'core';
-    if (t === 'proactive') return 'premier';
-    return t;
-  };
-
   const filtered = filterTier === 'all' ? customers : customers.filter((c) => normalizeTier(c.subscription_tier) === filterTier);
-  const mrr = customers.reduce((sum, c) => sum + (tierMeta[c.subscription_tier]?.price || 0), 0);
+  const mrr = customers.reduce((sum, c) => sum + getTierMeta(c.subscription_tier).price, 0);
 
   return (
     <>
@@ -935,7 +921,7 @@ function BillingPanel({ subtab, onSubtab, onOpenCustomer }) {
             <thead><tr><th>Name</th><th>Tier</th><th>Monthly</th><th>Banked Hrs</th><th>Since</th><th>Status</th><th>Actions</th></tr></thead>
             <tbody>
               {filtered.map((c) => {
-                const meta = tierMeta[c.subscription_tier] || { label: c.subscription_tier, price: 0, hours: 0 };
+                const meta = getTierMeta(c.subscription_tier);
                 const sinceDate = c.subscription_start || c.created_at;
                 const stripeUrl = c.stripe_customer_id
                   ? `https://dashboard.stripe.com/customers/${c.stripe_customer_id}`
@@ -945,7 +931,7 @@ function BillingPanel({ subtab, onSubtab, onOpenCustomer }) {
                     <td style={{ fontWeight: 600 }}>{c.first_name} {c.last_name}</td>
                     <td><span className="customer-badge" style={{ background: 'var(--accent)' }}>{meta.label}</span></td>
                     <td style={{ fontWeight: 600, color: 'var(--accent)' }}>${meta.price}</td>
-                    <td>{meta.hours} hrs/yr</td>
+                    <td>{meta.annualHours} hrs/yr</td>
                     <td>{sinceDate ? new Date(sinceDate).toLocaleDateString() : '—'}</td>
                     <td><span className="customer-badge" style={{ background: c.status === 'active' ? '#4caf50' : '#999' }}>{c.status}</span></td>
                     <td style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
@@ -1267,6 +1253,7 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
   const [backfillingStripe, setBackfillingStripe] = useState(false);
   const [laborBalanceMap, setLaborBalanceMap] = useState({});
   const [openedAsNew, setOpenedAsNew] = useState(false);
+  const [creditInitialAllotment, setCreditInitialAllotment] = useState(true);
   const [form, setForm] = useState({
     first_name: '', last_name: '', email: '', phone: '', secondary_phone: '',
     mailing_address: '', mailing_city: 'Rome', mailing_state: 'GA', mailing_zip: '',
@@ -1343,6 +1330,7 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
       return;
     }
     const safeEmail = form.email.trim() || `pending-${crypto.randomUUID().slice(0, 8)}@no-email.local`;
+    const canonicalTier = normalizeTier(form.subscription_tier);
     const { data: inserted, error } = await supabase.from('customers').insert({
       first_name: form.first_name.trim(),
       last_name: form.last_name.trim(),
@@ -1355,12 +1343,25 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
       mailing_zip: form.mailing_zip || null,
       role: form.role || 'homeowner',
       status: form.status || 'lead',
-      subscription_tier: form.subscription_tier || 'none',
+      subscription_tier: canonicalTier,
       notes: form.notes || null,
     }).select().single();
     if (error) { toast.error('Error inserting customer: ' + error.message); return; }
 
     let activeCustomer = inserted;
+    const initialHours = getTierMeta(canonicalTier).annualHours;
+    if (creditInitialAllotment && initialHours > 0 && inserted?.id) {
+      const planTitle = canonicalTier === 'premier' ? 'Premier' : 'Advanced';
+      const { error: creditErr } = await supabase.rpc('admin_credit_labor_hours', {
+        p_customer_id: inserted.id,
+        p_hours: initialHours,
+        p_reason: `Initial annual plan allotment (${planTitle})`,
+        p_cost: 0,
+      });
+      if (creditErr) {
+        toast.error(`Client created, but labor hour credit failed: ${creditErr.message}`);
+      }
+    }
     if (form.initial_property_address.trim() && inserted?.id) {
       const propPayload = {
         owner_id: inserted.id,
@@ -1598,6 +1599,7 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
   }
 
   function resetForm() {
+    setCreditInitialAllotment(true);
     setForm({
       first_name: '', last_name: '', email: '', phone: '', secondary_phone: '',
       mailing_address: '', mailing_city: 'Rome', mailing_state: 'GA', mailing_zip: '',
@@ -1636,13 +1638,7 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
   }
 
   function openEdit(customer) {
-    const rawTier = customer.subscription_tier;
-    const canonicalTier =
-      rawTier === 'essential'
-        ? 'core'
-        : rawTier === 'proactive' || rawTier === 'comprehensive'
-          ? 'premier'
-          : rawTier || 'none';
+    const canonicalTier = normalizeTier(customer.subscription_tier);
     setSelected(customer);
     setForm({
       ...customer,
@@ -1659,15 +1655,6 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
 
   const roleColors = { homeowner: 'var(--accent)', landlord: '#4caf50', tenant: '#2196f3' };
   const statusColors = { lead: '#ff9800', active: '#4caf50', inactive: '#9e9e9e', past: '#f44336' };
-  const tierLabels = {
-    none: 'None',
-    core: 'Core ($49/mo)',
-    advanced: 'Advanced ($129/mo)',
-    premier: 'Premier ($199/mo)',
-    essential: 'Core / Legacy',
-    proactive: 'Premier / Legacy',
-    comprehensive: 'Comprehensive',
-  };
 
   const newSignupsCount = customers.filter((c) => !c.admin_first_viewed_at).length;
 
@@ -1809,7 +1796,7 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
                     </div>
                     <div>
                       <span className="text-[10px] uppercase text-[#A0A0A0] block">Plan</span>
-                      <span className="text-white font-semibold truncate block">{tierLabels[c.subscription_tier] || 'None'}</span>
+                      <span className="text-white font-semibold truncate block">{getTierMeta(c.subscription_tier).label}</span>
                     </div>
                     <div>
                       <span className="text-[10px] uppercase text-[#A0A0A0] block">Banked</span>
@@ -1898,7 +1885,7 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
                     </td>
                   )}
                   {view === 'list' && (
-                    <td>{tierLabels[c.subscription_tier]}</td>
+                    <td>{getTierMeta(c.subscription_tier).label}</td>
                   )}
                   <td>
                     <button className="btn-sm" onClick={() => openDetail(c)}>View</button>
@@ -1995,6 +1982,24 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
                     </select>
                   </div>
                 </div>
+                {view === 'add' && getTierMeta(form.subscription_tier).annualHours > 0 && (
+                  <label className="flex items-start gap-2.5 bg-emerald-950/30 border border-emerald-500/30 rounded-xl p-3 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={creditInitialAllotment}
+                      onChange={(e) => setCreditInitialAllotment(e.target.checked)}
+                      className="mt-0.5 w-4 h-4 accent-[#C5A059] shrink-0"
+                    />
+                    <span className="text-xs text-white leading-snug">
+                      <strong className="text-emerald-300">
+                        Credit initial annual labor allotment (+{getTierMeta(form.subscription_tier).annualHours} hrs)
+                      </strong>
+                      <span className="block text-[11px] text-[#CBD5E1] mt-0.5">
+                        Uncheck if you are about to send a Stripe Checkout link that credits hours upon payment.
+                      </span>
+                    </span>
+                  </label>
+                )}
                 <div>
                   <label>Internal Notes</label>
                   <textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Admin-only notes about this customer..." />
@@ -2118,7 +2123,7 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
                         <span className="customer-badge" style={{ background: roleColors[selected.role] }}>{selected.role}</span>
                         <span className="customer-badge" style={{ background: statusColors[selected.status] }}>{selected.status}</span>
                         <span className="customer-badge" style={{ background: 'var(--admin-accent)', color: '#111' }}>
-                          {tierLabels[selected.subscription_tier] || 'No Plan'}
+                          {normalizeTier(selected.subscription_tier) === 'none' ? 'No Plan' : getTierMeta(selected.subscription_tier).label}
                         </span>
                         <span
                           className="customer-badge"
@@ -2322,7 +2327,7 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
                     <div className="detail-field"><span className="detail-label">Phone</span>{selected.phone ? <a href={`tel:${selected.phone}`}>{formatPhone(selected.phone)}</a> : '—'}</div>
                     <div className="detail-field"><span className="detail-label">Secondary</span>{selected.secondary_phone ? formatPhone(selected.secondary_phone) : '—'}</div>
                     <div className="detail-field"><span className="detail-label">Mailing Address</span>{selected.mailing_address ? `${selected.mailing_address}, ${selected.mailing_city || 'Rome'}, ${selected.mailing_state || 'GA'} ${selected.mailing_zip || ''}` : 'No mailing address on file'}</div>
-                    <div className="detail-field"><span className="detail-label">Subscription</span>{tierLabels[selected.subscription_tier]}</div>
+                    <div className="detail-field"><span className="detail-label">Subscription</span>{getTierMeta(selected.subscription_tier).label}</div>
                     <div className="detail-field"><span className="detail-label">Customer Since</span>{new Date(selected.created_at).toLocaleDateString()}</div>
                   </div>
                   {selected.notes && (
@@ -3391,7 +3396,7 @@ function ChatPanel({ adminProfile }) {
                       {lookupResult.phone}
                     </p>
                     <div style={{ display: 'inline-block', padding: '2px 6px', background: 'var(--admin-accent-glow)', border: '1px solid var(--admin-accent)', borderRadius: '2px', fontSize: '0.7rem', color: 'var(--admin-accent)', textTransform: 'uppercase' }}>
-                      {lookupResult.subscription_tier || 'No Plan'}
+                      {normalizeTier(lookupResult.subscription_tier) === 'none' ? 'No Plan' : getTierMeta(lookupResult.subscription_tier).shortLabel}
                     </div>
                   </div>
                 )

@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Radio, MapPin, DollarSign, Wrench, Users, Clock, Navigation, Briefcase } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { SERVICE_ZONES } from '../../config/serviceZones';
+import { getTierMeta } from '../../utils/tier';
 
 const FEED_FILTERS = [
   { id: 'all', label: 'All' },
@@ -91,10 +92,9 @@ export function LiveOpsPanel({ adminProfile, onNavigate }) {
     }, 0);
     setMtdLaborPackCents(packCents);
 
-    const tierPriceCents = { core: 4900, essential: 4900, advanced: 12900, premier: 19900, proactive: 19900 };
     const mrrCents = (subCustData || []).reduce((acc, c) => {
       if (c.subscription_status && c.subscription_status !== 'active') return acc;
-      return acc + (tierPriceCents[c.subscription_tier] || 0);
+      return acc + getTierMeta(c.subscription_tier).priceCents;
     }, 0);
     setActiveSubMrrCents(mrrCents);
 
