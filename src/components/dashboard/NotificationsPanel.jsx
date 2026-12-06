@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useId } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Bell,
   CreditCard,
@@ -266,19 +267,23 @@ export function NotificationsPanel({ userId, onNavigateNotification }) {
 
       {open && (
         <>
-          {/* Mobile Bottom Sheet (< md) */}
-          <div
-            className="md:hidden fixed inset-0 z-[70] bg-black/75 flex items-end print:hidden"
-            onClick={() => setOpen(false)}
-          >
-            <div
-              className="w-full bg-[#111111] border-t border-white/15 rounded-t-2xl max-h-[85dvh] flex flex-col overflow-hidden shadow-2xl"
-              style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              {listBody}
-            </div>
-          </div>
+          {/* Mobile Bottom Sheet (< md) — portaled to body to escape page-fade-in transform */}
+          {typeof document !== 'undefined' &&
+            createPortal(
+              <div
+                className="md:hidden fixed inset-0 z-[70] bg-black/75 flex items-end print:hidden"
+                onClick={() => setOpen(false)}
+              >
+                <div
+                  className="w-full bg-[#111111] border-t border-white/15 rounded-t-2xl max-h-[85dvh] flex flex-col overflow-hidden shadow-2xl"
+                  style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {listBody}
+                </div>
+              </div>,
+              document.body
+            )}
 
           {/* Desktop Popover (>= md) */}
           <div className="hidden md:flex flex-col absolute right-0 mt-2 w-96 max-h-[520px] bg-[#111111] border border-white/15 rounded-2xl shadow-2xl z-50 overflow-hidden print:hidden">

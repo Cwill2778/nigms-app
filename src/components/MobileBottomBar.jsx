@@ -1,7 +1,11 @@
+import { useLocation } from 'react-router-dom';
 import { Phone, Camera } from 'lucide-react';
 import { SITE_CONFIG } from '../config/site';
 
 function MobileBottomBar() {
+  const { pathname } = useLocation();
+  if (pathname === '/dashboard') return null;
+
   return (
     <div className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#111111]/95 backdrop-blur-md border-t border-brand-gold/40 px-3 py-2.5 shadow-[0_-8px_25px_rgba(0,0,0,0.8)]">
       <div className="grid grid-cols-2 gap-2.5 max-w-md mx-auto">

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Home,
@@ -140,7 +141,7 @@ function Dashboard() {
         supabase.from('customer_properties').select('*').eq('customer_id', userId).order('created_at', { ascending: false }),
         supabase.from('customer_subscriptions').select('*, subscription_tiers(*)').eq('customer_id', userId),
         supabase.from('name_your_price').select('*').eq('customer_email', activeSession?.user?.email).order('created_at', { ascending: false }),
-        supabase.from('work_orders').select('*, customer_properties(id, label, address_line1, city)').eq('customer_id', userId).order('created_at', { ascending: false }),
+        supabase.from('work_orders').select('*').eq('customer_id', userId).order('created_at', { ascending: false }),
         supabase.from('labor_block_purchases').select('*').eq('customer_id', userId).eq('status', 'active'),
         supabase.from('invoices').select('id, invoice_number, total_due, status, issue_date, payment_url, notes').in('status', ['draft', 'sent']).order('created_at', { ascending: false }),
       ]);
@@ -464,41 +465,45 @@ function Dashboard() {
         onCreated={() => loadData(session.user.id, session)}
       />
 
-      {/* MOBILE 4-TAB BOTTOM BAR (< md) */}
-      <nav
-        className="md:hidden fixed bottom-0 left-0 right-0 z-50 nips-mobile-bottom-nav bg-[#111111]/95 backdrop-blur border-t border-white/15 grid grid-cols-4 px-1 pt-1.5"
-        style={{ paddingBottom: 'calc(6px + env(safe-area-inset-bottom))' }}
-        aria-label="Client Portal Navigation"
-      >
-        {[
-          { id: 'welcome', label: 'Home', Icon: Home },
-          { id: 'vault', label: 'Vault', Icon: Lock },
-          { id: 'billing', label: 'Billing', Icon: CreditCard },
-        ].map(({ id, label, Icon }) => {
-          const active = tab === id;
-          return (
+      {/* MOBILE 4-TAB BOTTOM BAR (< md) — portaled to body to escape page-fade-in transform */}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <nav
+            className="md:hidden fixed bottom-0 left-0 right-0 z-50 nips-mobile-bottom-nav bg-[#111111]/95 backdrop-blur border-t border-white/15 grid grid-cols-4 px-1 pt-1.5"
+            style={{ paddingBottom: 'calc(6px + env(safe-area-inset-bottom))' }}
+            aria-label="Client Portal Navigation"
+          >
+            {[
+              { id: 'welcome', label: 'Home', Icon: Home },
+              { id: 'vault', label: 'Vault', Icon: Lock },
+              { id: 'billing', label: 'Billing', Icon: CreditCard },
+            ].map(({ id, label, Icon }) => {
+              const active = tab === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => handleSelectTab(id)}
+                  className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold uppercase tracking-wider cursor-pointer ${
+                    active ? 'text-brand-gold' : 'text-[#CBD5E1]'
+                  }`}
+                >
+                  <Icon className="w-5 h-5" />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
             <button
-              key={id}
               type="button"
-              onClick={() => handleSelectTab(id)}
-              className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold uppercase tracking-wider cursor-pointer ${
-                active ? 'text-brand-gold' : 'text-[#CBD5E1]'
-              }`}
+              onClick={() => setShowRequestModal(true)}
+              className="min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold uppercase tracking-wider text-brand-gold cursor-pointer"
             >
-              <Icon className="w-5 h-5" />
-              <span>{label}</span>
+              <Plus className="w-5 h-5" />
+              <span>Request</span>
             </button>
-          );
-        })}
-        <button
-          type="button"
-          onClick={() => setShowRequestModal(true)}
-          className="min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold uppercase tracking-wider text-brand-gold cursor-pointer"
-        >
-          <Plus className="w-5 h-5" />
-          <span>Request</span>
-        </button>
-      </nav>
+          </nav>,
+          document.body
+        )}
     </div>
   );
 }
@@ -640,7 +645,7 @@ function WelcomeTab({ profile, properties, subscriptions, submissions, workOrder
           <span>Message Team</span>
         </button>
         <a
-          href={`tel:${SITE_CONFIG.phone}`}
+          href={SITE_CONFIG.phoneHref}
           className="min-h-[44px] bg-[#161616] border border-white/15 text-white hover:text-brand-gold font-heading font-bold uppercase tracking-wider px-3 py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 no-underline"
         >
           <Phone className="w-4 h-4 text-brand-gold shrink-0" />
