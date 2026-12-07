@@ -43,9 +43,15 @@ function getTypeIcon(type) {
   }
 }
 
-export function NotificationsPanel({ userId, onNavigateNotification }) {
+export function NotificationsPanel({ userId, onNavigateNotification, open: controlledOpen, onOpenChange }) {
   const [notifications, setNotifications] = useState([]);
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen !== undefined ? controlledOpen : internalOpen;
+  const setOpen = (next) => {
+    const resolved = typeof next === 'function' ? next(open) : next;
+    if (controlledOpen === undefined) setInternalOpen(resolved);
+    onOpenChange?.(resolved);
+  };
   const [loading, setLoading] = useState(true);
   const containerRef = useRef(null);
   const instanceId = useId();
@@ -127,12 +133,23 @@ export function NotificationsPanel({ userId, onNavigateNotification }) {
     if (!open) return;
     function handleOutside(e) {
       if (containerRef.current && !containerRef.current.contains(e.target)) {
-        setOpen(false);
+        if (controlledOpen === undefined) setInternalOpen(false);
+        onOpenChange?.(false);
+      }
+    }
+    function handleKeyDown(e) {
+      if (e.key === 'Escape') {
+        if (controlledOpen === undefined) setInternalOpen(false);
+        onOpenChange?.(false);
       }
     }
     document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
-  }, [open]);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [open, controlledOpen, onOpenChange]);
 
   const unreadCount = notifications.filter((n) => !n.read_at).length;
   const badgeText = unreadCount > 99 ? '99+' : String(unreadCount);

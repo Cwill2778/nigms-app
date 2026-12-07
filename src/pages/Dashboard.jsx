@@ -19,6 +19,9 @@ import {
   Trash2,
   Plus,
   Lock,
+  LayoutGrid,
+  ChevronDown,
+  X,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import usePageMeta from '../hooks/usePageMeta';
@@ -66,18 +69,34 @@ function Dashboard() {
   const [globalPropertyId, setGlobalPropertyId] = useState('all');
   const [showRequestModal, setShowRequestModal] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [navMenuOpen, setNavMenuOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
   const accountMenuRef = useRef(null);
+  const navMenuRef = useRef(null);
 
   useEffect(() => {
-    if (!accountMenuOpen) return undefined;
+    if (!accountMenuOpen && !navMenuOpen) return undefined;
     function handleOutsideClick(e) {
-      if (accountMenuRef.current && !accountMenuRef.current.contains(e.target)) {
+      if (accountMenuOpen && accountMenuRef.current && !accountMenuRef.current.contains(e.target)) {
         setAccountMenuOpen(false);
+      }
+      if (navMenuOpen && navMenuRef.current && !navMenuRef.current.contains(e.target)) {
+        setNavMenuOpen(false);
+      }
+    }
+    function handleKeyDown(e) {
+      if (e.key === 'Escape') {
+        setAccountMenuOpen(false);
+        setNavMenuOpen(false);
       }
     }
     document.addEventListener('mousedown', handleOutsideClick);
-    return () => document.removeEventListener('mousedown', handleOutsideClick);
-  }, [accountMenuOpen]);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [accountMenuOpen, navMenuOpen]);
 
   function handleSelectTab(nextTab) {
     setSearchParams({ tab: nextTab }, { replace: true });
@@ -241,6 +260,9 @@ function Dashboard() {
     handleSelectTab(mapped);
   }
 
+  const activeTabObj = TABS.find((t) => t.id === tab) || TABS[0];
+  const ActiveTabIcon = activeTabObj.Icon;
+
   return (
     <div className="w-full bg-[#0A0A0A] min-h-screen overflow-x-hidden">
       {/* FACEBOOK-STYLE STANDALONE PORTAL TOP APP BAR */}
@@ -263,17 +285,137 @@ function Dashboard() {
             </div>
           </div>
 
-          {/* Right: Circular Notifications Bell + Account Avatar/Menu */}
+          {/* Right: Header Tab Menu + Notifications Bell + Account Avatar/Menu */}
           <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+            <div ref={navMenuRef} className="relative print:hidden">
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !navMenuOpen;
+                  setNavMenuOpen(next);
+                  if (next) {
+                    setNotificationsOpen(false);
+                    setAccountMenuOpen(false);
+                  }
+                }}
+                aria-expanded={navMenuOpen}
+                aria-haspopup="menu"
+                aria-label="Portal navigation menu"
+                className={`relative min-h-[44px] h-11 px-3 sm:px-3.5 inline-flex items-center justify-center gap-2 rounded-full border transition-colors cursor-pointer ${
+                  navMenuOpen
+                    ? 'bg-brand-gold/20 border-brand-gold/50 text-brand-gold'
+                    : 'bg-white/10 hover:bg-white/15 border-white/15 text-white hover:text-brand-gold'
+                }`}
+              >
+                <LayoutGrid className="w-4 h-4 shrink-0" />
+                <span className="hidden sm:inline text-xs font-heading font-bold uppercase tracking-wider whitespace-nowrap">
+                  {activeTabObj.label}
+                </span>
+                <ChevronDown className={`w-3.5 h-3.5 shrink-0 transition-transform ${navMenuOpen ? 'rotate-180' : ''}`} />
+                {pendingApprovalsCount > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1.5 rounded-full bg-brand-gold text-[#0A0A0A] text-[10px] font-black font-number flex items-center justify-center ring-2 ring-[#111111] shadow">
+                    {pendingApprovalsCount > 99 ? '99+' : pendingApprovalsCount}
+                  </span>
+                )}
+              </button>
+
+              {navMenuOpen && (
+                <div
+                  role="menu"
+                  aria-label="Client Portal Sections"
+                  className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-24px)] bg-[#111111] border border-white/15 rounded-2xl shadow-2xl z-50 overflow-hidden print:hidden"
+                >
+                  <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-white/10">
+                    <div className="flex items-center gap-2">
+                      <ActiveTabIcon className="w-4 h-4 text-brand-gold" />
+                      <h3 className="m-0 text-sm font-heading font-bold uppercase tracking-wider text-white">
+                        Portal Sections
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setNavMenuOpen(false)}
+                      aria-label="Close portal menu"
+                      className="min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded-lg bg-white/5 text-[#CBD5E1] hover:text-white cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <div className="py-1.5 max-h-[70dvh] overflow-y-auto divide-y divide-white/5">
+                    {TABS.map((t) => {
+                      const isActive = tab === t.id;
+                      const TabIcon = t.Icon;
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            handleSelectTab(t.id);
+                            setNavMenuOpen(false);
+                          }}
+                          className={`w-full text-left px-4 py-3 flex items-center justify-between gap-3 transition-colors cursor-pointer min-h-[48px] ${
+                            isActive
+                              ? 'bg-brand-gold/15 text-brand-gold border-l-2 border-brand-gold'
+                              : 'text-[#CBD5E1] hover:text-white hover:bg-white/[0.04]'
+                          }`}
+                        >
+                          <span className="flex items-center gap-3 min-w-0">
+                            <span className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border ${
+                              isActive
+                                ? 'bg-brand-gold/20 border-brand-gold/40 text-brand-gold'
+                                : 'bg-[#0A0A0A] border-white/10 text-brand-gold'
+                            }`}>
+                              <TabIcon className="w-4 h-4" />
+                            </span>
+                            <span className={`text-xs font-heading uppercase tracking-wider truncate ${isActive ? 'font-bold text-brand-gold' : 'font-semibold text-white'}`}>
+                              {t.label}
+                            </span>
+                          </span>
+                          <span className="flex items-center gap-1.5 shrink-0">
+                            {t.id === 'tracker' && pendingApprovalsCount > 0 && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-black font-number bg-brand-gold text-[#0A0A0A]">
+                                {pendingApprovalsCount}
+                              </span>
+                            )}
+                            {t.id === 'properties' && properties.length > 0 && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-white/10 text-white/80">
+                                {properties.length}
+                              </span>
+                            )}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+
             <NotificationsPanel
               userId={session.user.id}
+              open={notificationsOpen}
+              onOpenChange={(next) => {
+                setNotificationsOpen(next);
+                if (next) {
+                  setNavMenuOpen(false);
+                  setAccountMenuOpen(false);
+                }
+              }}
               onNavigateNotification={handleNotificationNav}
             />
 
             <div ref={accountMenuRef} className="relative">
               <button
                 type="button"
-                onClick={() => setAccountMenuOpen((v) => !v)}
+                onClick={() => {
+                  const next = !accountMenuOpen;
+                  setAccountMenuOpen(next);
+                  if (next) {
+                    setNavMenuOpen(false);
+                    setNotificationsOpen(false);
+                  }
+                }}
                 aria-label="Account menu"
                 aria-expanded={accountMenuOpen}
                 className="min-h-[44px] min-w-[44px] w-11 h-11 rounded-full bg-brand-gold/20 hover:bg-brand-gold/30 border border-brand-gold/50 text-brand-gold font-heading font-bold text-sm flex items-center justify-center transition-colors cursor-pointer"
@@ -382,39 +524,6 @@ function Dashboard() {
               </button>
             </div>
           </div>
-        </div>
-
-          {/* TAB NAVIGATION PILLS (Desktop >= md, compact scroll strip on < md) */}
-        <div className="flex overflow-x-auto md:flex-wrap gap-2 mb-6 border-b border-white/10 pb-4">
-          {TABS.map((t) => {
-            const isActive = tab === t.id;
-            const TabIcon = t.Icon;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => handleSelectTab(t.id)}
-                className={`font-heading font-bold uppercase tracking-wider px-3.5 py-2 rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap text-[11px] cursor-pointer ${
-                  isActive
-                    ? 'bg-brand-gold text-[#0A0A0A] shadow-md'
-                    : 'text-[#CBD5E1] hover:text-white bg-[#111111] hover:bg-[#161616] border border-white/10'
-                }`}
-              >
-                <TabIcon className="w-4 h-4 shrink-0" />
-                <span>{t.label}</span>
-                {t.id === 'tracker' && pendingApprovalsCount > 0 && (
-                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-black font-number ${isActive ? 'bg-[#0A0A0A] text-brand-gold' : 'bg-brand-gold text-[#0A0A0A]'}`}>
-                    {pendingApprovalsCount}
-                  </span>
-                )}
-                {t.id === 'properties' && properties.length > 0 && (
-                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono ${isActive ? 'bg-[#0A0A0A] text-brand-gold' : 'bg-white/10 text-white/80'}`}>
-                    {properties.length}
-                  </span>
-                )}
-              </button>
-            );
-          })}
         </div>
 
         {/* ACTIVE TAB CONTENT CONTAINER */}

@@ -3,7 +3,7 @@ import { useLocation, useNavigate, Link } from 'react-router-dom';
 import {
   LayoutDashboard, Inbox, Wrench, Users, ShieldCheck, Box, CreditCard,
   UserCog, FileText, Settings as SettingsIcon, ExternalLink, Search, X, Trash2, UserPlus, Radio, BarChart2,
-  Eye, EyeOff, Bell, Copy, MoreHorizontal, Phone, MapPin, ArrowLeft
+  Eye, EyeOff, Bell, Copy, Phone, MapPin, ArrowLeft, LayoutGrid, ChevronDown, LogOut
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../lib/supabase';
@@ -79,12 +79,17 @@ function Admin() {
   const [error, setError] = useState('');
   const [pushEnabled, setPushEnabled] = useState(() => typeof Notification !== 'undefined' && Notification.permission === 'granted');
   const [newLeadCount, setNewLeadCount] = useState(0);
-  const [moreDrawerOpen, setMoreDrawerOpen] = useState(false);
+  const [navMenuOpen, setNavMenuOpen] = useState(false);
+  const [alertsOpen, setAlertsOpen] = useState(false);
+  const navMenuRef = useRef(null);
+  const alertsRef = useRef(null);
 
   const pathSegments = location.pathname.replace(/^\/admin\/?/, '').split('/').filter(Boolean);
   const tab = VALID_TABS.has(pathSegments[0]) ? pathSegments[0] : 'live-ops';
   const subtab = pathSegments[1] || '';
-  const activeNavLabel = NAV_GROUPS.flatMap((g) => g.items).find((i) => i.id === tab)?.label || 'Command Center';
+  const activeNavItem = NAV_GROUPS.flatMap((g) => g.items).find((i) => i.id === tab);
+  const activeNavLabel = activeNavItem?.label || 'Command Center';
+  const ActiveNavIcon = activeNavItem?.icon || LayoutGrid;
 
   function goToTab(nextTab, nextSubtab = '') {
     navigate(nextSubtab ? `/admin/${nextTab}/${nextSubtab}` : `/admin/${nextTab}`);
@@ -146,10 +151,27 @@ function Admin() {
       if (searchRef.current && !searchRef.current.contains(e.target)) {
         setSearchOpen(false);
       }
+      if (navMenuOpen && navMenuRef.current && !navMenuRef.current.contains(e.target)) {
+        setNavMenuOpen(false);
+      }
+      if (alertsOpen && alertsRef.current && !alertsRef.current.contains(e.target)) {
+        setAlertsOpen(false);
+      }
+    }
+    function handleKeyDown(e) {
+      if (e.key === 'Escape') {
+        setSearchOpen(false);
+        setNavMenuOpen(false);
+        setAlertsOpen(false);
+      }
     }
     document.addEventListener('mousedown', handleOutsideClick);
-    return () => document.removeEventListener('mousedown', handleOutsideClick);
-  }, []);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [navMenuOpen, alertsOpen]);
 
   // Global header search across customers, quotes, and contact forms
   useEffect(() => {
@@ -336,80 +358,17 @@ function Admin() {
 
   return (
     <div className="admin admin-shell">
-      {/* SIDEBAR (Desktop >= lg) */}
-      <div className="admin-sidebar">
-        <div style={{ padding: '24px', borderBottom: '1px solid var(--admin-border)' }}>
-          <h2 style={{ margin: '0 0 16px 0', fontSize: '1.2rem', color: 'var(--admin-accent)' }}>COMMAND CENTER</h2>
-          <div className="admin-user-info" style={{ marginBottom: '16px' }}>
-            <p className="admin-user-name" style={{ fontSize: '0.9rem', margin: '0 0 4px 0', fontWeight: 'bold' }}>{adminProfile?.first_name} {adminProfile?.last_name}</p>
-            <div className="admin-user-details" style={{ display: 'flex', flexDirection: 'column', gap: '2px', fontSize: '0.75rem', color: 'var(--admin-text-sub)' }}>
-              <span>EMP-{adminProfile?.employee_id}</span>
-            </div>
-          </div>
-          <span className="admin-status-badge" style={{ display: 'inline-block', fontSize: '0.75rem', padding: '4px 8px', background: 'rgba(76, 175, 80, 0.2)', color: '#4caf50', borderRadius: '4px', border: '1px solid #4caf50' }}>🟢 Online</span>
-        </div>
-        
-        <div style={{ flex: 1, padding: '16px 0', overflowY: 'auto' }}>
-          {NAV_GROUPS.map((group) => (
-            <div key={group.label} style={{ marginBottom: '16px' }}>
-              <div style={{ padding: '4px 24px 6px', fontSize: '0.68rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '1.2px', color: 'var(--admin-text-sub)', opacity: 0.7 }}>
-                {group.label}
-              </div>
-              {group.items.map((item) => {
-                const Icon = item.icon;
-                const active = tab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    onClick={() => goToTab(item.id)}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '10px',
-                      width: '100%',
-                      textAlign: 'left',
-                      padding: '10px 24px',
-                      background: active ? 'var(--admin-accent-glow)' : 'transparent',
-                      border: 'none',
-                      borderLeft: active ? '4px solid var(--admin-accent)' : '4px solid transparent',
-                      borderRadius: '0',
-                      color: active ? 'var(--admin-text)' : 'var(--admin-text-sub)',
-                      boxShadow: 'none',
-                      fontFamily: 'var(--heading)',
-                      fontSize: '0.85rem',
-                      textTransform: 'uppercase',
-                      letterSpacing: '1px',
-                      cursor: 'pointer',
-                      marginBottom: '2px',
-                      transition: 'all 0.2s',
-                    }}
-                  >
-                    <Icon size={15} />
-                    <span>{item.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          ))}
-        </div>
-        <div style={{ padding: '20px 24px', borderTop: '1px solid var(--admin-border)' }}>
-          <button className="btn-sm btn-sm--danger" onClick={handleLogout} disabled={loggingOut} style={{ width: '100%' }}>
-            {loggingOut ? 'Logging out...' : 'Logout'}
-          </button>
-        </div>
-      </div>
-
       {/* MAIN CONTENT AREA */}
       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', background: 'var(--admin-bg)' }}>
         {/* Slim Sticky Top Utility Bar */}
-        <div className="admin-top-bar">
-          <div className="admin-mobile-title">
-            <span>{activeNavLabel}</span>
-            {newLeadCount > 0 && (
-              <span style={{ background: 'var(--admin-accent)', color: '#111', fontSize: '0.68rem', fontWeight: 800, padding: '2px 7px', borderRadius: '999px' }}>
-                {newLeadCount}
-              </span>
-            )}
+        <div className="admin-top-bar print:hidden" style={{ gap: '10px', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+            <span style={{ fontFamily: 'var(--heading)', fontSize: '0.95rem', fontWeight: 700, color: 'var(--admin-accent)', textTransform: 'uppercase', letterSpacing: '0.08em', whiteSpace: 'nowrap' }}>
+              Command Center
+            </span>
+            <span className="hidden sm:inline text-xs text-[#A0A0A0] font-mono">
+              {adminProfile?.first_name} {adminProfile?.last_name}
+            </span>
           </div>
           <form
             ref={searchRef}
@@ -425,7 +384,7 @@ function Admin() {
                 goToTab('crm');
               }
             }}
-            style={{ position: 'relative', flex: '1 1 260px', maxWidth: '420px' }}
+            style={{ position: 'relative', flex: '1 1 220px', maxWidth: '420px' }}
           >
             <Search size={14} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--admin-text-sub)' }} />
             <input
@@ -465,37 +424,219 @@ function Admin() {
               </div>
             )}
           </form>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-            {!pushEnabled && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            {/* Header Navigation Menu Trigger + Popover */}
+            <div ref={navMenuRef} className="relative">
               <button
                 type="button"
-                className="btn-sm"
-                onClick={enableDispatchAlerts}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.75rem' }}
+                onClick={() => {
+                  const next = !navMenuOpen;
+                  setNavMenuOpen(next);
+                  if (next) {
+                    setAlertsOpen(false);
+                    setSearchOpen(false);
+                  }
+                }}
+                aria-expanded={navMenuOpen}
+                aria-haspopup="menu"
+                aria-label="Admin navigation menu"
+                className={`relative min-h-[44px] h-11 px-3 sm:px-3.5 inline-flex items-center justify-center gap-2 rounded-full border transition-colors cursor-pointer ${
+                  navMenuOpen
+                    ? 'bg-[#C5A059]/20 border-[#C5A059]/60 text-[#C5A059]'
+                    : 'bg-white/10 hover:bg-white/15 border-white/15 text-white hover:text-[#C5A059]'
+                }`}
               >
-                <Bell size={13} />
-                <span>Enable Alerts</span>
+                <LayoutGrid className="w-4 h-4 shrink-0" />
+                <span className="hidden sm:inline text-xs font-bold uppercase tracking-wider whitespace-nowrap">
+                  {activeNavLabel}
+                </span>
+                <ChevronDown className={`w-3.5 h-3.5 shrink-0 transition-transform ${navMenuOpen ? 'rotate-180' : ''}`} />
+                {newLeadCount > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1.5 rounded-full bg-[#C5A059] text-[#0A0A0A] text-[10px] font-black flex items-center justify-center ring-2 ring-[#111111] shadow">
+                    {newLeadCount > 99 ? '99+' : newLeadCount}
+                  </span>
+                )}
               </button>
-            )}
-            {newLeadCount > 0 && (
+
+              {navMenuOpen && (
+                <div
+                  role="menu"
+                  aria-label="Admin Modules"
+                  className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-24px)] bg-[#111111] border border-white/15 rounded-2xl shadow-2xl z-50 overflow-hidden"
+                >
+                  <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-white/10">
+                    <div className="flex items-center gap-2">
+                      <ActiveNavIcon className="w-4 h-4 text-[#C5A059]" />
+                      <h3 className="m-0 text-sm font-bold uppercase tracking-wider text-white">
+                        Admin Modules
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setNavMenuOpen(false)}
+                      aria-label="Close navigation menu"
+                      className="min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded-lg bg-white/5 text-[#CBD5E1] hover:text-white cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <div className="py-2 max-h-[72dvh] overflow-y-auto space-y-2">
+                    {NAV_GROUPS.map((group) => (
+                      <div key={group.label}>
+                        <div className="px-4 py-1 text-[10px] font-bold uppercase tracking-widest text-[#9CA3AF]">
+                          {group.label}
+                        </div>
+                        <div className="divide-y divide-white/5">
+                          {group.items.map((item) => {
+                            const Icon = item.icon;
+                            const active = tab === item.id;
+                            return (
+                              <button
+                                key={item.id}
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  goToTab(item.id);
+                                  setNavMenuOpen(false);
+                                }}
+                                className={`w-full text-left px-4 py-2.5 flex items-center justify-between gap-3 transition-colors cursor-pointer min-h-[44px] ${
+                                  active
+                                    ? 'bg-[#C5A059]/15 text-[#C5A059] border-l-2 border-[#C5A059]'
+                                    : 'text-[#CBD5E1] hover:text-white hover:bg-white/[0.04]'
+                                }`}
+                              >
+                                <span className="flex items-center gap-3 min-w-0">
+                                  <span className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border ${
+                                    active
+                                      ? 'bg-[#C5A059]/20 border-[#C5A059]/40 text-[#C5A059]'
+                                      : 'bg-[#0A0A0A] border-white/10 text-[#C5A059]'
+                                  }`}>
+                                    <Icon size={15} />
+                                  </span>
+                                  <span className={`text-xs uppercase tracking-wider truncate ${active ? 'font-bold text-[#C5A059]' : 'font-semibold text-white'}`}>
+                                    {item.label}
+                                  </span>
+                                </span>
+                                {item.id === 'inbox' && newLeadCount > 0 && (
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-[#C5A059] text-[#0A0A0A]">
+                                    {newLeadCount}
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Notification Bell + Popover */}
+            <div ref={alertsRef} className="relative">
               <button
                 type="button"
-                className="btn-sm"
-                onClick={() => { setNewLeadCount(0); goToTab('inbox', 'quotes'); }}
-                style={{ background: 'var(--admin-accent)', color: '#111', fontWeight: 700 }}
+                onClick={() => {
+                  const next = !alertsOpen;
+                  setAlertsOpen(next);
+                  if (next) {
+                    setNavMenuOpen(false);
+                    setSearchOpen(false);
+                  }
+                }}
+                aria-expanded={alertsOpen}
+                aria-haspopup="menu"
+                aria-label={`Dispatch notifications${newLeadCount > 0 ? ` (${newLeadCount} new)` : ''}`}
+                className={`relative min-h-[44px] min-w-[44px] w-11 h-11 inline-flex items-center justify-center rounded-full border transition-colors cursor-pointer ${
+                  alertsOpen
+                    ? 'bg-[#C5A059]/20 border-[#C5A059]/50 text-[#C5A059]'
+                    : 'bg-white/10 hover:bg-white/15 border-white/15 text-white hover:text-[#C5A059]'
+                }`}
               >
-                {newLeadCount} New {newLeadCount === 1 ? 'Lead' : 'Leads'}
+                <Bell className="w-5 h-5" />
+                {newLeadCount > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1.5 rounded-full bg-red-600 text-white text-[11px] font-bold flex items-center justify-center ring-2 ring-[#111111] shadow">
+                    {newLeadCount > 99 ? '99+' : newLeadCount}
+                  </span>
+                )}
               </button>
-            )}
+
+              {alertsOpen && (
+                <div
+                  role="menu"
+                  aria-label="Dispatch Alerts"
+                  className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-24px)] bg-[#111111] border border-white/15 rounded-2xl shadow-2xl z-50 overflow-hidden"
+                >
+                  <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-white/10">
+                    <h3 className="m-0 text-sm font-bold uppercase tracking-wider text-white">
+                      Dispatch Alerts
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => setAlertsOpen(false)}
+                      aria-label="Close alerts"
+                      className="min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded-lg bg-white/5 text-[#CBD5E1] hover:text-white cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <div className="p-4 space-y-3">
+                    {newLeadCount > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNewLeadCount(0);
+                          setAlertsOpen(false);
+                          goToTab('inbox', 'quotes');
+                        }}
+                        className="w-full min-h-[44px] px-3 py-2.5 rounded-xl bg-[#C5A059]/15 border border-[#C5A059]/40 text-left text-xs text-white flex items-center justify-between gap-2 cursor-pointer"
+                      >
+                        <span className="font-bold">{newLeadCount} New Budget {newLeadCount === 1 ? 'Quote' : 'Quotes'}</span>
+                        <span className="text-[#C5A059] font-bold uppercase">Open Inbox &rarr;</span>
+                      </button>
+                    ) : (
+                      <p className="text-xs text-[#9CA3AF] m-0">
+                        No unread quote alerts right now.
+                      </p>
+                    )}
+                    {!pushEnabled && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          enableDispatchAlerts();
+                          setAlertsOpen(false);
+                        }}
+                        className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold uppercase tracking-wider text-[#C5A059] cursor-pointer flex items-center justify-center gap-2"
+                      >
+                        <Bell size={14} />
+                        <span>Enable Browser Push Alerts</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
             <Link
               to="/"
               target="_blank"
               rel="noopener noreferrer"
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', color: 'var(--admin-accent)', textDecoration: 'none', fontWeight: 600 }}
+              className="hidden md:inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#C5A059] hover:underline px-2"
             >
               <span>View Site</span>
-              <ExternalLink size={14} />
+              <ExternalLink size={13} />
             </Link>
+            <button
+              type="button"
+              onClick={handleLogout}
+              disabled={loggingOut}
+              title="Sign Out"
+              aria-label="Sign Out"
+              className="min-h-[44px] min-w-[44px] w-11 h-11 inline-flex items-center justify-center rounded-full bg-white/10 hover:bg-red-950/50 border border-white/15 text-[#CBD5E1] hover:text-red-300 transition-colors cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
           </div>
         </div>
 
@@ -525,102 +666,6 @@ function Admin() {
           </div>
         </div>
       </div>
-
-      {/* MOBILE BOTTOM TAB BAR (< lg) */}
-      <nav className="admin-mobile-bottom-bar nips-mobile-bottom-nav" aria-label="Admin Mobile Navigation">
-        {[
-          { id: 'live-ops', label: 'Ops', icon: Radio },
-          { id: 'crm', label: 'CRM', icon: Users },
-          { id: 'dispatch', label: 'Jobs', icon: Wrench },
-          { id: 'billing', label: 'Billing', icon: CreditCard },
-        ].map((item) => {
-          const Icon = item.icon;
-          const isActive = tab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => { setMoreDrawerOpen(false); goToTab(item.id); }}
-              className={`admin-mobile-bottom-btn${isActive ? ' admin-mobile-bottom-btn--active' : ''}`}
-            >
-              <Icon size={18} />
-              <span>{item.label}</span>
-            </button>
-          );
-        })}
-        <button
-          type="button"
-          onClick={() => setMoreDrawerOpen((v) => !v)}
-          className={`admin-mobile-bottom-btn${moreDrawerOpen || !['live-ops', 'crm', 'dispatch', 'billing'].includes(tab) ? ' admin-mobile-bottom-btn--active' : ''}`}
-        >
-          <MoreHorizontal size={18} />
-          <span>More</span>
-        </button>
-      </nav>
-
-      {/* MOBILE "MORE" SLIDE-UP DRAWER */}
-      {moreDrawerOpen && (
-        <div
-          className="nips-mobile-drawer fixed inset-0 z-[60] bg-black/75 flex items-end lg:hidden"
-          onClick={() => setMoreDrawerOpen(false)}
-        >
-          <div
-            className="w-full bg-[#111111] border-t border-white/15 rounded-t-2xl p-5 max-h-[80dvh] overflow-y-auto space-y-4"
-            style={{ paddingBottom: 'calc(20px + env(safe-area-inset-bottom))' }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between border-b border-white/10 pb-3">
-              <div>
-                <h3 className="m-0 text-sm font-bold text-[#C5A059] uppercase tracking-wider">All Admin Modules</h3>
-                <p className="m-0 text-xs text-[#A0A0A0]">{adminProfile?.first_name} {adminProfile?.last_name} · EMP-{adminProfile?.employee_id}</p>
-              </div>
-              <button type="button" className="btn-sm" onClick={() => setMoreDrawerOpen(false)}>
-                <X size={16} />
-              </button>
-            </div>
-            <div className="grid grid-cols-2 gap-2.5">
-              {[
-                { id: 'inbox', label: 'Inbox & Chat', icon: Inbox },
-                { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-                { id: 'analytics', label: 'Analytics', icon: BarChart2 },
-                { id: 'records', label: 'Property Records', icon: ShieldCheck },
-                { id: 'assets', label: 'PM & Assets', icon: Box },
-                { id: 'team', label: 'Team', icon: UserCog },
-                { id: 'content', label: 'Content', icon: FileText },
-                { id: 'settings', label: 'Settings', icon: SettingsIcon },
-              ].map((m) => {
-                const MIcon = m.icon;
-                const active = tab === m.id;
-                return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => { setMoreDrawerOpen(false); goToTab(m.id); }}
-                    className={`min-h-[48px] flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-left text-xs font-bold uppercase tracking-wider cursor-pointer ${
-                      active
-                        ? 'border-[#C5A059] bg-[#C5A059]/20 text-white'
-                        : 'border-white/10 bg-[#0A0A0A] text-[#CBD5E1]'
-                    }`}
-                  >
-                    <MIcon size={16} className="text-[#C5A059] shrink-0" />
-                    <span className="truncate">{m.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-            <div className="pt-2 border-t border-white/10 flex gap-2">
-              <button
-                type="button"
-                className="btn-sm btn-sm--danger flex-1"
-                onClick={() => { setMoreDrawerOpen(false); handleLogout(); }}
-                disabled={loggingOut}
-              >
-                {loggingOut ? 'Logging out...' : 'Logout'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
 
   );
