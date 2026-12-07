@@ -121,9 +121,15 @@ function computeTimesheetTotals(entries = [], adjustments = [], hourlyRate = 0) 
 export function PrintableTimesheetSheet({
   timesheet,
   clientName,
+  clientAccountNumber = '',
   businessAddress = DEFAULT_BUSINESS_ADDRESS,
   checkSignedUrl = '',
 }) {
+  const resolvedAccountNumber =
+    clientAccountNumber ||
+    timesheet?.client_account_number ||
+    timesheet?.customers?.account_number ||
+    '—';
   const mode = timesheet?.template_mode === 'client' ? 'client' : 'standard';
   const entries = Array.isArray(timesheet?.entries) ? timesheet.entries : [];
   const adjustments = Array.isArray(timesheet?.adjustments) ? timesheet.adjustments : [];
@@ -198,6 +204,9 @@ export function PrintableTimesheetSheet({
             <div style={{ marginTop: '4px', fontSize: '10.5px' }}>
               <div style={{ fontWeight: 800, fontSize: '12px', marginBottom: '2px' }}>{clientName}</div>
               <div>
+                <strong>Client Account #:</strong> {resolvedAccountNumber}
+              </div>
+              <div>
                 <strong>Cycle:</strong> {timesheet?.cycle_label || 'Weekend'}
               </div>
               <div>
@@ -207,7 +216,7 @@ export function PrintableTimesheetSheet({
           ) : (
             <div style={{ marginTop: '4px', fontSize: '10.5px' }}>
               <div>
-                <strong>ID:</strong> {timesheet?.timesheet_code || '—'}
+                <strong>Client Account #:</strong> {resolvedAccountNumber}
               </div>
               <div>
                 <strong>Client:</strong> {clientName}
@@ -449,6 +458,8 @@ export function LegacyWeeklyTimesheet({ customer, properties = [] }) {
 
   const [editingId, setEditingId] = useState(null);
   const [timesheetCode, setTimesheetCode] = useState(() => generateTimesheetCode());
+  const [clientAccountInput, setClientAccountInput] = useState(() => customer?.account_number || '');
+  const [searchQuery, setSearchQuery] = useState('');
   const [templateMode, setTemplateMode] = useState('standard');
   const [cycleLabel, setCycleLabel] = useState('Weekday');
   const [weekEnding, setWeekEnding] = useState(() => getEasternDateISO());
@@ -472,7 +483,7 @@ export function LegacyWeeklyTimesheet({ customer, properties = [] }) {
     setLoadingList(true);
     const { data, error } = await supabase
       .from('legacy_timesheets')
-      .select('*')
+      .select('*, customers(account_number)')
       .eq('customer_id', customerId)
       .order('week_ending', { ascending: false })
       .order('created_at', { ascending: false });
@@ -523,6 +534,7 @@ export function LegacyWeeklyTimesheet({ customer, properties = [] }) {
   function startNewTimesheet() {
     setEditingId(null);
     setTimesheetCode(generateTimesheetCode());
+    setClientAccountInput(customer?.account_number || '');
     setTemplateMode('standard');
     setCycleLabel('Weekday');
     setWeekEnding(getEasternDateISO());
@@ -542,6 +554,7 @@ export function LegacyWeeklyTimesheet({ customer, properties = [] }) {
   function openSavedTimesheet(ts) {
     setEditingId(ts.id);
     setTimesheetCode(ts.timesheet_code);
+    setClientAccountInput(ts.customers?.account_number || customer?.account_number || '');
     setTemplateMode(ts.template_mode === 'client' ? 'client' : 'standard');
     setCycleLabel(ts.cycle_label || 'Weekday');
     setWeekEnding(ts.week_ending || getEasternDateISO());
@@ -674,8 +687,62 @@ export function LegacyWeeklyTimesheet({ customer, properties = [] }) {
     .map((p) => formatPropertyAddress(p))
     .filter(Boolean);
 
+  function handleExportCsv() {
+    if (filteredSavedList.length === 0) {
+      toast.info('No timesheets to export.');
+      return;
+    }
+    const headers = [
+      'Client Account #',
+      'Week Ending',
+      'Cycle',
+      'Mode',
+      'Total Hours',
+      'Hourly Rate ($)',
+      'Gross Pay ($)',
+      'Net Total ($)',
+      'Payment Method',
+      'Status',
+    ];
+    const rows = filteredSavedList.map((ts) => [
+      ts.customers?.account_number || customer?.account_number || '—',
+      ts.week_ending || '',
+      ts.cycle_label || '',
+      ts.template_mode || 'standard',
+      Number(ts.total_hours || 0).toFixed(2),
+      Number(ts.hourly_rate || 0).toFixed(2),
+      Number(ts.gross_pay || 0).toFixed(2),
+      Number(ts.net_total || 0).toFixed(2),
+      ts.payment_method || 'Check',
+      ts.status || 'draft',
+    ]);
+    const csv = [headers, ...rows]
+      .map((r) => r.map((cell) => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(','))
+      .join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `timesheets-${(customer?.account_number || 'client').replace(/[^a-zA-Z0-9_-]/g, '')}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  const filteredSavedList = savedList.filter((ts) => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    const acct = (ts.customers?.account_number || customer?.account_number || '').toLowerCase();
+    return (
+      acct.includes(q) ||
+      (ts.week_ending || '').toLowerCase().includes(q) ||
+      (ts.cycle_label || '').toLowerCase().includes(q) ||
+      (ts.status || '').toLowerCase().includes(q)
+    );
+  });
+
   const currentSheetObject = {
     timesheet_code: timesheetCode,
+    client_account_number: clientAccountInput || customer?.account_number || '',
     template_mode: templateMode,
     cycle_label: cycleLabel,
     week_ending: weekEnding,
@@ -699,62 +766,102 @@ export function LegacyWeeklyTimesheet({ customer, properties = [] }) {
           <div className="flex items-center gap-2">
             <Clock className="w-4 h-4 text-[#C5A059]" />
             <h3 className="m-0 text-sm font-bold uppercase tracking-wider text-white">
-              Saved Weekly Timesheets ({savedList.length})
+              Saved Weekly Timesheets ({filteredSavedList.length})
             </h3>
           </div>
-          <button
-            type="button"
-            onClick={startNewTimesheet}
-            className="btn-sm min-h-[40px] flex items-center gap-1.5"
-          >
-            <Plus size={14} /> New Timesheet
-          </button>
+          <div className="flex items-center gap-2 flex-wrap">
+            {savedList.length > 0 && (
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search Client Account #, date, cycle..."
+                aria-label="Search timesheets by Client Account #"
+                className="min-h-[40px] bg-[#111111] border border-white/15 rounded-lg px-3 py-1.5 text-base sm:text-xs text-white placeholder:text-[#64748B]"
+              />
+            )}
+            {filteredSavedList.length > 0 && (
+              <button
+                type="button"
+                onClick={handleExportCsv}
+                className="btn-sm min-h-[40px] flex items-center gap-1.5"
+              >
+                Export CSV
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={startNewTimesheet}
+              className="btn-sm min-h-[40px] flex items-center gap-1.5"
+            >
+              <Plus size={14} /> New Timesheet
+            </button>
+          </div>
         </div>
 
         {loadingList ? (
           <p className="text-xs text-[#9CA3AF] m-0">Loading saved timesheets...</p>
-        ) : savedList.length === 0 ? (
+        ) : filteredSavedList.length === 0 ? (
           <p className="text-xs text-[#9CA3AF] m-0">
-            No saved timesheets for {clientName} yet. Fill out the sheet below and click Save Draft or Finalize.
+            {savedList.length === 0
+              ? `No saved timesheets for ${clientName} yet. Fill out the sheet below and click Save Draft or Finalize.`
+              : 'No saved timesheets match your search.'}
           </p>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-            {savedList.map((ts) => {
-              const active = editingId === ts.id;
-              return (
-                <button
-                  key={ts.id}
-                  type="button"
-                  onClick={() => openSavedTimesheet(ts)}
-                  className={`text-left p-3 rounded-lg border transition-colors cursor-pointer min-h-[56px] ${
-                    active
-                      ? 'bg-[#C5A059]/15 border-[#C5A059]'
-                      : 'bg-[#111111] border-white/10 hover:border-white/25'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-mono font-bold text-[#C5A059]">{ts.timesheet_code}</span>
-                    <span
-                      className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded ${
-                        ts.status === 'paid'
-                          ? 'bg-emerald-500/20 text-emerald-300'
-                          : ts.status === 'finalized'
-                            ? 'bg-sky-500/20 text-sky-300'
-                            : 'bg-white/10 text-[#CBD5E1]'
-                      }`}
+          <div className="overflow-x-auto">
+            <table className="admin-table">
+              <thead>
+                <tr>
+                  <th>Client Account #</th>
+                  <th>Week Ending</th>
+                  <th>Cycle</th>
+                  <th>Hours</th>
+                  <th>Net Total</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredSavedList.map((ts) => {
+                  const active = editingId === ts.id;
+                  const acctDisplay = ts.customers?.account_number || customer?.account_number || '—';
+                  return (
+                    <tr
+                      key={ts.id}
+                      style={{ background: active ? 'rgba(197, 160, 89, 0.12)' : 'transparent' }}
                     >
-                      {ts.status}
-                    </span>
-                  </div>
-                  <div className="text-xs text-white font-semibold mt-1">
-                    WE {ts.week_ending} &middot; {ts.cycle_label}
-                  </div>
-                  <div className="text-[11px] text-[#9CA3AF] mt-0.5 font-number">
-                    {Number(ts.total_hours || 0).toFixed(2)} hrs &middot; ${Number(ts.net_total || 0).toFixed(2)}
-                  </div>
-                </button>
-              );
-            })}
+                      <td className="font-mono font-bold text-[#C5A059] whitespace-nowrap">{acctDisplay}</td>
+                      <td className="whitespace-nowrap">{ts.week_ending}</td>
+                      <td>{ts.cycle_label}</td>
+                      <td className="font-number">{Number(ts.total_hours || 0).toFixed(2)} hrs</td>
+                      <td className="font-number font-bold">${Number(ts.net_total || 0).toFixed(2)}</td>
+                      <td>
+                        <span
+                          className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded ${
+                            ts.status === 'paid'
+                              ? 'bg-emerald-500/20 text-emerald-300'
+                              : ts.status === 'finalized'
+                                ? 'bg-sky-500/20 text-sky-300'
+                                : 'bg-white/10 text-[#CBD5E1]'
+                          }`}
+                        >
+                          {ts.status}
+                        </span>
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          onClick={() => openSavedTimesheet(ts)}
+                          className="btn-sm min-h-[36px]"
+                        >
+                          {active ? 'Editing' : 'Open'}
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         )}
       </div>
@@ -825,13 +932,15 @@ export function LegacyWeeklyTimesheet({ customer, properties = [] }) {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <div>
             <label className="block text-[11px] font-bold uppercase tracking-wider text-[#9CA3AF] mb-1">
-              Timesheet ID
+              Client Account #
             </label>
             <input
               type="text"
-              value={timesheetCode}
-              onChange={(e) => setTimesheetCode(e.target.value)}
-              className="w-full min-h-[44px] bg-[#111111] border border-white/15 rounded-lg px-3 py-2 text-base sm:text-sm text-white font-mono"
+              value={clientAccountInput}
+              readOnly={Boolean(customer?.account_number)}
+              onChange={(e) => setClientAccountInput(e.target.value)}
+              placeholder="e.g., 1010-9634 (or blank)"
+              className="w-full min-h-[44px] bg-[#111111] border border-white/15 rounded-lg px-3 py-2 text-base sm:text-sm text-[#C5A059] font-mono font-bold"
             />
           </div>
           <div>
@@ -1136,6 +1245,7 @@ export function LegacyWeeklyTimesheet({ customer, properties = [] }) {
           <PrintableTimesheetSheet
             timesheet={currentSheetObject}
             clientName={clientName}
+            clientAccountNumber={clientAccountInput || customer?.account_number || ''}
             businessAddress={businessInfo.business_address}
             checkSignedUrl={checkSignedUrl}
           />

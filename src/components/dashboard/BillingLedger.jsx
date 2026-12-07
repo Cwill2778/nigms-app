@@ -655,7 +655,9 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId, 
               >
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-mono font-bold text-brand-gold">{ts.timesheet_code}</span>
+                    <span className="text-xs font-mono font-bold text-brand-gold">
+                      {profile?.account_number || '—'}
+                    </span>
                     <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300">
                       {ts.status}
                     </span>
@@ -693,6 +695,7 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId, 
               userEmail ||
               'Client'
             }
+            clientAccountNumber={profile?.account_number || ''}
             businessAddress={businessAddress}
           />
         </PrintPortal>
