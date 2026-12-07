@@ -3,7 +3,7 @@ import { useLocation, useNavigate, Link } from 'react-router-dom';
 import {
   LayoutDashboard, Inbox, Wrench, Users, ShieldCheck, Box, CreditCard,
   UserCog, FileText, Settings as SettingsIcon, ExternalLink, Search, X, Trash2, UserPlus, Radio, BarChart2,
-  Eye, EyeOff, Bell, Copy, Phone, MapPin, ArrowLeft, LayoutGrid, ChevronDown, LogOut
+  Eye, EyeOff, Copy, Phone, MapPin, ArrowLeft, LayoutGrid, ChevronDown, LogOut
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../lib/supabase';
@@ -19,6 +19,8 @@ import { GlobalInvoicesTab } from '../components/admin/GlobalInvoicesTab';
 import { CustomerWorkOrdersTab } from '../components/admin/CustomerWorkOrdersTab';
 import { CustomerPropertyHistoryTab } from '../components/admin/CustomerPropertyHistoryTab';
 import { ChargeClientModal } from '../components/admin/ChargeClientModal';
+import { AdminMessagesMenu, AdminNotificationsMenu } from '../components/admin/AdminTopBarMenus';
+import { markAdminChatSeen } from '../utils/adminChatSync';
 import { SERVICE_ZONES, getZoneId } from '../config/serviceZones';
 import { resolvePortalProfileId } from '../utils/portalSync';
 import { normalizeTier, getTierMeta } from '../utils/tier';
@@ -79,10 +81,13 @@ function Admin() {
   const [error, setError] = useState('');
   const [pushEnabled, setPushEnabled] = useState(() => typeof Notification !== 'undefined' && Notification.permission === 'granted');
   const [newLeadCount, setNewLeadCount] = useState(0);
+  const [unreadChatCount, setUnreadChatCount] = useState(0);
   const [navMenuOpen, setNavMenuOpen] = useState(false);
+  const [messagesOpen, setMessagesOpen] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
+  const [selectedChatConvoId, setSelectedChatConvoId] = useState(null);
+  const [focusCustomerId, setFocusCustomerId] = useState(null);
   const navMenuRef = useRef(null);
-  const alertsRef = useRef(null);
 
   const pathSegments = location.pathname.replace(/^\/admin\/?/, '').split('/').filter(Boolean);
   const tab = VALID_TABS.has(pathSegments[0]) ? pathSegments[0] : 'live-ops';
@@ -154,15 +159,11 @@ function Admin() {
       if (navMenuOpen && navMenuRef.current && !navMenuRef.current.contains(e.target)) {
         setNavMenuOpen(false);
       }
-      if (alertsOpen && alertsRef.current && !alertsRef.current.contains(e.target)) {
-        setAlertsOpen(false);
-      }
     }
     function handleKeyDown(e) {
       if (e.key === 'Escape') {
         setSearchOpen(false);
         setNavMenuOpen(false);
-        setAlertsOpen(false);
       }
     }
     document.addEventListener('mousedown', handleOutsideClick);
@@ -171,7 +172,7 @@ function Admin() {
       document.removeEventListener('mousedown', handleOutsideClick);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [navMenuOpen, alertsOpen]);
+  }, [navMenuOpen]);
 
   // Global header search across customers, quotes, and contact forms
   useEffect(() => {
@@ -433,6 +434,7 @@ function Admin() {
                   const next = !navMenuOpen;
                   setNavMenuOpen(next);
                   if (next) {
+                    setMessagesOpen(false);
                     setAlertsOpen(false);
                     setSearchOpen(false);
                   }
@@ -451,9 +453,9 @@ function Admin() {
                   {activeNavLabel}
                 </span>
                 <ChevronDown className={`w-3.5 h-3.5 shrink-0 transition-transform ${navMenuOpen ? 'rotate-180' : ''}`} />
-                {newLeadCount > 0 && (
+                {(newLeadCount + unreadChatCount) > 0 && (
                   <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1.5 rounded-full bg-[#C5A059] text-[#0A0A0A] text-[10px] font-black flex items-center justify-center ring-2 ring-[#111111] shadow">
-                    {newLeadCount > 99 ? '99+' : newLeadCount}
+                    {(newLeadCount + unreadChatCount) > 99 ? '99+' : (newLeadCount + unreadChatCount)}
                   </span>
                 )}
               </button>
@@ -517,9 +519,9 @@ function Admin() {
                                     {item.label}
                                   </span>
                                 </span>
-                                {item.id === 'inbox' && newLeadCount > 0 && (
+                                {item.id === 'inbox' && (unreadChatCount + newLeadCount) > 0 && (
                                   <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-[#C5A059] text-[#0A0A0A]">
-                                    {newLeadCount}
+                                    {(unreadChatCount + newLeadCount) > 99 ? '99+' : (unreadChatCount + newLeadCount)}
                                   </span>
                                 )}
                               </button>
@@ -533,90 +535,58 @@ function Admin() {
               )}
             </div>
 
-            {/* Notification Bell + Popover */}
-            <div ref={alertsRef} className="relative">
-              <button
-                type="button"
-                onClick={() => {
-                  const next = !alertsOpen;
-                  setAlertsOpen(next);
-                  if (next) {
-                    setNavMenuOpen(false);
-                    setSearchOpen(false);
-                  }
-                }}
-                aria-expanded={alertsOpen}
-                aria-haspopup="menu"
-                aria-label={`Dispatch notifications${newLeadCount > 0 ? ` (${newLeadCount} new)` : ''}`}
-                className={`relative min-h-[44px] min-w-[44px] w-11 h-11 inline-flex items-center justify-center rounded-full border transition-colors cursor-pointer ${
-                  alertsOpen
-                    ? 'bg-[#C5A059]/20 border-[#C5A059]/50 text-[#C5A059]'
-                    : 'bg-white/10 hover:bg-white/15 border-white/15 text-white hover:text-[#C5A059]'
-                }`}
-              >
-                <Bell className="w-5 h-5" />
-                {newLeadCount > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1.5 rounded-full bg-red-600 text-white text-[11px] font-bold flex items-center justify-center ring-2 ring-[#111111] shadow">
-                    {newLeadCount > 99 ? '99+' : newLeadCount}
-                  </span>
-                )}
-              </button>
+            {/* Live Chat Messages Button + Popover / Mobile Sheet */}
+            <AdminMessagesMenu
+              open={messagesOpen}
+              onOpenChange={(next) => {
+                setMessagesOpen(next);
+                if (next) {
+                  setAlertsOpen(false);
+                  setNavMenuOpen(false);
+                  setSearchOpen(false);
+                }
+              }}
+              onUnreadCountChange={setUnreadChatCount}
+              onOpenThread={(convoId) => {
+                setSelectedChatConvoId(convoId);
+                goToTab('inbox', 'chat');
+              }}
+              onViewAllChats={() => {
+                setSelectedChatConvoId(null);
+                goToTab('inbox', 'chat');
+              }}
+            />
 
-              {alertsOpen && (
-                <div
-                  role="menu"
-                  aria-label="Dispatch Alerts"
-                  className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-24px)] bg-[#111111] border border-white/15 rounded-2xl shadow-2xl z-50 overflow-hidden"
-                >
-                  <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-white/10">
-                    <h3 className="m-0 text-sm font-bold uppercase tracking-wider text-white">
-                      Dispatch Alerts
-                    </h3>
-                    <button
-                      type="button"
-                      onClick={() => setAlertsOpen(false)}
-                      aria-label="Close alerts"
-                      className="min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded-lg bg-white/5 text-[#CBD5E1] hover:text-white cursor-pointer"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-                  <div className="p-4 space-y-3">
-                    {newLeadCount > 0 ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setNewLeadCount(0);
-                          setAlertsOpen(false);
-                          goToTab('inbox', 'quotes');
-                        }}
-                        className="w-full min-h-[44px] px-3 py-2.5 rounded-xl bg-[#C5A059]/15 border border-[#C5A059]/40 text-left text-xs text-white flex items-center justify-between gap-2 cursor-pointer"
-                      >
-                        <span className="font-bold">{newLeadCount} New Budget {newLeadCount === 1 ? 'Quote' : 'Quotes'}</span>
-                        <span className="text-[#C5A059] font-bold uppercase">Open Inbox &rarr;</span>
-                      </button>
-                    ) : (
-                      <p className="text-xs text-[#9CA3AF] m-0">
-                        No unread quote alerts right now.
-                      </p>
-                    )}
-                    {!pushEnabled && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          enableDispatchAlerts();
-                          setAlertsOpen(false);
-                        }}
-                        className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold uppercase tracking-wider text-[#C5A059] cursor-pointer flex items-center justify-center gap-2"
-                      >
-                        <Bell size={14} />
-                        <span>Enable Browser Push Alerts</span>
-                      </button>
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
+            {/* Admin Notifications Bell + Popover / Mobile Sheet */}
+            <AdminNotificationsMenu
+              open={alertsOpen}
+              onOpenChange={(next) => {
+                setAlertsOpen(next);
+                if (next) {
+                  setMessagesOpen(false);
+                  setNavMenuOpen(false);
+                  setSearchOpen(false);
+                }
+              }}
+              pushEnabled={pushEnabled}
+              onEnablePush={enableDispatchAlerts}
+              onNewLeadCountChange={setNewLeadCount}
+              onNavigateAlert={(item) => {
+                if (item.work_order_id || item.kind === 'work_order_updated') {
+                  goToTab('dispatch');
+                } else if (item.customer_id) {
+                  setFocusCustomerId(item.customer_id);
+                  if (item.customer_query) setGlobalSearch(item.customer_query);
+                  goToTab('crm');
+                } else if (item.kind === 'lead_submitted') {
+                  goToTab('inbox', item.metadata?.source === 'contact_submissions' ? 'contacts' : 'quotes');
+                } else if (['subscription_paid', 'labor_pack_purchased', 'diagnostic_paid'].includes(item.kind)) {
+                  goToTab('billing', item.metadata?.invoice_id ? 'invoices' : '');
+                } else {
+                  goToTab('live-ops');
+                }
+              }}
+            />
 
             <Link
               to="/"
@@ -645,8 +615,24 @@ function Admin() {
             {tab === 'live-ops' && <LiveOpsPanel adminProfile={adminProfile} onNavigate={goToTab} />}
             {tab === 'dashboard' && <DashboardPanel adminProfile={adminProfile} onNavigate={goToTab} />}
             {tab === 'analytics' && <SiteAnalyticsPanel />}
-            {tab === 'inbox' && <InboxPanel adminProfile={adminProfile} subtab={subtab} onSubtab={(s) => goToTab('inbox', s)} />}
-            {tab === 'crm' && <CustomersPanel initialSearch={globalSearch} currentAdmin={adminProfile} />}
+            {tab === 'inbox' && (
+              <InboxPanel
+                adminProfile={adminProfile}
+                subtab={subtab}
+                onSubtab={(s) => goToTab('inbox', s)}
+                unreadChatCount={unreadChatCount}
+                initialConvoId={selectedChatConvoId}
+                onClearInitialConvo={() => setSelectedChatConvoId(null)}
+              />
+            )}
+            {tab === 'crm' && (
+              <CustomersPanel
+                initialSearch={globalSearch}
+                currentAdmin={adminProfile}
+                focusCustomerId={focusCustomerId}
+                onClearFocusCustomer={() => setFocusCustomerId(null)}
+              />
+            )}
             {tab === 'records' && <PropertyRecordsPanel />}
             {tab === 'assets' && <AssetsPanel />}
             {tab === 'dispatch' && <WorkOrdersPanel />}
@@ -770,7 +756,7 @@ function DashboardPanel({ adminProfile, onNavigate }) {
 }
 
 // Inbox Panel — Unified Communications (Chat + Contacts + Quotes)
-function InboxPanel({ adminProfile, subtab, onSubtab }) {
+function InboxPanel({ adminProfile, subtab, onSubtab, unreadChatCount = 0, initialConvoId = null, onClearInitialConvo }) {
   const inboxTab = ['chat', 'quotes', 'contacts'].includes(subtab) ? subtab : 'chat';
 
   return (
@@ -778,7 +764,7 @@ function InboxPanel({ adminProfile, subtab, onSubtab }) {
       <h2>Inbox</h2>
       <div className="admin-subtabs">
         {[
-          { id: 'chat', label: 'Chat' },
+          { id: 'chat', label: 'Chat', badge: unreadChatCount },
           { id: 'quotes', label: 'Quotes' },
           { id: 'contacts', label: 'Contact Forms' },
         ].map((t) => (
@@ -787,12 +773,23 @@ function InboxPanel({ adminProfile, subtab, onSubtab }) {
             className={`admin-subtab${inboxTab === t.id ? ' admin-subtab--active' : ''}`}
             onClick={() => onSubtab?.(t.id)}
           >
-            {t.label}
+            <span>{t.label}</span>
+            {t.badge > 0 && (
+              <span className="ml-1.5 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1.5 rounded-full bg-red-600 text-white text-[10px] font-bold">
+                {t.badge > 99 ? '99+' : t.badge}
+              </span>
+            )}
           </button>
         ))}
       </div>
       <div style={{ marginTop: '16px', minWidth: 0 }}>
-        {inboxTab === 'chat' && <ChatPanel adminProfile={adminProfile} />}
+        {inboxTab === 'chat' && (
+          <ChatPanel
+            adminProfile={adminProfile}
+            initialConvoId={initialConvoId}
+            onClearInitialConvo={onClearInitialConvo}
+          />
+        )}
         {inboxTab === 'quotes' && <QuotesPanel />}
         {inboxTab === 'contacts' && <ContactsPanel />}
       </div>
@@ -1279,7 +1276,7 @@ function formatPhone(raw) {
 }
 
 // Customers Panel — full CRUD for customers + properties + invoices + labor ledger
-function CustomersPanel({ initialSearch = '', currentAdmin }) {
+function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = null, onClearFocusCustomer }) {
   const [customers, setCustomers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [properties, setProperties] = useState([]);
@@ -1364,6 +1361,17 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
     });
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    if (!focusCustomerId || customers.length === 0) return;
+    const match = customers.find((c) => c.id === focusCustomerId);
+    if (match) {
+      Promise.resolve().then(() => {
+        openDetail(match);
+        onClearFocusCustomer?.();
+      });
+    }
+  }, [focusCustomerId, customers]);
 
   async function fetchProperties(customerId) {
     const { data } = await supabase.from('properties').select('*').eq('owner_id', customerId).order('created_at', { ascending: false });
@@ -3305,7 +3313,7 @@ function SettingsPanel() {
 }
 
 // Chat Panel
-function ChatPanel({ adminProfile }) {
+function ChatPanel({ adminProfile, initialConvoId = null, onClearInitialConvo }) {
   const [conversations, setConversations] = useState([]);
   const [loadingConvos, setLoadingConvos] = useState(true);
   const [activeConvo, setActiveConvo] = useState(null);
@@ -3347,6 +3355,14 @@ function ChatPanel({ adminProfile }) {
     return () => { supabase.removeChannel(channel); };
   }, []);
 
+  useEffect(() => {
+    if (!initialConvoId) return;
+    Promise.resolve().then(() => {
+      openConvo(initialConvoId);
+      onClearInitialConvo?.();
+    });
+  }, [initialConvoId]);
+
   async function fetchConversations() {
     const { data, error } = await supabase
       .from('chat_conversations')
@@ -3379,7 +3395,10 @@ function ChatPanel({ adminProfile }) {
       setChatError(`Could not load messages: ${error.message}`);
       setMessages([]);
     } else {
-      setMessages(data || []);
+      const rows = data || [];
+      setMessages(rows);
+      const latestIso = rows[rows.length - 1]?.created_at || new Date().toISOString();
+      markAdminChatSeen(id, latestIso);
     }
     setLoadingMessages(false);
     
@@ -3411,6 +3430,7 @@ function ChatPanel({ adminProfile }) {
     }
 
     await supabase.from('chat_conversations').update({ updated_at: new Date().toISOString() }).eq('id', activeConvo);
+    markAdminChatSeen(activeConvo, new Date().toISOString());
     setReply('');
   }
 
