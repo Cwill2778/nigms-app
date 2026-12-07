@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
 import { getEasternDateISO } from '../utils/date';
 import { UpcomingPmDuePanel } from '../components/admin/UpcomingPmDuePanel';
+import { formatPropertyAddress } from '../utils/propertyLabel';
 
 const CATEGORIES = ['hvac', 'plumbing', 'electrical', 'structural', 'appliance', 'exterior', 'roofing', 'flooring', 'other'];
 const CONDITIONS = ['good', 'fair', 'poor', 'failed', 'unknown'];
@@ -34,7 +35,7 @@ export function AssetsPanel() {
     setLoading(true);
     const { data } = await supabase
       .from('assets')
-      .select('*, properties(address_line_1, zone, owner_id, customers:owner_id(first_name, last_name))')
+      .select('*, properties(*, customers:owner_id(first_name, last_name))')
       .order('next_service_due', { ascending: true, nullsFirst: false });
     setAssets(data || []);
     setLoading(false);
@@ -46,7 +47,7 @@ export function AssetsPanel() {
   }
 
   async function fetchProperties(customerId) {
-    const { data } = await supabase.from('properties').select('id, address_line_1, zone').eq('owner_id', customerId);
+    const { data } = await supabase.from('properties').select('*').eq('owner_id', customerId);
     setProperties(data || []);
   }
 
@@ -159,7 +160,7 @@ export function AssetsPanel() {
               <label>Property *</label>
               <select value={form.property_id} onChange={(e) => setForm({ ...form, property_id: e.target.value })} required>
                 <option value="">Select property</option>
-                {properties.map((p) => <option key={p.id} value={p.id}>{p.address_line_1} — {p.zone}</option>)}
+                {properties.map((p) => <option key={p.id} value={p.id}>{formatPropertyAddress(p)} — {p.zone}</option>)}
               </select>
             </div>
           </div>
@@ -248,7 +249,7 @@ export function AssetsPanel() {
               <tr key={a.id}>
                 <td style={{ fontWeight: 600 }}>{a.name}</td>
                 <td>{a.category}</td>
-                <td>{a.properties?.address_line_1 || '—'}</td>
+                <td>{a.properties ? formatPropertyAddress(a.properties) : '—'}</td>
                 <td><span className="customer-badge" style={{ background: CONDITION_COLORS[a.condition] }}>{a.condition}</span></td>
                 <td style={{ color: isOverdue(a.next_service_due) ? '#f44336' : isDueSoon(a.next_service_due) ? '#ff9800' : 'var(--text-sub)', fontWeight: isOverdue(a.next_service_due) ? 700 : 400 }}>
                   {a.next_service_due || '—'}

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Clock, CalendarDays, Check, CheckCircle2, Wrench } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
+import { formatPropertyAddress } from '../../utils/propertyLabel';
 
 const TIERS_DATA = [
   {
@@ -504,7 +505,7 @@ export function SubscriptionManager({
               >
                 {properties.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.label || p.address_line1}
+                    {formatPropertyAddress(p)}
                   </option>
                 ))}
               </select>

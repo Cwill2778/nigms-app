@@ -3,6 +3,7 @@ import { Home, Wrench, Plus, Pencil, Trash2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 import { AuditBarcode } from './AuditBarcode';
+import { formatPropertyAddress } from '../../utils/propertyLabel';
 
 const EQUIPMENT_CATEGORIES = [
   'HVAC & Air Handler',
@@ -212,7 +213,7 @@ export function PropertyAssetRegistry({ properties = [], globalPropertyId }) {
           >
             {properties.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.label || p.address_line1} ({p.city})
+                {formatPropertyAddress(p)} ({p.city})
               </option>
             ))}
           </select>
@@ -380,7 +381,7 @@ export function PropertyAssetRegistry({ properties = [], globalPropertyId }) {
                   {editingItem ? 'Edit Equipment Asset' : 'Register Equipment Asset'}
                 </h3>
                 <p className="text-xs text-[#CBD5E1] mt-0.5">
-                  {selectedProperty.address_line1}
+                  {formatPropertyAddress(selectedProperty)}
                 </p>
               </div>
               <button

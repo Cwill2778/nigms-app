@@ -3,6 +3,7 @@ import { ShieldCheck, Plus, Search, FileCheck2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { CertifiedRecordBuilder } from './CertifiedRecordBuilder';
 import { resolvePortalProfileId } from '../../utils/portalSync';
+import { formatPropertyAddress, formatPropertyOption } from '../../utils/propertyLabel';
 import { getEasternDateISO } from '../../utils/date';
 
 export function PropertyRecordsPanel() {
@@ -94,7 +95,7 @@ export function PropertyRecordsPanel() {
     setLoadingFeed(true);
     const { data } = await supabase
       .from('property_records')
-      .select('*, customer_properties(address_line1, city)')
+      .select('*, customer_properties(*)')
       .order('service_date', { ascending: false })
       .limit(30);
     setRecentFeed(data || []);
@@ -119,7 +120,14 @@ export function PropertyRecordsPanel() {
     const combined = [...(portalProps || [])];
     for (const cp of crmProps || []) {
       const addr = cp.address_line_1 || '';
-      if (!combined.some((p) => (p.address_line1 || '').toLowerCase() === addr.toLowerCase())) {
+      const unit = (cp.unit_label || '').trim().toLowerCase();
+      if (
+        !combined.some(
+          (p) =>
+            (p.address_line1 || '').toLowerCase() === addr.toLowerCase() &&
+            (p.unit_label || '').trim().toLowerCase() === unit
+        )
+      ) {
         combined.push({
           ...cp,
           address_line1: addr,
@@ -165,20 +173,30 @@ export function PropertyRecordsPanel() {
       return null;
     }
 
-    const { data: addrMatch } = await supabase
+    const crmUnit = (crmProp.unit_label || '').trim().toLowerCase();
+    const { data: addrMatches } = await supabase
       .from('customer_properties')
-      .select('id')
+      .select('*')
       .eq('customer_id', portalId)
-      .ilike('address_line1', (crmProp.address_line_1 || '').trim())
-      .limit(1)
-      .maybeSingle();
+      .ilike('address_line1', (crmProp.address_line_1 || '').trim());
+    const addrMatch = (addrMatches || []).find(
+      (cp) => (cp.unit_label || '').trim().toLowerCase() === crmUnit
+    );
     if (addrMatch?.id) return addrMatch.id;
 
+    const unitLabel = (crmProp.unit_label || '').trim();
+    const buildingName = (crmProp.building_name || '').trim();
     const { data: createdPortalProp, error: createErr } = await supabase
       .from('customer_properties')
       .insert({
         customer_id: portalId,
-        label: crmProp.zone ? `${crmProp.zone} Property` : 'Primary',
+        label: buildingName && unitLabel
+          ? `${buildingName} • ${unitLabel}`
+          : unitLabel
+            ? `${crmProp.zone ? `${crmProp.zone} ` : ''}${unitLabel}`
+            : crmProp.zone
+              ? `${crmProp.zone} Property`
+              : 'Primary',
         address_line1: crmProp.address_line_1,
         address_line2: crmProp.address_line_2 || null,
         city: crmProp.city || 'Rome',
@@ -186,6 +204,9 @@ export function PropertyRecordsPanel() {
         zip: crmProp.zip_code || '30161',
         area: crmProp.zone || null,
         notes: crmProp.notes || null,
+        property_type: crmProp.property_type === 'multi_unit' ? 'multi_unit' : 'single_family',
+        unit_label: unitLabel || null,
+        building_name: buildingName || null,
       })
       .select('id')
       .single();
@@ -351,7 +372,7 @@ export function PropertyRecordsPanel() {
           <label>Select Property</label>
           <select value={selectedPropertyId} onChange={(e) => setSelectedPropertyId(e.target.value)} disabled={!selectedCustomerId} style={{ width: '100%', padding: '8px', background: 'var(--admin-bg)', color: 'var(--text)', border: '1px solid var(--border)' }}>
             <option value="">{mode === 'builder' ? '-- All Properties on Account --' : '-- Choose Property --'}</option>
-            {properties.map((p) => <option key={p.id} value={p.id}>{p.address_line1}, {p.city}</option>)}
+            {properties.map((p) => <option key={p.id} value={p.id}>{formatPropertyOption(p, true)}</option>)}
           </select>
         </div>
       </div>
@@ -395,7 +416,7 @@ export function PropertyRecordsPanel() {
                   {filteredFeed.map((r) => (
                     <tr key={r.id}>
                       <td>{new Date(r.service_date).toLocaleDateString()}</td>
-                      <td>{r.customer_properties?.address_line1 || '—'}</td>
+                      <td>{formatPropertyAddress(r.customer_properties) || '—'}</td>
                       <td><span style={{ padding: '2px 8px', background: 'var(--admin-panel)', borderRadius: '10px', fontSize: '0.75rem', color: 'var(--accent)' }}>{r.service_type}</span></td>
                       <td>{r.description}</td>
                       <td>{formatPerformedBy(r.performed_by)}</td>

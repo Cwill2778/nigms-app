@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Plus, Wrench } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
+import { formatPropertyAddress } from '../../utils/propertyLabel';
 
 const STATUS_COLORS = {
   pending: '#ff8a00',
@@ -32,7 +33,7 @@ export function CustomerWorkOrdersTab({ customer, properties = [] }) {
     setLoading(true);
     const { data, error } = await supabase
       .from('work_orders')
-      .select('*, properties(address_line_1, zone)')
+      .select('*, properties(*)')
       .eq('customer_id', customerId)
       .order('created_at', { ascending: false });
     if (error) {
@@ -48,7 +49,7 @@ export function CustomerWorkOrdersTab({ customer, properties = [] }) {
     if (!customerId) return;
     supabase
       .from('work_orders')
-      .select('*, properties(address_line_1, zone)')
+      .select('*, properties(*)')
       .eq('customer_id', customerId)
       .order('created_at', { ascending: false })
       .then(({ data, error }) => {
@@ -109,7 +110,7 @@ export function CustomerWorkOrdersTab({ customer, properties = [] }) {
               <select value={form.property_id} onChange={(e) => setForm({ ...form, property_id: e.target.value })}>
                 <option value="">No specific property</option>
                 {properties.map((p) => (
-                  <option key={p.id} value={p.id}>{p.address_line_1}</option>
+                  <option key={p.id} value={p.id}>{formatPropertyAddress(p)}</option>
                 ))}
               </select>
             </div>
@@ -166,7 +167,7 @@ export function CustomerWorkOrdersTab({ customer, properties = [] }) {
                 <tr key={wo.id}>
                   <td>{new Date(wo.created_at).toLocaleDateString()}</td>
                   <td style={{ fontWeight: 600 }}>{wo.title}</td>
-                  <td>{wo.properties?.address_line_1 || '—'}</td>
+                  <td>{formatPropertyAddress(wo.properties) || '—'}</td>
                   <td>{wo.assigned_technician || 'Unassigned'}</td>
                   <td>{wo.estimated_hours ?? '—'} / {wo.actual_hours ?? '—'}</td>
                   <td>{wo.scheduled_date || 'Unscheduled'}</td>

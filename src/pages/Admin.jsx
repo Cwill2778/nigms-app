@@ -25,6 +25,7 @@ import { SERVICE_ZONES, getZoneId } from '../config/serviceZones';
 import { resolvePortalProfileId } from '../utils/portalSync';
 import { normalizeTier, getTierMeta } from '../utils/tier';
 import { getEffectiveHourlyRate, STANDARD_HOURLY_RATE } from '../utils/pricing';
+import { formatPropertyAddress, isMultiUnitProperty } from '../utils/propertyLabel';
 import './Admin.css';
 
 const NAV_GROUPS = [
@@ -1310,6 +1311,8 @@ function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = nu
     address_line_1: '', address_line_2: '', city: 'Rome', state: 'GA',
     zip_code: '', zone: 'North Rome', gate_code: '', square_footage: '',
     unit_count: '1', year_built: '', notes: '', status: 'active',
+    property_type: 'single_family', unit_label: '', building_name: '',
+    units_bulk_text: '', unit_rows: ['Unit 1', 'Unit 2'],
   });
 
   async function fetchCustomers() {
@@ -1605,16 +1608,32 @@ function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = nu
     const portalId = await resolvePortalProfileId(customerRow);
     if (!portalId) return;
 
+    const unitLabel = (propPayload.unit_label || '').trim();
+    const buildingName = (propPayload.building_name || '').trim();
+    const propType = propPayload.property_type === 'multi_unit' ? 'multi_unit' : 'single_family';
+
     const { data: existingPortal } = await supabase
       .from('customer_properties')
-      .select('id')
+      .select('*')
       .eq('customer_id', portalId)
       .ilike('address_line1', propPayload.address_line_1.trim());
 
-    if (!existingPortal || existingPortal.length === 0) {
+    const alreadySynced = (existingPortal || []).some(
+      (cp) => (cp.unit_label || '').trim().toLowerCase() === unitLabel.toLowerCase()
+    );
+
+    if (!alreadySynced) {
+      const label = buildingName && unitLabel
+        ? `${buildingName} • ${unitLabel}`
+        : unitLabel
+          ? `${propPayload.zone ? `${propPayload.zone} ` : ''}${unitLabel}`
+          : propPayload.zone
+            ? `${propPayload.zone} Property`
+            : 'Primary';
+
       await supabase.from('customer_properties').insert({
         customer_id: portalId,
-        label: propPayload.zone ? `${propPayload.zone} Property` : 'Primary',
+        label,
         address_line1: propPayload.address_line_1.trim(),
         address_line2: propPayload.address_line_2?.trim() || null,
         city: propPayload.city.trim(),
@@ -1622,8 +1641,33 @@ function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = nu
         zip: propPayload.zip_code.trim(),
         area: propPayload.zone || null,
         notes: propPayload.notes?.trim() || null,
+        property_type: propType,
+        unit_label: unitLabel || null,
+        building_name: buildingName || null,
       });
     }
+  }
+
+  function parseBulkUnitLabels(rawText) {
+    return (rawText || '')
+      .split(/[,\n]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+
+  function getMultiUnitCandidateLabels(formObj) {
+    const fromRows = (formObj.unit_rows || []).map((s) => s.trim()).filter(Boolean);
+    const fromBulk = parseBulkUnitLabels(formObj.units_bulk_text);
+    const seen = new Set();
+    const result = [];
+    for (const label of [...fromRows, ...fromBulk]) {
+      const key = label.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        result.push(label);
+      }
+    }
+    return result;
   }
 
   async function handleSaveProperty(e) {
@@ -1632,7 +1676,9 @@ function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = nu
       toast.error('Please fill out Address, City, State, and Zip Code.');
       return;
     }
-    const cleanProp = {
+
+    const isMultiUnit = propertyForm.property_type === 'multi_unit';
+    const baseProp = {
       address_line_1: propertyForm.address_line_1.trim(),
       address_line_2: propertyForm.address_line_2?.trim() || null,
       city: propertyForm.city.trim(),
@@ -1645,10 +1691,25 @@ function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = nu
       year_built: propertyForm.year_built ? parseInt(propertyForm.year_built, 10) || null : null,
       notes: propertyForm.notes?.trim() || null,
       status: propertyForm.status || 'active',
+      property_type: isMultiUnit ? 'multi_unit' : 'single_family',
+      unit_label: isMultiUnit ? (propertyForm.unit_label?.trim() || null) : null,
+      building_name: isMultiUnit ? (propertyForm.building_name?.trim() || null) : null,
     };
 
     if (editingPropertyId) {
-      const { error } = await supabase.from('properties').update(cleanProp).eq('id', editingPropertyId);
+      if (isMultiUnit && baseProp.unit_label) {
+        const dup = properties.some(
+          (p) =>
+            p.id !== editingPropertyId &&
+            (p.address_line_1 || '').trim().toLowerCase() === baseProp.address_line_1.toLowerCase() &&
+            (p.unit_label || '').trim().toLowerCase() === baseProp.unit_label.toLowerCase()
+        );
+        if (dup) {
+          toast.error(`Unit "${baseProp.unit_label}" already exists at ${baseProp.address_line_1}.`);
+          return;
+        }
+      }
+      const { error } = await supabase.from('properties').update(baseProp).eq('id', editingPropertyId);
       if (error) {
         toast.error(`Error updating property: ${error.message}`);
         return;
@@ -1661,26 +1722,74 @@ function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = nu
       setShowPropertyForm(false);
       setEditingPropertyId(null);
       resetPropertyForm();
-    } else {
-      const { error } = await supabase.from('properties').insert({
-        ...cleanProp,
-        owner_id: selected.id,
-        customer_id: selected.id,
-      });
-      if (error) {
-        toast.error(`Error adding property: ${error.message}`);
+      return;
+    }
+
+    if (isMultiUnit) {
+      const unitLabels = getMultiUnitCandidateLabels(propertyForm);
+      if (unitLabels.length === 0) {
+        toast.error('Enter at least one unit label (e.g., Unit 101, Apt A).');
         return;
       }
-      await syncPortalProperty(selected, cleanProp);
-      const updatedAcct = await ensureZoneAccountNumber(selected, cleanProp.zone);
+
+      const existingUnitsAtAddress = new Set(
+        properties
+          .filter((p) => (p.address_line_1 || '').trim().toLowerCase() === baseProp.address_line_1.toLowerCase())
+          .map((p) => (p.unit_label || '').trim().toLowerCase())
+          .filter(Boolean)
+      );
+      const duplicates = unitLabels.filter((u) => existingUnitsAtAddress.has(u.toLowerCase()));
+      if (duplicates.length > 0) {
+        toast.error(`Duplicate unit(s) already exist at ${baseProp.address_line_1}: ${duplicates.join(', ')}`);
+        return;
+      }
+
+      const rowsToInsert = unitLabels.map((label) => ({
+        ...baseProp,
+        unit_label: label,
+        unit_count: 1,
+        owner_id: selected.id,
+        customer_id: selected.id,
+      }));
+
+      const { error } = await supabase.from('properties').insert(rowsToInsert);
+      if (error) {
+        toast.error(`Error adding multi-unit properties: ${error.message}`);
+        return;
+      }
+
+      for (const row of rowsToInsert) {
+        await syncPortalProperty(selected, row);
+      }
+      const updatedAcct = await ensureZoneAccountNumber(selected, baseProp.zone);
       await fetchProperties(selected.id);
       await fetchCustomers();
       const { data: refreshed } = await supabase.from('customers').select('*').eq('id', selected.id).maybeSingle();
       if (refreshed) setSelected(refreshed);
-      toast.success(`Property added${updatedAcct ? ` (Account # ${updatedAcct})` : ''}.`);
+      toast.success(`Added ${rowsToInsert.length} ${rowsToInsert.length === 1 ? 'unit' : 'units'} at ${baseProp.address_line_1}${updatedAcct ? ` (Account # ${updatedAcct})` : ''}.`);
       setShowPropertyForm(false);
       resetPropertyForm();
+      return;
     }
+
+    const { error } = await supabase.from('properties').insert({
+      ...baseProp,
+      owner_id: selected.id,
+      customer_id: selected.id,
+    });
+    if (error) {
+      toast.error(`Error adding property: ${error.message}`);
+      return;
+    }
+    await syncPortalProperty(selected, baseProp);
+    const updatedAcct = await ensureZoneAccountNumber(selected, baseProp.zone);
+    await fetchProperties(selected.id);
+    await fetchCustomers();
+    const { data: refreshed } = await supabase.from('customers').select('*').eq('id', selected.id).maybeSingle();
+    if (refreshed) setSelected(refreshed);
+    toast.success(`Property added${updatedAcct ? ` (Account # ${updatedAcct})` : ''}.`);
+    setShowPropertyForm(false);
+    resetPropertyForm();
   }
 
   function openEditProperty(p) {
@@ -1698,6 +1807,35 @@ function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = nu
       year_built: p.year_built || '',
       notes: p.notes || '',
       status: p.status || 'active',
+      property_type: p.property_type === 'multi_unit' || p.unit_label ? 'multi_unit' : 'single_family',
+      unit_label: p.unit_label || '',
+      building_name: p.building_name || '',
+      units_bulk_text: '',
+      unit_rows: [],
+    });
+    setShowPropertyForm(true);
+  }
+
+  function openAddUnitToBuilding(p) {
+    setEditingPropertyId(null);
+    setPropertyForm({
+      address_line_1: p.address_line_1 || '',
+      address_line_2: p.address_line_2 || '',
+      city: p.city || 'Rome',
+      state: p.state || 'GA',
+      zip_code: p.zip_code || '',
+      zone: p.zone || 'North Rome',
+      gate_code: p.gate_code || '',
+      square_footage: '',
+      unit_count: '1',
+      year_built: '',
+      notes: p.notes || '',
+      status: 'active',
+      property_type: 'multi_unit',
+      unit_label: '',
+      building_name: p.building_name || '',
+      units_bulk_text: '',
+      unit_rows: [''],
     });
     setShowPropertyForm(true);
   }
@@ -1721,7 +1859,13 @@ function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = nu
   }
 
   function resetPropertyForm() {
-    setPropertyForm({ address_line_1: '', address_line_2: '', city: 'Rome', state: 'GA', zip_code: '', zone: 'North Rome', gate_code: '', square_footage: '', unit_count: '1', year_built: '', notes: '', status: 'active' });
+    setPropertyForm({
+      address_line_1: '', address_line_2: '', city: 'Rome', state: 'GA',
+      zip_code: '', zone: 'North Rome', gate_code: '', square_footage: '',
+      unit_count: '1', year_built: '', notes: '', status: 'active',
+      property_type: 'single_family', unit_label: '', building_name: '',
+      units_bulk_text: '', unit_rows: ['Unit 1', 'Unit 2'],
+    });
   }
 
   async function openDetail(customer) {
@@ -2566,11 +2710,71 @@ function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = nu
                   </div>
 
                   {showPropertyForm && (
-                    <form className="admin-form" onSubmit={handleSaveProperty} style={{ marginBottom: '24px', padding: '16px', background: 'var(--bg-primary)', borderRadius: '4px', border: '1px solid var(--border)' }}>
-                      <h4 style={{ marginBottom: '12px' }}>{editingPropertyId ? 'Edit Property' : 'New Property'}</h4>
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                    <form className="admin-form space-y-3" onSubmit={handleSaveProperty} style={{ marginBottom: '24px', padding: '16px', background: 'var(--bg-primary)', borderRadius: '6px', border: '1px solid var(--border)' }}>
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <h4 style={{ margin: 0 }}>{editingPropertyId ? 'Edit Property' : 'New Property'}</h4>
+                        {!editingPropertyId && (
+                          <div className="inline-flex rounded-lg bg-[#0A0A0A] border border-white/15 p-1 gap-1" role="group" aria-label="Property Type">
+                            <button
+                              type="button"
+                              onClick={() => setPropertyForm((prev) => ({ ...prev, property_type: 'single_family' }))}
+                              className={`min-h-[38px] px-3 py-1.5 rounded-md text-xs font-bold uppercase tracking-wider cursor-pointer transition-colors ${
+                                propertyForm.property_type !== 'multi_unit'
+                                  ? 'bg-[#C5A059] text-[#0A0A0A]'
+                                  : 'text-[#CBD5E1] hover:text-white'
+                              }`}
+                            >
+                              Single-Family Home
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPropertyForm((prev) => ({
+                                  ...prev,
+                                  property_type: 'multi_unit',
+                                  unit_rows: prev.unit_rows?.length ? prev.unit_rows : ['Unit 1', 'Unit 2'],
+                                }))
+                              }
+                              className={`min-h-[38px] px-3 py-1.5 rounded-md text-xs font-bold uppercase tracking-wider cursor-pointer transition-colors ${
+                                propertyForm.property_type === 'multi_unit'
+                                  ? 'bg-[#C5A059] text-[#0A0A0A]'
+                                  : 'text-[#CBD5E1] hover:text-white'
+                              }`}
+                            >
+                              Multi-Unit / Apartments
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      {propertyForm.property_type === 'multi_unit' && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div>
+                            <label>Building Name (Optional)</label>
+                            <input
+                              type="text"
+                              placeholder="e.g., Maple Street Duplex"
+                              value={propertyForm.building_name}
+                              onChange={(e) => setPropertyForm({ ...propertyForm, building_name: e.target.value })}
+                            />
+                          </div>
+                          {editingPropertyId && (
+                            <div>
+                              <label>Unit Label *</label>
+                              <input
+                                type="text"
+                                placeholder="e.g., Unit 101, Apt A"
+                                value={propertyForm.unit_label}
+                                onChange={(e) => setPropertyForm({ ...propertyForm, unit_label: e.target.value })}
+                              />
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                          <label>Address Line 1 *</label>
+                          <label>{propertyForm.property_type === 'multi_unit' ? 'Building Street Address *' : 'Address Line 1 *'}</label>
                           <input type="text" value={propertyForm.address_line_1} onChange={(e) => setPropertyForm({ ...propertyForm, address_line_1: e.target.value })} />
                         </div>
                         <div>
@@ -2578,7 +2782,7 @@ function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = nu
                           <input type="text" value={propertyForm.address_line_2} onChange={(e) => setPropertyForm({ ...propertyForm, address_line_2: e.target.value })} />
                         </div>
                       </div>
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '12px' }}>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div>
                           <label>City *</label>
                           <input type="text" value={propertyForm.city} onChange={(e) => setPropertyForm({ ...propertyForm, city: e.target.value })} />
@@ -2588,11 +2792,11 @@ function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = nu
                           <input type="text" value={propertyForm.state} onChange={(e) => setPropertyForm({ ...propertyForm, state: e.target.value })} />
                         </div>
                         <div>
-                          <label>Zip Code</label>
+                          <label>Zip Code *</label>
                           <input type="text" value={propertyForm.zip_code} onChange={(e) => setPropertyForm({ ...propertyForm, zip_code: e.target.value })} />
                         </div>
                       </div>
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
                           <label>Zone</label>
                           <select value={propertyForm.zone} onChange={(e) => setPropertyForm({ ...propertyForm, zone: e.target.value })}>
@@ -2615,30 +2819,176 @@ function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = nu
                           onChange={(e) => setPropertyForm({ ...propertyForm, notes: e.target.value })}
                         />
                       </div>
-                      <div style={{ display: 'flex', gap: '12px', marginTop: '16px' }}>
-                        <button type="submit" className="cta-button" style={{ padding: '8px 16px', fontSize: '0.8rem' }}>{editingPropertyId ? 'Update Property' : 'Save Property'}</button>
-                        <button type="button" className="btn-sm" onClick={() => { setShowPropertyForm(false); setEditingPropertyId(null); resetPropertyForm(); }}>Cancel</button>
+
+                      {!editingPropertyId && propertyForm.property_type === 'multi_unit' && (() => {
+                        const previewUnits = getMultiUnitCandidateLabels(propertyForm);
+                        const existingAtAddr = new Set(
+                          properties
+                            .filter((p) => (p.address_line_1 || '').trim().toLowerCase() === (propertyForm.address_line_1 || '').trim().toLowerCase())
+                            .map((p) => (p.unit_label || '').trim().toLowerCase())
+                            .filter(Boolean)
+                        );
+                        return (
+                          <div className="p-3.5 rounded-xl bg-[#0A0A0A] border border-[#C5A059]/30 space-y-3">
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                              <span className="text-xs font-bold uppercase tracking-wider text-[#C5A059]">
+                                Units to Create ({previewUnits.length})
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPropertyForm((prev) => ({
+                                    ...prev,
+                                    unit_rows: [...(prev.unit_rows || []), `Unit ${(prev.unit_rows?.length || 0) + 1}`],
+                                  }))
+                                }
+                                className="min-h-[36px] px-3 py-1 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-bold text-white cursor-pointer"
+                              >
+                                + Add Unit
+                              </button>
+                            </div>
+
+                            <div>
+                              <label>Quick Paste / Type Units (comma-separated)</label>
+                              <div className="flex gap-2 flex-col sm:flex-row">
+                                <input
+                                  type="text"
+                                  placeholder="e.g., Apt A, Apt B, Apt C or 101, 102, 103, 104"
+                                  value={propertyForm.units_bulk_text}
+                                  onChange={(e) => setPropertyForm({ ...propertyForm, units_bulk_text: e.target.value })}
+                                  className="flex-1"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const parsed = parseBulkUnitLabels(propertyForm.units_bulk_text);
+                                    if (parsed.length === 0) return;
+                                    setPropertyForm((prev) => ({
+                                      ...prev,
+                                      unit_rows: parsed,
+                                      units_bulk_text: '',
+                                    }));
+                                  }}
+                                  className="btn-sm min-h-[44px] shrink-0"
+                                >
+                                  Use List
+                                </button>
+                              </div>
+                            </div>
+
+                            {(propertyForm.unit_rows || []).length > 0 && (
+                              <div className="space-y-2">
+                                {(propertyForm.unit_rows || []).map((uVal, idx) => (
+                                  <div key={idx} className="flex items-center gap-2">
+                                    <input
+                                      type="text"
+                                      placeholder={`Unit ${idx + 1} (e.g., Unit 101, Apt A)`}
+                                      value={uVal}
+                                      onChange={(e) => {
+                                        const nextRows = [...(propertyForm.unit_rows || [])];
+                                        nextRows[idx] = e.target.value;
+                                        setPropertyForm({ ...propertyForm, unit_rows: nextRows });
+                                      }}
+                                      className="flex-1"
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const nextRows = (propertyForm.unit_rows || []).filter((_, i) => i !== idx);
+                                        setPropertyForm({ ...propertyForm, unit_rows: nextRows });
+                                      }}
+                                      className="btn-sm btn-sm--danger min-h-[44px] shrink-0"
+                                    >
+                                      Remove
+                                    </button>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+
+                            {previewUnits.length > 0 && (
+                              <div className="pt-2 border-t border-white/10">
+                                <div className="text-[11px] uppercase tracking-wider text-[#9CA3AF] mb-1.5 font-bold">
+                                  Preview ({previewUnits.length} individual {previewUnits.length === 1 ? 'property' : 'properties'})
+                                </div>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {previewUnits.map((u) => {
+                                    const isDup = existingAtAddr.has(u.toLowerCase());
+                                    return (
+                                      <span
+                                        key={u}
+                                        className={`px-2.5 py-1 rounded-full text-xs font-semibold border ${
+                                          isDup
+                                            ? 'bg-red-950/60 border-red-500/50 text-red-300'
+                                            : 'bg-[#111111] border-white/15 text-white'
+                                        }`}
+                                      >
+                                        {propertyForm.address_line_1 ? `${propertyForm.address_line_1} • ` : ''}{u}{isDup ? ' (Duplicate)' : ''}
+                                      </span>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
+
+                      <div className="flex gap-3 pt-2 flex-wrap">
+                        <button type="submit" className="cta-button min-h-[44px]" style={{ padding: '8px 16px', fontSize: '0.8rem' }}>
+                          {editingPropertyId
+                            ? 'Update Property'
+                            : propertyForm.property_type === 'multi_unit'
+                              ? `Save ${getMultiUnitCandidateLabels(propertyForm).length || ''} Units`.trim()
+                              : 'Save Property'}
+                        </button>
+                        <button type="button" className="btn-sm min-h-[44px]" onClick={() => { setShowPropertyForm(false); setEditingPropertyId(null); resetPropertyForm(); }}>Cancel</button>
                       </div>
                     </form>
                   )}
 
                   <div style={{ display: 'grid', gap: '12px' }}>
-                    {properties.map((p) => (
-                      <div key={p.id} style={{ background: 'var(--bg-primary)', padding: '16px', borderRadius: '4px', border: '1px solid var(--border)' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
-                          <p style={{ margin: '0 0 4px 0', fontWeight: 600 }}>{p.address_line_1}</p>
-                          <div style={{ display: 'flex', gap: '6px' }}>
-                            <button className="btn-sm" onClick={() => openEditProperty(p)} style={{ padding: '2px 8px', fontSize: '0.7rem' }}>Edit</button>
-                            <button className="btn-sm btn-sm--danger" onClick={() => handleDeleteProperty(p.id)} style={{ padding: '2px 6px', fontSize: '0.7rem' }}>Delete</button>
+                    {properties.map((p) => {
+                      const multi = isMultiUnitProperty(p);
+                      return (
+                        <div key={p.id} style={{ background: 'var(--bg-primary)', padding: '16px', borderRadius: '6px', border: '1px solid var(--border)' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', alignItems: 'flex-start' }}>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2 flex-wrap mb-1">
+                                <p style={{ margin: 0, fontWeight: 600 }}>{formatPropertyAddress(p)}</p>
+                                {multi && (
+                                  <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-[#C5A059]/20 text-[#C5A059] border border-[#C5A059]/40">
+                                    Multi-Unit
+                                  </span>
+                                )}
+                              </div>
+                              {p.building_name && (
+                                <p style={{ margin: '0 0 2px 0', fontSize: '0.76rem', color: '#C5A059', fontWeight: 600 }}>{p.building_name}</p>
+                              )}
+                            </div>
+                            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                              {multi && (
+                                <button
+                                  type="button"
+                                  className="btn-sm"
+                                  onClick={() => openAddUnitToBuilding(p)}
+                                  style={{ padding: '4px 10px', fontSize: '0.72rem' }}
+                                >
+                                  + Add Unit
+                                </button>
+                              )}
+                              <button type="button" className="btn-sm" onClick={() => openEditProperty(p)} style={{ padding: '4px 10px', fontSize: '0.72rem' }}>Edit</button>
+                              <button type="button" className="btn-sm btn-sm--danger" onClick={() => handleDeleteProperty(p.id)} style={{ padding: '4px 8px', fontSize: '0.72rem' }}>Delete</button>
+                            </div>
+                          </div>
+                          <p style={{ margin: '0 0 8px 0', fontSize: '0.8rem', color: 'var(--text-sub)' }}>{p.city}, {p.state} {p.zip_code}</p>
+                          <div style={{ display: 'flex', gap: '12px', fontSize: '0.75rem', flexWrap: 'wrap' }}>
+                            <span style={{ background: 'var(--bg-secondary)', padding: '2px 6px', borderRadius: '3px' }}>Zone: {p.zone}</span>
+                            {p.gate_code && <span style={{ background: 'rgba(255,138,0,0.1)', color: 'var(--accent)', padding: '2px 6px', borderRadius: '3px' }}>Gate: {p.gate_code}</span>}
                           </div>
                         </div>
-                        <p style={{ margin: '0 0 8px 0', fontSize: '0.8rem', color: 'var(--text-sub)' }}>{p.city}, {p.state} {p.zip_code}</p>
-                        <div style={{ display: 'flex', gap: '12px', fontSize: '0.75rem' }}>
-                          <span style={{ background: 'var(--bg-secondary)', padding: '2px 6px', borderRadius: '3px' }}>Zone: {p.zone}</span>
-                          {p.gate_code && <span style={{ background: 'rgba(255,138,0,0.1)', color: 'var(--accent)', padding: '2px 6px', borderRadius: '3px' }}>Gate: {p.gate_code}</span>}
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                     {properties.length === 0 && !showPropertyForm && <p style={{ fontSize: '0.85rem', color: 'var(--text-sub)' }}>No properties added.</p>}
                   </div>
                 </div>

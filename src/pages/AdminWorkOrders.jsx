@@ -5,6 +5,7 @@ import { SERVICE_ZONES } from '../config/serviceZones';
 import { DispatchCalendar } from '../components/admin/DispatchCalendar';
 import { WorkOrderFieldSheet } from '../components/admin/WorkOrderFieldSheet';
 import { UpcomingPmDuePanel } from '../components/admin/UpcomingPmDuePanel';
+import { formatPropertyAddress } from '../utils/propertyLabel';
 
 const STATUS_COLORS = { pending: '#ff8a00', scheduled: '#2196f3', in_progress: '#9c27b0', completed: '#4caf50', cancelled: '#999', on_hold: '#ff9800' };
 const PRIORITY_COLORS = { routine: '#4caf50', important: '#2196f3', urgent: '#ff9800', emergency: '#f44336' };
@@ -43,7 +44,7 @@ export function WorkOrdersPanel() {
     setLoading(true);
     const { data } = await supabase
       .from('work_orders')
-      .select('*, customers(first_name, last_name), properties(address_line_1, zone)')
+      .select('*, customers(first_name, last_name), properties(*)')
       .order('created_at', { ascending: false });
     setOrders(data || []);
     setLoading(false);
@@ -66,7 +67,7 @@ export function WorkOrdersPanel() {
   }
 
   async function fetchProperties(customerId) {
-    const { data } = await supabase.from('properties').select('id, address_line_1, zone').eq('owner_id', customerId);
+    const { data } = await supabase.from('properties').select('*').eq('owner_id', customerId);
     setProperties(data || []);
   }
 
@@ -198,7 +199,7 @@ export function WorkOrdersPanel() {
                   <span style={{ fontSize: '0.7rem', padding: '2px 6px', borderRadius: '3px', background: STATUS_COLORS[wo.status] || '#555', color: '#fff', fontWeight: 'bold', whiteSpace: 'nowrap' }}>{wo.status.toUpperCase().replace('_', ' ')}</span>
                 </div>
                 <p style={{ margin: '0 0 8px 0', fontSize: '0.8rem', color: 'var(--admin-text-sub)' }}>
-                  {wo.properties?.address_line_1 || 'No Property'} {wo.properties?.zone ? `(${wo.properties.zone})` : ''} | {wo.customers?.first_name} {wo.customers?.last_name}
+                  {wo.properties ? formatPropertyAddress(wo.properties) : 'No Property'} {wo.properties?.zone ? `(${wo.properties.zone})` : ''} | {wo.customers?.first_name} {wo.customers?.last_name}
                 </p>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.75rem', flexWrap: 'wrap', gap: '8px' }}>
                   <span style={{ color: 'var(--admin-accent)' }}>
@@ -237,7 +238,7 @@ export function WorkOrdersPanel() {
                       <label>Property *</label>
                       <select value={form.property_id} onChange={(e) => setForm({ ...form, property_id: e.target.value, asset_id: '' })} required disabled={!form.customer_id}>
                         <option value="">Select Property...</option>
-                        {properties.map((p) => <option key={p.id} value={p.id}>{p.address_line_1} ({p.zone})</option>)}
+                        {properties.map((p) => <option key={p.id} value={p.id}>{formatPropertyAddress(p)} ({p.zone})</option>)}
                       </select>
                     </div>
                   </div>
@@ -300,7 +301,7 @@ export function WorkOrdersPanel() {
                     />
                     <div style={{ display: 'flex', gap: '12px', fontSize: '0.8rem', flexWrap: 'wrap' }}>
                       <span style={{ color: PRIORITY_COLORS[selected.priority] }}>{selected.priority.toUpperCase()}</span>
-                      <span>{selected.properties?.address_line_1 || 'No Property'}</span>
+                      <span>{selected.properties ? formatPropertyAddress(selected.properties) : 'No Property'}</span>
                       <span>{selected.customers?.first_name} {selected.customers?.last_name}</span>
                     </div>
                   </div>

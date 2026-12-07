@@ -2,6 +2,7 @@ import { useState, useRef } from 'react';
 import { Wrench, Upload, X, AlertTriangle } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
+import { formatPropertyAddress } from '../../utils/propertyLabel';
 
 export function RequestRepairModal({ open, onClose, properties = [], userId, defaultPropertyId = '', onCreated }) {
   const [propertyId, setPropertyId] = useState(
@@ -114,7 +115,7 @@ export function RequestRepairModal({ open, onClose, properties = [], userId, def
               >
                 {properties.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.label || p.address_line1} ({p.city})
+                    {formatPropertyAddress(p)} ({p.city})
                   </option>
                 ))}
               </select>

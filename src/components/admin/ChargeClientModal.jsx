@@ -3,6 +3,7 @@ import { CreditCard, Link as LinkIcon, Banknote, Copy, ExternalLink, Mail, X, Ch
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
 import { getEffectiveHourlyRate, STANDARD_HOURLY_RATE } from '../../utils/pricing';
+import { formatPropertyOption } from '../../utils/propertyLabel';
 
 const ITEM_GROUPS = [
   { id: 'plan', label: 'Maintenance Plan' },
@@ -68,7 +69,7 @@ export function ChargeClientModal({ customer: initialCustomer, customersList = [
         .order('created_at', { ascending: false }),
       supabase
         .from('properties')
-        .select('id, address_line_1, city')
+        .select('*')
         .eq('owner_id', activeCustomer.id),
       supabase.functions.invoke('admin-billing-action', {
         body: { action: 'get_payment_methods', customerId: activeCustomer.id },
@@ -358,7 +359,7 @@ export function ChargeClientModal({ customer: initialCustomer, customersList = [
               <select value={propertyId} onChange={(e) => setPropertyId(e.target.value)}>
                 <option value="">Account-Level</option>
                 {properties.map((p) => (
-                  <option key={p.id} value={p.id}>{p.address_line_1}, {p.city}</option>
+                  <option key={p.id} value={p.id}>{formatPropertyOption(p, true)}</option>
                 ))}
               </select>
             </div>

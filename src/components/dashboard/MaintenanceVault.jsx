@@ -8,6 +8,7 @@ import { AuditBarcode, AuditQRCode } from './AuditBarcode';
 import { CharlesSignatureBlock } from './CharlesSignature';
 import { PrintPortal } from '../print/PrintPortal';
 import { triggerPortalPrint } from '../../utils/print';
+import { formatPropertyAddress } from '../../utils/propertyLabel';
 import { useBusinessAddress } from '../../hooks/useBusinessAddress';
 import { getEasternDateISO } from '../../utils/date';
 
@@ -207,7 +208,7 @@ export function MaintenanceVault({ properties = [], userProfile }) {
             <option value="all">All Properties ({properties.length})</option>
             {properties.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.label || p.address_line1} - {p.city}
+                {formatPropertyAddress(p)} - {p.city}
               </option>
             ))}
           </select>
@@ -560,7 +561,7 @@ export function MaintenanceVault({ properties = [], userProfile }) {
                       <p className="font-bold text-slate-900 text-sm">
                         {dossierPropertyId === 'all'
                           ? 'Portfolio (All Managed Properties)'
-                          : properties.find((p) => p.id === dossierPropertyId)?.address_line1 || 'Primary Property'}
+                          : formatPropertyAddress(properties.find((p) => p.id === dossierPropertyId)) || 'Primary Property'}
                       </p>
                       <p className="text-[10px] text-slate-600">
                         {dossierTargetProperty ? `${dossierTargetProperty.city || 'Rome'}, GA ${dossierTargetProperty.zip || ''}` : 'Rome & Floyd County, GA'}
@@ -610,7 +611,7 @@ export function MaintenanceVault({ properties = [], userProfile }) {
                                 <p className="font-semibold text-slate-950">{r.description}</p>
                                 {r.customer_properties?.address_line1 && dossierPropertyId === 'all' && (
                                   <span className="text-[9.5px] text-slate-500 font-mono block mt-0.5">
-                                    Location: {r.customer_properties.address_line1}
+                                    Location: {formatPropertyAddress(r.customer_properties)}
                                   </span>
                                 )}
                               </td>

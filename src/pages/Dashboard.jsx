@@ -37,6 +37,7 @@ import { NotificationsPanel } from '../components/dashboard/NotificationsPanel';
 import { BillingLedger } from '../components/dashboard/BillingLedger';
 import { RequestRepairModal } from '../components/dashboard/RequestRepairModal';
 import ChatBubble from '../components/ChatBubble';
+import { formatPropertyAddress, isMultiUnitProperty } from '../utils/propertyLabel';
 
 const TABS = [
   { id: 'welcome', label: 'Welcome Hub', Icon: Home },
@@ -518,7 +519,7 @@ function Dashboard() {
                   <option value="all">All Properties ({properties.length})</option>
                   {properties.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.label || p.address_line1}
+                      {formatPropertyAddress(p)}
                     </option>
                   ))}
                 </select>
@@ -1607,7 +1608,14 @@ function PropertiesTab({ properties, userId, session, profile, onRefresh }) {
                     </button>
                   </div>
                 </div>
-                <p className="text-white font-bold text-sm mb-1">{p.address_line1}</p>
+                <div className="flex items-center gap-2 flex-wrap mb-1">
+                  <p className="text-white font-bold text-sm m-0">{formatPropertyAddress(p)}</p>
+                  {isMultiUnitProperty(p) && (
+                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-brand-gold/20 text-brand-gold border border-brand-gold/40">
+                      Multi-Unit
+                    </span>
+                  )}
+                </div>
                 <p className="text-[#CBD5E1] text-xs mb-3 font-number">{p.city}, {p.state} {p.zip}</p>
                 {propertyMetaMap[p.id] && Object.values(propertyMetaMap[p.id]).some(Boolean) && (
                   <div className="text-[11px] text-[#CBD5E1] space-y-1 mb-3 bg-[#111111] p-2.5 rounded border border-white/10">

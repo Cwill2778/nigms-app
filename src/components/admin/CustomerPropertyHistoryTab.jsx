@@ -5,6 +5,7 @@ import { supabase } from '../../lib/supabase';
 import { resolveSignedUrl } from '../../lib/storageUrls';
 import { getEasternDateISO } from '../../utils/date';
 import { resolvePortalProfileId } from '../../utils/portalSync';
+import { formatPropertyAddress, formatPropertyOption } from '../../utils/propertyLabel';
 
 const SERVICE_CATEGORIES = [
   'Routine Maintenance',
@@ -69,7 +70,7 @@ export function CustomerPropertyHistoryTab({ customer, crmProperties = [], trigg
         const propIds = props.map((p) => p.id);
         const { data: recRows, error: recErr } = await supabase
           .from('property_records')
-          .select('*, customer_properties(id, label, address_line1, city, state, zip), record_attachments(*)')
+          .select('*, customer_properties(*), record_attachments(*)')
           .in('property_id', propIds)
           .order('service_date', { ascending: false });
 
@@ -121,16 +122,27 @@ export function CustomerPropertyHistoryTab({ customer, crmProperties = [], trigg
     const crmProp = crmProperties.find((p) => p.id === crmPropId);
     if (!crmProp) return null;
 
+    const crmUnit = (crmProp.unit_label || '').trim().toLowerCase();
     const matchByAddr = portalProperties.find(
-      (p) => (p.address_line1 || '').trim().toLowerCase() === (crmProp.address_line_1 || '').trim().toLowerCase()
+      (p) =>
+        (p.address_line1 || '').trim().toLowerCase() === (crmProp.address_line_1 || '').trim().toLowerCase() &&
+        (p.unit_label || '').trim().toLowerCase() === crmUnit
     );
     if (matchByAddr) return matchByAddr.id;
 
+    const unitLabel = (crmProp.unit_label || '').trim();
+    const buildingName = (crmProp.building_name || '').trim();
     const { data: inserted, error } = await supabase
       .from('customer_properties')
       .insert({
         customer_id: portalCustomerId,
-        label: crmProp.zone ? `${crmProp.zone} Property` : 'Primary',
+        label: buildingName && unitLabel
+          ? `${buildingName} • ${unitLabel}`
+          : unitLabel
+            ? `${crmProp.zone ? `${crmProp.zone} ` : ''}${unitLabel}`
+            : crmProp.zone
+              ? `${crmProp.zone} Property`
+              : 'Primary',
         address_line1: crmProp.address_line_1,
         address_line2: crmProp.address_line_2 || null,
         city: crmProp.city || 'Rome',
@@ -138,6 +150,9 @@ export function CustomerPropertyHistoryTab({ customer, crmProperties = [], trigg
         zip: crmProp.zip_code || '30161',
         area: crmProp.zone || null,
         notes: crmProp.notes || null,
+        property_type: crmProp.property_type === 'multi_unit' ? 'multi_unit' : 'single_family',
+        unit_label: unitLabel || null,
+        building_name: buildingName || null,
       })
       .select()
       .single();
@@ -232,15 +247,17 @@ export function CustomerPropertyHistoryTab({ customer, crmProperties = [], trigg
   const selectableProperties = [
     ...portalProperties.map((p) => ({
       id: p.id,
-      label: `${p.address_line1}${p.city ? `, ${p.city}` : ''}`,
+      label: formatPropertyOption(p, true),
     })),
     ...crmProperties
       .filter((cp) => !portalProperties.some(
-        (pp) => (pp.address_line1 || '').trim().toLowerCase() === (cp.address_line_1 || '').trim().toLowerCase()
+        (pp) =>
+          (pp.address_line1 || '').trim().toLowerCase() === (cp.address_line_1 || '').trim().toLowerCase() &&
+          (pp.unit_label || '').trim().toLowerCase() === (cp.unit_label || '').trim().toLowerCase()
       ))
       .map((cp) => ({
         id: cp.id,
-        label: `${cp.address_line_1}${cp.city ? `, ${cp.city}` : ''} (CRM)`,
+        label: `${formatPropertyOption(cp, true)} (CRM)`,
       })),
   ];
 
@@ -298,7 +315,7 @@ export function CustomerPropertyHistoryTab({ customer, crmProperties = [], trigg
                     {rec.service_type}
                   </span>
                   <div style={{ fontSize: '0.82rem', color: 'var(--text-sub)', marginTop: '2px' }}>
-                    {rec.service_date} • {rec.customer_properties?.address_line1 || 'Property'}
+                    {rec.service_date} • {formatPropertyAddress(rec.customer_properties) || 'Property'}
                     {rec.cost ? ` • $${(rec.cost / 100).toFixed(2)}` : ''}
                   </div>
                 </div>

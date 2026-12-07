@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Plus, Printer, Trash2, CheckCircle2, Eye, FileText, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
+import { formatPropertyAddress, formatPropertyOption } from '../../utils/propertyLabel';
 import { SITE_CONFIG } from '../../config/site';
 import { getEasternDateISO } from '../../utils/date';
 import { PrintPortal } from '../print/PrintPortal';
@@ -304,7 +305,7 @@ export function CustomerInvoicesTab({ customer, properties = [], triggerCreateKe
             <div style={{ padding: '0.25in 0.6in 0.5in 0.6in' }}>
               <div className="record-section" style={{ marginBottom: '14px', paddingBottom: '10px', borderBottom: '1px solid #D1D5DB', fontSize: '11.5px', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
                 <div><strong>Account #:</strong> <code>{activeInvoice.account_number}</code> &middot; <strong>Client:</strong> {recipientName}</div>
-                <div><strong>Service Property:</strong> {propObj ? `${propObj.address_line_1}, ${propObj.city}` : 'Account-Level'}</div>
+                <div><strong>Service Property:</strong> {propObj ? formatPropertyOption(propObj, true) : 'Account-Level'}</div>
               </div>
 
               {/* Materials Section */}
@@ -443,7 +444,7 @@ export function CustomerInvoicesTab({ customer, properties = [], triggerCreateKe
               <select value={form.property_id} onChange={(e) => setForm({ ...form, property_id: e.target.value })}>
                 <option value="">Account-Level / All Properties</option>
                 {properties.map((p) => (
-                  <option key={p.id} value={p.id}>{p.address_line_1}, {p.city}</option>
+                  <option key={p.id} value={p.id}>{formatPropertyAddress(p)}, {p.city}</option>
                 ))}
               </select>
             </div>
