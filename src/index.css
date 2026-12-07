@@ -15,6 +15,7 @@
 @layer base {
   html {
     scroll-behavior: smooth;
+    color-scheme: dark;
   }
   body {
     @apply bg-[#0A0A0A] text-text-main font-body overflow-x-clip antialiased;
@@ -24,6 +25,49 @@
   }
   p {
     @apply text-text-sub leading-relaxed;
+  }
+  select {
+    color-scheme: dark;
+    background-color: #111111;
+    color: #f8fafc;
+  }
+  option,
+  optgroup {
+    background-color: #0f172a;
+    color: #f8fafc;
+  }
+  option:disabled,
+  optgroup:disabled {
+    color: #94a3b8;
+  }
+  .bg-white select,
+  .dossier-sheet select,
+  .nips-print-portal select,
+  select.bg-white,
+  select[data-theme="light"] {
+    color-scheme: light;
+    background-color: #ffffff;
+    color: #0f172a;
+  }
+  .bg-white select option,
+  .bg-white select optgroup,
+  .dossier-sheet select option,
+  .dossier-sheet select optgroup,
+  .nips-print-portal select option,
+  .nips-print-portal select optgroup,
+  select.bg-white option,
+  select.bg-white optgroup,
+  select[data-theme="light"] option,
+  select[data-theme="light"] optgroup {
+    background-color: #ffffff;
+    color: #0f172a;
+  }
+  .bg-white select option:disabled,
+  .dossier-sheet select option:disabled,
+  .nips-print-portal select option:disabled,
+  select.bg-white option:disabled,
+  select[data-theme="light"] option:disabled {
+    color: #64748b;
   }
 }
 

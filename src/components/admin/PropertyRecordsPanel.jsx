@@ -433,7 +433,7 @@ export function PropertyRecordsPanel() {
                   <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
                     <div style={{ flex: 1, minWidth: '160px' }}>
                       <label>Service Type</label>
-                      <select value={logForm.service_type} onChange={(e) => setLogForm({ ...logForm, service_type: e.target.value })} style={{ width: '100%', padding: '8px' }}>
+                      <select value={logForm.service_type} onChange={(e) => setLogForm({ ...logForm, service_type: e.target.value })} style={{ width: '100%', padding: '8px', background: 'var(--admin-bg)', color: 'var(--admin-text)', border: '1px solid var(--admin-border)' }}>
                         <option value="Routine Maintenance">Routine Maintenance</option>
                         <option value="Repair">Repair</option>
                         <option value="Inspection">Inspection</option>
