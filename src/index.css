@@ -17,7 +17,7 @@
     scroll-behavior: smooth;
   }
   body {
-    @apply bg-[#0A0A0A] text-text-main font-body overflow-x-hidden antialiased;
+    @apply bg-[#0A0A0A] text-text-main font-body overflow-x-clip antialiased;
   }
   h1, h2, h3, h4, h5, h6 {
     @apply font-heading font-bold text-text-main;
@@ -60,7 +60,7 @@
 /* Mobile-first touch & iOS Safari zoom hygiene */
 @media (max-width: 767px) {
   html, body {
-    overflow-x: hidden;
+    overflow-x: clip;
     max-width: 100%;
   }
 

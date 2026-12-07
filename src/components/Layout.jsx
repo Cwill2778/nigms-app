@@ -28,7 +28,7 @@ function Layout() {
   const [chatOpen, setChatOpen] = useState(false);
 
   return (
-    <div className="min-h-screen flex flex-col w-full relative overflow-x-hidden">
+    <div className="min-h-screen flex flex-col w-full relative overflow-x-clip">
       <Header onMenuOpenChange={setMobileMenuOpen} />
       <main className="flex-1 w-full page-fade-in">
         <Outlet />
