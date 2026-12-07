@@ -19,6 +19,7 @@ import { formatPropertyAddress } from '../../utils/propertyLabel';
 import { PrintPortal } from '../print/PrintPortal';
 import { triggerPortalPrint } from '../../utils/print';
 import { DEFAULT_BUSINESS_ADDRESS } from '../../hooks/useBusinessAddress';
+import { CHARLES_SIGNATURE_SRC } from '../dashboard/CharlesSignature';
 
 const PAYMENT_METHODS = ['Check', 'Cash', 'CashApp', 'Zelle', 'Venmo', 'Card', 'ACH / Bank Transfer'];
 
@@ -122,7 +123,6 @@ export function PrintableTimesheetSheet({
   timesheet,
   clientName,
   clientAccountNumber = '',
-  businessAddress = DEFAULT_BUSINESS_ADDRESS,
   checkSignedUrl = '',
 }) {
   const resolvedAccountNumber =
@@ -171,7 +171,7 @@ export function PrintableTimesheetSheet({
               {timesheet?.contractor_phone || '(706) 844-8059'}
             </div>
             <div>
-              <strong>Office:</strong> {timesheet?.office_phone || '(706) 237-8184'} &middot; {businessAddress}
+              <strong>Office:</strong> {timesheet?.office_phone || '(706) 237-8184'}
             </div>
             {mode === 'client' && (
               <div>
@@ -344,11 +344,17 @@ export function PrintableTimesheetSheet({
             )}
           </div>
 
-          <div style={{ paddingTop: '14px' }}>
-            <div style={{ borderBottom: '1.5px solid #111111', height: '22px', marginBottom: '4px' }} />
+          <div style={{ paddingTop: '8px' }}>
+            <div style={{ borderBottom: '1.5px solid #111111', minHeight: '32px', marginBottom: '4px', display: 'flex', alignItems: 'flex-end' }}>
+              <img
+                src={CHARLES_SIGNATURE_SRC}
+                alt="Charles Willis Signature"
+                style={{ height: '30px', objectFit: 'contain', display: 'block', marginBottom: '-2px' }}
+              />
+            </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10px', fontWeight: 700, textTransform: 'uppercase' }}>
-              <span>Authorized Signature</span>
-              <span>Date: __________________</span>
+              <span>Authorized Signature ({timesheet?.contractor_name || 'Charles Willis'})</span>
+              <span>Date: {timesheet?.week_ending || getEasternDateISO()}</span>
             </div>
           </div>
         </div>
