@@ -35,6 +35,18 @@ function getEasternDateISO(): string {
   }).format(new Date());
 }
 
+function isGrandfatheredActive(cust: Record<string, unknown> | null): boolean {
+  if (!cust || cust.is_grandfathered !== true) return false;
+  if (cust.custom_hourly_rate === null || cust.custom_hourly_rate === undefined) return false;
+  const rate = Number(cust.custom_hourly_rate);
+  if (!Number.isFinite(rate) || rate < 0) return false;
+  if (cust.grandfathered_until) {
+    const until = String(cust.grandfathered_until).slice(0, 10);
+    if (until < getEasternDateISO()) return false;
+  }
+  return true;
+}
+
 function generateInvoiceNumber(): string {
   const ymd = getEasternDateISO().replace(/-/g, "");
   const rand = crypto.randomUUID().replace(/-/g, "").slice(0, 4).toUpperCase();
@@ -285,6 +297,9 @@ Deno.serve(async (req) => {
         collectionMode,
         offlineMethod,
         referenceNote,
+        useGrandfatheredRate,
+        customHours,
+        hours: customLaborHours,
       } = payload;
 
       if (!customerId) return jsonResponse({ error: "customerId is required" }, 400);
@@ -297,11 +312,13 @@ Deno.serve(async (req) => {
       if (custErr || !cust) return jsonResponse({ error: "Customer not found" }, 404);
 
       const planCfg = planId ? PLAN_CONFIG[planId] : null;
+      const legacyActive = Boolean(useGrandfatheredRate) && isGrandfatheredActive(cust);
       let chargeCents = 0;
       let description = "";
       let stripeMode: "subscription" | "payment" = "payment";
       let blockHours = 0;
       let lineCategory: "materials" | "labor" | "diagnostic" | "other" = "other";
+      let useInlineCustomRate = false;
 
       if (itemType === "existing_invoice") {
         if (!existingInvoiceId) return jsonResponse({ error: "invoiceId is required" }, 400);
@@ -316,9 +333,29 @@ Deno.serve(async (req) => {
         chargeCents = Math.round(Number(invRow.total_due || 0) * 100);
         description = `Invoice ${invRow.invoice_number}`;
       } else if (itemType === "custom") {
-        chargeCents = Math.round(Number(rawAmountCents || 0));
-        description = (customTitle || "").trim() || "Custom Property Service Charge";
-        lineCategory = "other";
+        if (legacyActive && Number(customLaborHours) > 0) {
+          const hrs = Number(customLaborHours);
+          const rateDollars = Number(cust.custom_hourly_rate);
+          const rateCents = Math.round(rateDollars * 100);
+          chargeCents = Math.round(rateCents * hrs);
+          description = (customTitle || "").trim() || `Labor Service (${hrs} hrs @ $${rateDollars.toFixed(2)}/hr)`;
+          lineCategory = "labor";
+        } else {
+          chargeCents = Math.round(Number(rawAmountCents || 0));
+          description = (customTitle || "").trim() || "Custom Property Service Charge";
+          lineCategory = "other";
+        }
+      } else if (itemType === "labor_pack" && legacyActive) {
+        const hrs = Number(customHours) > 0 ? Number(customHours) : (planCfg?.hours || 0);
+        if (hrs <= 0) return jsonResponse({ error: "Invalid labor pack hours" }, 400);
+        const rateDollars = Number(cust.custom_hourly_rate);
+        const rateCents = Math.round(rateDollars * 100);
+        chargeCents = Math.round(rateCents * hrs);
+        blockHours = hrs;
+        description = `${hrs}-Hour Legacy Labor Pack (@ $${rateDollars.toFixed(2)}/hr)`;
+        stripeMode = "payment";
+        lineCategory = "labor";
+        useInlineCustomRate = true;
       } else if (planCfg) {
         chargeCents = planCfg.amountCents;
         description = planCfg.label;
@@ -427,7 +464,7 @@ Deno.serve(async (req) => {
       const { stripeCustomerId } = await ensureStripeCustomer(stripe, supabaseAdmin, cust);
 
       const createHostedCheckout = async () => {
-        const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = planCfg
+        const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = planCfg && !useInlineCustomRate
           ? [{ price: await resolveStripePriceId(stripe, Deno.env.get(planCfg.envKey) || planCfg.defaultProductId), quantity: 1 }]
           : [{
               price_data: {

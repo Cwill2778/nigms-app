@@ -8,7 +8,7 @@ import { PrintPortal } from '../print/PrintPortal';
 import { triggerPortalPrint } from '../../utils/print';
 import { useBusinessAddress } from '../../hooks/useBusinessAddress';
 
-export function BillingLedger({ subscriptions = [], profile, userEmail, userId }) {
+export function BillingLedger({ subscriptions = [], profile, userEmail, userId, hasLegacyRate = false }) {
   const navigate = useNavigate();
   const [openingPortal, setOpeningPortal] = useState(false);
   const [invoices, setInvoices] = useState([]);
@@ -154,11 +154,16 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId }
       {/* HEADER */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-white/10 pb-6">
         <div>
-          <h2 className="text-2xl text-white font-heading font-bold uppercase tracking-wider flex items-center gap-3">
+          <h2 className="text-2xl text-white font-heading font-bold uppercase tracking-wider flex items-center gap-3 flex-wrap">
             <span>Billing &amp; Payment Ledger</span>
             <span className="text-xs px-2.5 py-1 bg-green-950/40 text-green-400 border border-green-800/40 rounded-full font-mono uppercase tracking-widest">
               Stripe Secured
             </span>
+            {hasLegacyRate && (
+              <span className="text-xs px-2.5 py-1 bg-amber-500/15 text-amber-300 border border-amber-500/40 rounded-full font-mono uppercase tracking-widest">
+                Legacy Member Rate Active
+              </span>
+            )}
           </h2>
           <p className="text-sm text-[#CBD5E1] mt-1">
             Access subscription invoices, repair receipts, diagnostic credits, and manage payment methods.

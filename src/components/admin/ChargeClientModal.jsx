@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { CreditCard, Link as LinkIcon, Banknote, Copy, ExternalLink, Mail, X, CheckCircle2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
+import { getEffectiveHourlyRate, STANDARD_HOURLY_RATE } from '../../utils/pricing';
 
 const ITEM_GROUPS = [
   { id: 'plan', label: 'Maintenance Plan' },
@@ -33,7 +34,11 @@ export function ChargeClientModal({ customer: initialCustomer, customersList = [
   const [invoiceId, setInvoiceId] = useState('');
   const [customTitle, setCustomTitle] = useState('');
   const [customDollars, setCustomDollars] = useState('');
+  const [customHours, setCustomHours] = useState('');
+  const [useLegacyRate, setUseLegacyRate] = useState(true);
   const [propertyId, setPropertyId] = useState('');
+
+  const legacyRateInfo = getEffectiveHourlyRate(activeCustomer, STANDARD_HOURLY_RATE);
 
   const [collectionMode, setCollectionMode] = useState('payment_link');
   const [offlineMethod, setOfflineMethod] = useState('cash');
@@ -127,6 +132,8 @@ export function ChargeClientModal({ customer: initialCustomer, customersList = [
           invoiceId: itemType === 'existing_invoice' ? invoiceId : null,
           customTitle: itemType === 'custom' ? customTitle.trim() : null,
           amountCents: itemType === 'custom' ? amountCents : null,
+          useGrandfatheredRate: legacyRateInfo.isGrandfathered && useLegacyRate,
+          hours: itemType === 'custom' && customHours ? Number(customHours) : null,
           propertyId: propertyId || null,
           collectionMode,
           offlineMethod,
@@ -176,6 +183,11 @@ export function ChargeClientModal({ customer: initialCustomer, customersList = [
             {activeCustomer && (
               <p style={{ margin: '2px 0 0', fontSize: '0.78rem', color: 'var(--text-sub)' }}>
                 {activeCustomer.first_name} {activeCustomer.last_name} ({activeCustomer.email})
+                {legacyRateInfo.isGrandfathered && (
+                  <span style={{ marginLeft: '8px', padding: '1px 6px', borderRadius: '4px', background: 'rgba(245,158,11,0.2)', color: '#fbbf24', border: '1px solid rgba(245,158,11,0.45)', fontWeight: 700, fontSize: '0.7rem' }}>
+                    Legacy Rate: ${legacyRateInfo.rate.toFixed(2)}/hr
+                  </span>
+                )}
               </p>
             )}
           </div>
@@ -234,13 +246,28 @@ export function ChargeClientModal({ customer: initialCustomer, customersList = [
           )}
 
           {itemType === 'labor_pack' && (
-            <div>
-              <label>Discounted Labor Pack</label>
-              <select value={laborPackId} onChange={(e) => setLaborPackId(e.target.value)}>
-                {LABOR_OPTIONS.map((p) => (
-                  <option key={p.id} value={p.id}>{p.label}</option>
-                ))}
-              </select>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div>
+                <label>Discounted Labor Pack</label>
+                <select value={laborPackId} onChange={(e) => setLaborPackId(e.target.value)}>
+                  {LABOR_OPTIONS.map((p) => (
+                    <option key={p.id} value={p.id}>{p.label}</option>
+                  ))}
+                </select>
+              </div>
+              {legacyRateInfo.isGrandfathered && (
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 10px', borderRadius: '6px', background: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.35)', fontSize: '0.78rem', color: '#fde68a', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={useLegacyRate}
+                    onChange={(e) => setUseLegacyRate(e.target.checked)}
+                    style={{ width: '16px', height: '16px' }}
+                  />
+                  <span>
+                    Bill pack at client&apos;s legacy rate (${legacyRateInfo.rate.toFixed(2)}/hr &times; {laborPackId === 'labor_20' ? 20 : laborPackId === 'labor_10' ? 10 : 5} hrs = ${((Math.round(legacyRateInfo.rate * 100) * (laborPackId === 'labor_20' ? 20 : laborPackId === 'labor_10' ? 10 : 5)) / 100).toFixed(2)})
+                  </span>
+                </label>
+              )}
             </div>
           )}
 
@@ -270,29 +297,57 @@ export function ChargeClientModal({ customer: initialCustomer, customersList = [
           )}
 
           {itemType === 'custom' && (
-            <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '12px' }}>
-              <div>
-                <label>Description *</label>
-                <input
-                  type="text"
-                  placeholder="e.g., Drywall Patch & Exterior Door Trim"
-                  value={customTitle}
-                  onChange={(e) => setCustomTitle(e.target.value)}
-                  required
-                />
-              </div>
-              <div>
-                <label>Amount (USD) *</label>
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  step="0.01"
-                  min="0.50"
-                  placeholder="150.00"
-                  value={customDollars}
-                  onChange={(e) => setCustomDollars(e.target.value)}
-                  required
-                />
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              {legacyRateInfo.isGrandfathered && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', padding: '8px 10px', borderRadius: '6px', background: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.35)', fontSize: '0.76rem', color: '#fde68a' }}>
+                  <span>Hourly quick-fill @ ${legacyRateInfo.rate.toFixed(2)}/hr:</span>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    step="0.25"
+                    min="0.25"
+                    placeholder="Hrs"
+                    value={customHours}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setCustomHours(val);
+                      const hrs = parseFloat(val);
+                      if (hrs > 0) {
+                        const cents = Math.round(Math.round(legacyRateInfo.rate * 100) * hrs);
+                        setCustomDollars((cents / 100).toFixed(2));
+                        if (!customTitle.trim()) {
+                          setCustomTitle(`Labor Service (${hrs} hrs @ $${legacyRateInfo.rate.toFixed(2)}/hr)`);
+                        }
+                      }
+                    }}
+                    style={{ width: '76px', padding: '4px 8px' }}
+                  />
+                </div>
+              )}
+              <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '12px' }}>
+                <div>
+                  <label>Description *</label>
+                  <input
+                    type="text"
+                    placeholder="e.g., Drywall Patch & Exterior Door Trim"
+                    value={customTitle}
+                    onChange={(e) => setCustomTitle(e.target.value)}
+                    required
+                  />
+                </div>
+                <div>
+                  <label>Amount (USD) *</label>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    step="0.01"
+                    min="0.50"
+                    placeholder="150.00"
+                    value={customDollars}
+                    onChange={(e) => setCustomDollars(e.target.value)}
+                    required
+                  />
+                </div>
               </div>
             </div>
           )}

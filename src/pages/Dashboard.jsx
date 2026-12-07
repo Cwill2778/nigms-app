@@ -62,6 +62,7 @@ function Dashboard() {
   const [workOrders, setWorkOrders] = useState([]);
   const [laborBlocks, setLaborBlocks] = useState([]);
   const [pendingInvoices, setPendingInvoices] = useState([]);
+  const [hasLegacyRate, setHasLegacyRate] = useState(false);
   const [globalPropertyId, setGlobalPropertyId] = useState('all');
   const [showRequestModal, setShowRequestModal] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
@@ -138,7 +139,7 @@ function Dashboard() {
         localStorage.removeItem('nips_pending_claim_token');
       }
 
-      const [profileRes, propsRes, subsRes, nypsRes, woRes, blocksRes, invRes] = await Promise.allSettled([
+      const [profileRes, propsRes, subsRes, nypsRes, woRes, blocksRes, invRes, legacyRateRes] = await Promise.allSettled([
         supabase.from('customer_profiles').select('*').eq('id', userId).maybeSingle(),
         supabase.from('customer_properties').select('*').eq('customer_id', userId).order('created_at', { ascending: false }),
         supabase.from('customer_subscriptions').select('*, subscription_tiers(*)').eq('customer_id', userId),
@@ -146,6 +147,7 @@ function Dashboard() {
         supabase.from('work_orders').select('*').eq('customer_id', userId).order('created_at', { ascending: false }),
         supabase.from('labor_block_purchases').select('*').eq('customer_id', userId).eq('status', 'active'),
         supabase.from('invoices').select('id, invoice_number, total_due, status, issue_date, payment_url, notes').in('status', ['draft', 'sent']).order('created_at', { ascending: false }),
+        supabase.rpc('get_my_legacy_rate_status'),
       ]);
 
       const settledData = (res) => (res?.status === 'fulfilled' ? res.value?.data ?? null : null);
@@ -181,6 +183,7 @@ function Dashboard() {
       setWorkOrders(settledData(woRes) ?? []);
       setLaborBlocks(settledData(blocksRes) ?? []);
       setPendingInvoices(settledData(invRes) ?? []);
+      setHasLegacyRate(Boolean(settledData(legacyRateRes)));
     } catch (err) {
       console.error('Error loading dashboard data:', err);
     } finally {
@@ -468,6 +471,7 @@ function Dashboard() {
               profile={profile}
               userEmail={session.user.email}
               userId={session.user.id}
+              hasLegacyRate={hasLegacyRate}
             />
           )}
 

@@ -7,6 +7,7 @@ import { getEasternDateISO } from '../../utils/date';
 import { PrintPortal } from '../print/PrintPortal';
 import { triggerPortalPrint } from '../../utils/print';
 import { useBusinessAddress } from '../../hooks/useBusinessAddress';
+import { getEffectiveHourlyRate, STANDARD_HOURLY_RATE } from '../../utils/pricing';
 
 const CATEGORY_LABELS = {
   materials: 'Materials — Billed Separately',
@@ -42,6 +43,7 @@ export function CustomerInvoicesTab({ customer, properties = [], triggerCreateKe
   const [showGuides, setShowGuides] = useState(true);
   const [isPrinting, setIsPrinting] = useState(false);
   const businessAddress = useBusinessAddress();
+  const effectiveRateInfo = getEffectiveHourlyRate(customer, STANDARD_HOURLY_RATE);
 
   const [form, setForm] = useState({
     property_id: '',
@@ -93,7 +95,15 @@ export function CustomerInvoicesTab({ customer, properties = [], triggerCreateKe
   }, [customerId]);
 
   function addLine() {
-    setLines((prev) => [...prev, { category: 'labor', description: '', quantity: '1', unit_price: '0' }]);
+    setLines((prev) => [
+      ...prev,
+      {
+        category: 'labor',
+        description: '',
+        quantity: '1',
+        unit_price: String(effectiveRateInfo.rate),
+      },
+    ]);
   }
 
   function removeLine(idx) {
@@ -101,7 +111,15 @@ export function CustomerInvoicesTab({ customer, properties = [], triggerCreateKe
   }
 
   function updateLine(idx, field, value) {
-    setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, [field]: value } : l)));
+    setLines((prev) =>
+      prev.map((l, i) => {
+        if (i !== idx) return l;
+        if (field === 'category' && value === 'labor' && (l.unit_price === '0' || l.unit_price === '')) {
+          return { ...l, category: value, unit_price: String(effectiveRateInfo.rate) };
+        }
+        return { ...l, [field]: value };
+      })
+    );
   }
 
   useEffect(() => {
@@ -475,6 +493,11 @@ export function CustomerInvoicesTab({ customer, properties = [], triggerCreateKe
                 </div>
               ))}
             </div>
+            {effectiveRateInfo.isGrandfathered && lines.some((l) => l.category === 'labor') && (
+              <p className="text-xs text-amber-300 mt-2 mb-0">
+                Grandfathered rate applied (${effectiveRateInfo.rate.toFixed(2)}/hr) &mdash; tier discount not stacked.
+              </p>
+            )}
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px', marginTop: '16px', alignItems: 'end' }}>

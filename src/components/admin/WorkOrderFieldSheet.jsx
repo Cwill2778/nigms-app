@@ -7,6 +7,7 @@ import { PrintPortal } from '../print/PrintPortal';
 import { triggerPortalPrint } from '../../utils/print';
 import { SITE_CONFIG } from '../../config/site';
 import { useBusinessAddress } from '../../hooks/useBusinessAddress';
+import { getEffectiveHourlyRate, STANDARD_HOURLY_RATE } from '../../utils/pricing';
 
 const FLOYD_COUNTY_TAX_RATE = 0.07;
 
@@ -186,8 +187,15 @@ export function WorkOrderFieldSheet({ order, onUpdateField }) {
     }
     setGeneratingInvoice(true);
     try {
+      const { data: cust } = await supabase
+        .from('customers')
+        .select('account_number, is_grandfathered, custom_hourly_rate, grandfathered_until')
+        .eq('id', order.customer_id)
+        .maybeSingle();
+
+      const rateInfo = getEffectiveHourlyRate(cust, STANDARD_HOURLY_RATE);
       const hours = Number(order.actual_hours ?? order.estimated_hours ?? 0);
-      const laborRateCents = 10000; // $100.00/hr
+      const laborRateCents = Math.round(rateInfo.rate * 100);
       const laborAmountCents = hours > 0
         ? Math.round(hours * laborRateCents)
         : Math.round((Number(order.estimated_cost) || 0) * 100);
@@ -198,10 +206,10 @@ export function WorkOrderFieldSheet({ order, onUpdateField }) {
         subtotalCents += laborAmountCents;
         lineItems.push({
           category: 'labor',
-          description: `${order.title}${hours > 0 ? ` (${hours} hrs @ $100/hr)` : ''}`,
+          description: `${order.title}${hours > 0 ? ` (${hours} hrs @ $${rateInfo.rate.toFixed(2)}/hr)` : ''}`,
           quantity: hours > 0 ? hours : 1,
-          unit_price: hours > 0 ? 100 : laborAmountCents / 100,
-          line_total: laborAmountCents / 100,
+          unit_price: hours > 0 ? Number((laborRateCents / 100).toFixed(2)) : Number((laborAmountCents / 100).toFixed(2)),
+          line_total: Number((laborAmountCents / 100).toFixed(2)),
         });
       }
 
@@ -216,8 +224,8 @@ export function WorkOrderFieldSheet({ order, onUpdateField }) {
           category: 'materials',
           description: m.item_name,
           quantity: qty,
-          unit_price: unitPriceCents / 100,
-          line_total: lineTotalCents / 100,
+          unit_price: Number((unitPriceCents / 100).toFixed(2)),
+          line_total: Number((lineTotalCents / 100).toFixed(2)),
         });
       });
 
@@ -230,17 +238,14 @@ export function WorkOrderFieldSheet({ order, onUpdateField }) {
       const taxCents = Math.round(taxableMaterialsCents * FLOYD_COUNTY_TAX_RATE);
       const totalDueCents = subtotalCents + taxCents;
 
-      const subtotal = subtotalCents / 100;
-      const taxAmount = taxCents / 100;
-      const totalAmount = totalDueCents / 100;
-
-      const { data: cust } = await supabase
-        .from('customers')
-        .select('account_number')
-        .eq('id', order.customer_id)
-        .maybeSingle();
+      const subtotal = Number((subtotalCents / 100).toFixed(2));
+      const taxAmount = Number((taxCents / 100).toFixed(2));
+      const totalAmount = Number((totalDueCents / 100).toFixed(2));
 
       const invNum = generateInvoiceNumber();
+      const invoiceNotes = rateInfo.isGrandfathered
+        ? `Generated from Work Order: ${order.title} (Grandfathered rate $${rateInfo.rate.toFixed(2)}/hr applied — tier discount not stacked)`
+        : `Generated from Work Order: ${order.title}`;
       const { data: inv, error: invErr } = await supabase
         .from('invoices')
         .insert({
@@ -254,7 +259,7 @@ export function WorkOrderFieldSheet({ order, onUpdateField }) {
           tax_amount: taxAmount,
           credit_applied: 0,
           total_due: totalAmount,
-          notes: `Generated from Work Order: ${order.title}`,
+          notes: invoiceNotes,
         })
         .select('*')
         .single();

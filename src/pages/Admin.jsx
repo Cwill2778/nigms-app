@@ -22,6 +22,7 @@ import { ChargeClientModal } from '../components/admin/ChargeClientModal';
 import { SERVICE_ZONES, getZoneId } from '../config/serviceZones';
 import { resolvePortalProfileId } from '../utils/portalSync';
 import { normalizeTier, getTierMeta } from '../utils/tier';
+import { getEffectiveHourlyRate, STANDARD_HOURLY_RATE } from '../utils/pricing';
 import './Admin.css';
 
 const NAV_GROUPS = [
@@ -1260,6 +1261,7 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
     role: 'homeowner', status: 'lead', subscription_tier: 'none', notes: '',
     initial_property_address: '', initial_property_city: 'Rome', initial_property_state: 'GA',
     initial_property_zip: '', initial_property_zone: 'North Rome',
+    is_grandfathered: false, custom_hourly_rate: '', grandfathered_until: '', grandfathered_note: '',
   });
   const [propertyForm, setPropertyForm] = useState({
     address_line_1: '', address_line_2: '', city: 'Rome', state: 'GA',
@@ -1330,6 +1332,13 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
       return;
     }
     const safeEmail = form.email.trim() || `pending-${crypto.randomUUID().slice(0, 8)}@no-email.local`;
+    if (form.is_grandfathered) {
+      const parsedRate = Number(form.custom_hourly_rate);
+      if (form.custom_hourly_rate === '' || !Number.isFinite(parsedRate) || parsedRate < 0) {
+        toast.error('Enter a valid Custom Hourly Rate ($/hr) of $0.00 or more.');
+        return;
+      }
+    }
     const canonicalTier = normalizeTier(form.subscription_tier);
     const { data: inserted, error } = await supabase.from('customers').insert({
       first_name: form.first_name.trim(),
@@ -1345,6 +1354,16 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
       status: form.status || 'lead',
       subscription_tier: canonicalTier,
       notes: form.notes || null,
+      is_grandfathered: Boolean(form.is_grandfathered),
+      custom_hourly_rate:
+        form.is_grandfathered && form.custom_hourly_rate !== ''
+          ? Number(Number(form.custom_hourly_rate).toFixed(2))
+          : null,
+      grandfathered_until: form.is_grandfathered && form.grandfathered_until ? form.grandfathered_until : null,
+      grandfathered_note:
+        form.is_grandfathered && form.grandfathered_note?.trim()
+          ? form.grandfathered_note.trim()
+          : null,
     }).select().single();
     if (error) { toast.error('Error inserting customer: ' + error.message); return; }
 
@@ -1420,6 +1439,13 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
       toast.error('Please fill out First Name, Last Name, and Email.');
       return;
     }
+    if (form.is_grandfathered) {
+      const parsedRate = Number(form.custom_hourly_rate);
+      if (form.custom_hourly_rate === '' || !Number.isFinite(parsedRate) || parsedRate < 0) {
+        toast.error('Enter a valid Custom Hourly Rate ($/hr) of $0.00 or more.');
+        return;
+      }
+    }
     const { data: updated, error } = await supabase.from('customers').update({
       first_name: form.first_name,
       last_name: form.last_name,
@@ -1434,6 +1460,16 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
       status: form.status || 'lead',
       subscription_tier: form.subscription_tier || 'none',
       notes: form.notes || null,
+      is_grandfathered: Boolean(form.is_grandfathered),
+      custom_hourly_rate:
+        form.is_grandfathered && form.custom_hourly_rate !== ''
+          ? Number(Number(form.custom_hourly_rate).toFixed(2))
+          : null,
+      grandfathered_until: form.is_grandfathered && form.grandfathered_until ? form.grandfathered_until : null,
+      grandfathered_note:
+        form.is_grandfathered && form.grandfathered_note?.trim()
+          ? form.grandfathered_note.trim()
+          : null,
     }).eq('id', selected.id).select().single();
     if (error) {
       toast.error('Error updating customer: ' + error.message);
@@ -1606,6 +1642,7 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
       role: 'homeowner', status: 'lead', subscription_tier: 'none', notes: '',
       initial_property_address: '', initial_property_city: 'Rome', initial_property_state: 'GA',
       initial_property_zip: '', initial_property_zone: 'North Rome',
+      is_grandfathered: false, custom_hourly_rate: '', grandfathered_until: '', grandfathered_note: '',
     });
   }
 
@@ -1649,6 +1686,10 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
       mailing_city: customer.mailing_city || 'Rome',
       mailing_state: customer.mailing_state || 'GA',
       mailing_zip: customer.mailing_zip || '',
+      is_grandfathered: Boolean(customer.is_grandfathered),
+      custom_hourly_rate: customer.custom_hourly_rate != null ? String(customer.custom_hourly_rate) : '',
+      grandfathered_until: customer.grandfathered_until ? String(customer.grandfathered_until).slice(0, 10) : '',
+      grandfathered_note: customer.grandfathered_note || '',
     });
     setView('edit');
   }
@@ -1788,6 +1829,16 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
                       </code>
                     )}
                   </div>
+                  {(() => {
+                    const legacyRate = getEffectiveHourlyRate(c, STANDARD_HOURLY_RATE);
+                    return legacyRate.isGrandfathered ? (
+                      <div>
+                        <span className="inline-block text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 font-number">
+                          Legacy Rate (${legacyRate.rate}/hr)
+                        </span>
+                      </div>
+                    ) : null;
+                  })()}
 
                   <div className="grid grid-cols-3 gap-2 text-xs bg-[#0A0A0A] border border-white/5 rounded-lg p-2.5">
                     <div>
@@ -1875,6 +1926,14 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
                         {c.account_number}
                       </code>
                     )}
+                    {(() => {
+                      const legacyRate = getEffectiveHourlyRate(c, STANDARD_HOURLY_RATE);
+                      return legacyRate.isGrandfathered ? (
+                        <span style={{ marginLeft: '6px', fontSize: '0.68rem', padding: '1px 6px', borderRadius: '3px', background: 'rgba(245,158,11,0.18)', color: '#fbbf24', border: '1px solid rgba(245,158,11,0.4)', fontWeight: 700, whiteSpace: 'nowrap', display: 'inline-block' }}>
+                          Legacy Rate (${legacyRate.rate}/hr)
+                        </span>
+                      ) : null;
+                    })()}
                     <br />
                     <span style={{ fontSize: '0.75rem', color: 'var(--text-sub)' }}>{c.email}</span>
                   </td>
@@ -2000,6 +2059,61 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
                     </span>
                   </label>
                 )}
+                <div className="bg-[#0A0A0A] border border-white/10 rounded-xl p-3.5 space-y-3">
+                  <label className="flex items-center justify-between gap-3 cursor-pointer">
+                    <span>
+                      <span className="text-xs font-bold uppercase tracking-wider text-amber-300 block">
+                        Grandfathered Rate
+                      </span>
+                      <span className="text-[11px] text-[#CBD5E1] block">
+                        Lock in a custom hourly labor rate for this legacy client (tier % discounts do not stack).
+                      </span>
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(form.is_grandfathered)}
+                      onChange={(e) => setForm({ ...form, is_grandfathered: e.target.checked })}
+                      className="w-4 h-4 accent-[#C5A059] shrink-0"
+                    />
+                  </label>
+                  {form.is_grandfathered && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-white/10">
+                      <div>
+                        <label>Custom Hourly Rate ($/hr) *</label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          inputMode="decimal"
+                          placeholder="e.g., 75.00"
+                          value={form.custom_hourly_rate}
+                          onChange={(e) => setForm({ ...form, custom_hourly_rate: e.target.value })}
+                          className="text-base"
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label>Valid Until (Optional)</label>
+                        <input
+                          type="date"
+                          value={form.grandfathered_until}
+                          onChange={(e) => setForm({ ...form, grandfathered_until: e.target.value })}
+                          className="text-base"
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label>Internal Note (Admin Only)</label>
+                        <input
+                          type="text"
+                          placeholder="e.g., 2024 founding homeowner rate — never shown to client"
+                          value={form.grandfathered_note}
+                          onChange={(e) => setForm({ ...form, grandfathered_note: e.target.value })}
+                          className="text-base"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
                 <div>
                   <label>Internal Notes</label>
                   <textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Admin-only notes about this customer..." />
@@ -2125,6 +2239,21 @@ function CustomersPanel({ initialSearch = '', currentAdmin }) {
                         <span className="customer-badge" style={{ background: 'var(--admin-accent)', color: '#111' }}>
                           {normalizeTier(selected.subscription_tier) === 'none' ? 'No Plan' : getTierMeta(selected.subscription_tier).label}
                         </span>
+                        {(() => {
+                          const legacyRate = getEffectiveHourlyRate(selected, STANDARD_HOURLY_RATE);
+                          return legacyRate.isGrandfathered ? (
+                            <span
+                              className="customer-badge font-number"
+                              style={{
+                                background: 'rgba(245,158,11,0.2)',
+                                color: '#fbbf24',
+                                border: '1px solid rgba(245,158,11,0.5)',
+                              }}
+                            >
+                              Legacy Rate (${legacyRate.rate}/hr)
+                            </span>
+                          ) : null;
+                        })()}
                         <span
                           className="customer-badge"
                           style={{
