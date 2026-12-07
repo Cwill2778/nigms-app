@@ -7,6 +7,7 @@ import { CHARLES_SIGNATURE_SRC } from './CharlesSignature';
 import { PrintPortal } from '../print/PrintPortal';
 import { triggerPortalPrint } from '../../utils/print';
 import { useBusinessAddress } from '../../hooks/useBusinessAddress';
+import { PrintableTimesheetSheet } from '../admin/LegacyWeeklyTimesheet';
 
 export function BillingLedger({ subscriptions = [], profile, userEmail, userId, hasLegacyRate = false }) {
   const navigate = useNavigate();
@@ -19,6 +20,8 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId, 
   const [mountNow] = useState(() => Date.now());
   const [isPrintingReceipt, setIsPrintingReceipt] = useState(false);
   const [payingInvoiceId, setPayingInvoiceId] = useState(null);
+  const [legacyTimesheets, setLegacyTimesheets] = useState([]);
+  const [printingTimesheet, setPrintingTimesheet] = useState(null);
   const businessAddress = useBusinessAddress();
 
   const activeSub = subscriptions.find((s) => s.status === 'active' || s.status === 'past_due');
@@ -37,16 +40,20 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId, 
     }
     async function loadBillingAndVault() {
       try {
-        const [invSettled, propsSettled, crmInvSettled] = await Promise.allSettled([
+        const [invSettled, propsSettled, crmInvSettled, tsSettled] = await Promise.allSettled([
           supabase.from('billing_invoices').select('*').eq('customer_id', userId).order('billed_at', { ascending: false }),
           supabase.from('customer_properties').select('id').eq('customer_id', userId),
           supabase.from('invoices').select('*, invoice_line_items(*)').order('created_at', { ascending: false }),
+          hasLegacyRate
+            ? supabase.from('legacy_timesheets').select('*').in('status', ['finalized', 'paid']).order('week_ending', { ascending: false })
+            : Promise.resolve({ data: [] }),
         ]);
 
         const settledData = (res) => (res?.status === 'fulfilled' ? res.value?.data ?? [] : []);
         const existingInvs = settledData(invSettled) ?? [];
         const propsData = settledData(propsSettled) ?? [];
         const crmInvData = settledData(crmInvSettled) ?? [];
+        if (active) setLegacyTimesheets(settledData(tsSettled) ?? []);
 
         const crmNormalized = crmInvData
           .filter((ci) => !existingInvs.some((bi) => bi.invoice_number === ci.invoice_number))
@@ -102,7 +109,7 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId, 
     }
     loadBillingAndVault();
     return () => { active = false; };
-  }, [userId]);
+  }, [userId, hasLegacyRate]);
 
   function handleExportCsv() {
     if (invoices.length === 0) {
@@ -626,6 +633,69 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId, 
             </PrintPortal>
           )}
         </div>
+      )}
+
+      {hasLegacyRate && legacyTimesheets.length > 0 && (
+        <div className="bg-[#0A0A0A] border border-amber-500/30 rounded-xl p-5 space-y-3">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div>
+              <h3 className="text-base font-heading font-bold uppercase tracking-wider text-white m-0">
+                Legacy Weekly Timesheets
+              </h3>
+              <p className="text-xs text-[#CBD5E1] m-0 mt-0.5">
+                Finalized and paid weekly timesheet summaries for your account.
+              </p>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {legacyTimesheets.map((ts) => (
+              <div
+                key={ts.id}
+                className="bg-[#111111] border border-white/10 rounded-lg p-3.5 flex items-center justify-between gap-3"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-mono font-bold text-brand-gold">{ts.timesheet_code}</span>
+                    <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300">
+                      {ts.status}
+                    </span>
+                  </div>
+                  <div className="text-sm font-semibold text-white mt-0.5">
+                    Week Ending {ts.week_ending} ({ts.cycle_label})
+                  </div>
+                  <div className="text-xs text-[#9CA3AF] font-number">
+                    {Number(ts.total_hours || 0).toFixed(2)} hrs &middot; Net Total ${Number(ts.net_total || 0).toFixed(2)}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setPrintingTimesheet({ ...ts, template_mode: 'client' });
+                    await triggerPortalPrint(() => setPrintingTimesheet(null));
+                  }}
+                  className="min-h-[40px] px-3 py-1.5 rounded-lg bg-brand-gold text-[#0A0A0A] text-xs font-bold uppercase tracking-wider shrink-0 cursor-pointer"
+                >
+                  Print Client Copy
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {printingTimesheet && (
+        <PrintPortal>
+          <PrintableTimesheetSheet
+            timesheet={printingTimesheet}
+            clientName={
+              `${profile?.first_name || ''} ${profile?.last_name || ''}`.trim() ||
+              profile?.email ||
+              userEmail ||
+              'Client'
+            }
+            businessAddress={businessAddress}
+          />
+        </PrintPortal>
       )}
     </div>
   );

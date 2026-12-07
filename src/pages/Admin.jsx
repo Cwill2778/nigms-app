@@ -19,6 +19,7 @@ import { GlobalInvoicesTab } from '../components/admin/GlobalInvoicesTab';
 import { CustomerWorkOrdersTab } from '../components/admin/CustomerWorkOrdersTab';
 import { CustomerPropertyHistoryTab } from '../components/admin/CustomerPropertyHistoryTab';
 import { ChargeClientModal } from '../components/admin/ChargeClientModal';
+import { LegacyWeeklyTimesheet } from '../components/admin/LegacyWeeklyTimesheet';
 import { AdminMessagesMenu, AdminNotificationsMenu } from '../components/admin/AdminTopBarMenus';
 import { markAdminChatSeen } from '../utils/adminChatSync';
 import { SERVICE_ZONES, getZoneId } from '../config/serviceZones';
@@ -2630,6 +2631,16 @@ function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = nu
                 >
                   + Credit Hours
                 </button>
+                {(selected.is_grandfathered || selected.custom_hourly_rate != null) && (
+                  <button
+                    type="button"
+                    className="btn-sm min-h-[44px]"
+                    style={{ borderColor: '#C5A059', color: '#C5A059' }}
+                    onClick={() => setDetailTab('timesheets')}
+                  >
+                    Weekly Timesheet
+                  </button>
+                )}
                 <button type="button" className="btn-sm min-h-[44px]" onClick={() => openEdit(selected)}>Edit</button>
                 <button type="button" className="btn-sm btn-sm--danger min-h-[44px]" onClick={() => handleDeleteCustomer(selected.id)}>Delete</button>
               </div>
@@ -2642,6 +2653,9 @@ function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = nu
                   { id: 'invoices', label: 'Invoices' },
                   { id: 'ledger', label: 'Labor Hours' },
                   { id: 'work_orders', label: 'Work Orders' },
+                  ...((selected.is_grandfathered || selected.custom_hourly_rate != null)
+                    ? [{ id: 'timesheets', label: 'Weekly Timesheets' }]
+                    : []),
                 ].map((dt) => (
                   <button
                     key={dt.id}
@@ -2680,6 +2694,13 @@ function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = nu
                   properties={properties}
                   currentAdmin={currentAdmin}
                   triggerCreditKey={triggerCreditKey}
+                />
+              )}
+
+              {detailTab === 'timesheets' && (selected.is_grandfathered || selected.custom_hourly_rate != null) && (
+                <LegacyWeeklyTimesheet
+                  customer={selected}
+                  properties={properties}
                 />
               )}
 

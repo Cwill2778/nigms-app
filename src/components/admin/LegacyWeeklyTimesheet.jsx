@@ -1,0 +1,1146 @@
+import { useState, useEffect, useCallback, useRef } from 'react';
+import {
+  Plus,
+  Trash2,
+  Printer,
+  Upload,
+  Save,
+  CheckCircle2,
+  FileText,
+  Clock,
+  X,
+} from 'lucide-react';
+import { toast } from 'sonner';
+import { supabase } from '../../lib/supabase';
+import { resolveSignedUrl } from '../../lib/storageUrls';
+import { getEasternDateISO } from '../../utils/date';
+import { getEffectiveHourlyRate } from '../../utils/pricing';
+import { formatPropertyAddress } from '../../utils/propertyLabel';
+import { PrintPortal } from '../print/PrintPortal';
+import { triggerPortalPrint } from '../../utils/print';
+import { DEFAULT_BUSINESS_ADDRESS } from '../../hooks/useBusinessAddress';
+
+const PAYMENT_METHODS = ['Check', 'Cash', 'Zelle', 'Venmo', 'Card', 'ACH / Bank Transfer'];
+
+const EMPTY_ENTRY = () => ({
+  dayDate: '',
+  address: '',
+  timeIn: '',
+  timeOut: '',
+  hrs: '',
+  details: '',
+});
+
+function generateTimesheetCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let suffix = '';
+  for (let i = 0; i < 8; i++) {
+    suffix += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return `TS-${suffix}`;
+}
+
+function parseTimeString(raw) {
+  if (!raw || typeof raw !== 'string') return null;
+  const cleaned = raw.trim().toUpperCase();
+  if (!cleaned) return null;
+
+  const ampmMatch = cleaned.match(/^(\d{1,2})(?::(\d{1,2}))?\s*(AM|PM)$/);
+  if (ampmMatch) {
+    let hours = parseInt(ampmMatch[1], 10);
+    const mins = ampmMatch[2] ? parseInt(ampmMatch[2], 10) : 0;
+    const period = ampmMatch[3];
+    if (hours < 1 || hours > 12 || mins < 0 || mins > 59) return null;
+    if (period === 'AM' && hours === 12) hours = 0;
+    if (period === 'PM' && hours !== 12) hours += 12;
+    return hours * 60 + mins;
+  }
+
+  const militaryMatch = cleaned.match(/^(\d{1,2}):(\d{2})$/);
+  if (militaryMatch) {
+    const hours = parseInt(militaryMatch[1], 10);
+    const mins = parseInt(militaryMatch[2], 10);
+    if (hours < 0 || hours > 23 || mins < 0 || mins > 59) return null;
+    return hours * 60 + mins;
+  }
+
+  return null;
+}
+
+function calcHoursFromRange(timeIn, timeOut) {
+  const start = parseTimeString(timeIn);
+  const end = parseTimeString(timeOut);
+  if (start === null || end === null) return null;
+  let diff = end - start;
+  if (diff < 0) diff += 24 * 60;
+  const hrs = Math.round((diff / 60) * 100) / 100;
+  return Number.isFinite(hrs) ? hrs : null;
+}
+
+function formatUsdFromCents(cents) {
+  const val = (cents || 0) / 100;
+  return val.toLocaleString('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+function computeTimesheetTotals(entries = [], adjustments = [], hourlyRate = 0) {
+  const rawHours = (entries || []).reduce((sum, row) => {
+    const h = Number(row?.hrs);
+    return sum + (Number.isFinite(h) && h > 0 ? h : 0);
+  }, 0);
+  const totalHours = Math.round(rawHours * 100) / 100;
+  const rateCents = Math.round((Number(hourlyRate) || 0) * 100);
+  const grossPayCents = Math.round(totalHours * rateCents);
+
+  let netTotalCents = grossPayCents;
+  const normalizedAdjustments = (adjustments || []).map((adj) => {
+    const amtCents = Math.round((Number(adj?.amount) || 0) * 100);
+    if (adj?.type === 'deduct') {
+      netTotalCents -= amtCents;
+    } else {
+      netTotalCents += amtCents;
+    }
+    return { ...adj, amtCents };
+  });
+
+  return {
+    totalHours,
+    rateCents,
+    grossPayCents,
+    netTotalCents,
+    grossPay: Number((grossPayCents / 100).toFixed(2)),
+    netTotal: Number((netTotalCents / 100).toFixed(2)),
+    normalizedAdjustments,
+  };
+}
+
+export function PrintableTimesheetSheet({
+  timesheet,
+  clientName,
+  businessAddress = DEFAULT_BUSINESS_ADDRESS,
+  checkSignedUrl = '',
+}) {
+  const mode = timesheet?.template_mode === 'client' ? 'client' : 'standard';
+  const entries = Array.isArray(timesheet?.entries) ? timesheet.entries : [];
+  const adjustments = Array.isArray(timesheet?.adjustments) ? timesheet.adjustments : [];
+  const totals = computeTimesheetTotals(entries, adjustments, timesheet?.hourly_rate);
+
+  return (
+    <div
+      style={{
+        background: '#ffffff',
+        color: '#111111',
+        padding: '0.45in 0.5in',
+        fontFamily: "'Montserrat', Arial, sans-serif",
+        fontSize: '11px',
+        lineHeight: 1.35,
+        maxWidth: '8.5in',
+        margin: '0 auto',
+      }}
+    >
+      {/* Header */}
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'flex-start',
+          borderBottom: '2px solid #111111',
+          paddingBottom: '10px',
+          marginBottom: '12px',
+          gap: '16px',
+        }}
+      >
+        <div>
+          <div style={{ fontSize: '18px', fontWeight: 800, letterSpacing: '0.04em', textTransform: 'uppercase' }}>
+            Nailed It Property Solutions
+          </div>
+          <div style={{ marginTop: '4px', fontSize: '10.5px', color: '#222222' }}>
+            <div>
+              <strong>Contractor:</strong> {timesheet?.contractor_name || 'Charles Willis'} &middot;{' '}
+              {timesheet?.contractor_phone || '(706) 844-8059'}
+            </div>
+            <div>
+              <strong>Office:</strong> {timesheet?.office_phone || '(706) 237-8184'} &middot; {businessAddress}
+            </div>
+            {mode === 'client' && (
+              <div>
+                <strong>Email:</strong> {timesheet?.billing_email || 'billing@naileditpropertysolutions.com'}
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div style={{ textAlign: 'right', minWidth: '180px' }}>
+          {mode === 'client' && (
+            <div
+              style={{
+                display: 'inline-block',
+                border: '2px solid #111111',
+                padding: '2px 8px',
+                fontSize: '10px',
+                fontWeight: 800,
+                letterSpacing: '0.08em',
+                textTransform: 'uppercase',
+                marginBottom: '4px',
+              }}
+            >
+              CLIENT COPY
+            </div>
+          )}
+          <div style={{ fontSize: '15px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+            WEEKLY TIMESHEET
+          </div>
+          {mode === 'client' ? (
+            <div style={{ marginTop: '4px', fontSize: '10.5px' }}>
+              <div style={{ fontWeight: 800, fontSize: '12px', marginBottom: '2px' }}>{clientName}</div>
+              <div>
+                <strong>Cycle:</strong> {timesheet?.cycle_label || 'Weekend'}
+              </div>
+              <div>
+                <strong>Week Ending:</strong> {timesheet?.week_ending || '—'}
+              </div>
+            </div>
+          ) : (
+            <div style={{ marginTop: '4px', fontSize: '10.5px' }}>
+              <div>
+                <strong>ID:</strong> {timesheet?.timesheet_code || '—'}
+              </div>
+              <div>
+                <strong>Client:</strong> {clientName}
+              </div>
+              <div>
+                <strong>Cycle:</strong> {timesheet?.cycle_label || 'Weekday'} &middot;{' '}
+                <strong>Date:</strong> {timesheet?.week_ending || '—'}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Entries Table */}
+      <table
+        style={{
+          width: '100%',
+          borderCollapse: 'collapse',
+          marginBottom: '14px',
+          border: '1.5px solid #111111',
+        }}
+      >
+        <thead>
+          <tr style={{ background: '#f3f4f6' }}>
+            <th style={{ border: '1px solid #111111', padding: '6px 8px', textAlign: 'left', width: '16%' }}>Day &amp; Date</th>
+            <th style={{ border: '1px solid #111111', padding: '6px 8px', textAlign: 'left', width: '36%' }}>Job Address</th>
+            <th style={{ border: '1px solid #111111', padding: '6px 8px', textAlign: 'center', width: '15%' }}>Time In</th>
+            <th style={{ border: '1px solid #111111', padding: '6px 8px', textAlign: 'center', width: '15%' }}>Time Out</th>
+            <th style={{ border: '1px solid #111111', padding: '6px 8px', textAlign: 'right', width: '18%' }}>Hrs</th>
+          </tr>
+        </thead>
+        <tbody>
+          {entries.length === 0 ? (
+            <tr>
+              <td colSpan={5} style={{ border: '1px solid #111111', padding: '12px', textAlign: 'center', color: '#555' }}>
+                No time entries recorded.
+              </td>
+            </tr>
+          ) : (
+            entries.map((row, idx) => (
+              <tr key={idx} style={{ breakInside: 'avoid' }}>
+                <td colSpan={5} style={{ padding: 0, border: '1px solid #111111' }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                    <tbody>
+                      <tr>
+                        <td style={{ padding: '6px 8px', width: '16%', fontWeight: 700, borderRight: '1px solid #d1d5db' }}>
+                          {row.dayDate || '—'}
+                        </td>
+                        <td style={{ padding: '6px 8px', width: '36%', borderRight: '1px solid #d1d5db' }}>
+                          {row.address || '—'}
+                        </td>
+                        <td style={{ padding: '6px 8px', width: '15%', textAlign: 'center', borderRight: '1px solid #d1d5db' }}>
+                          {row.timeIn || '—'}
+                        </td>
+                        <td style={{ padding: '6px 8px', width: '15%', textAlign: 'center', borderRight: '1px solid #d1d5db' }}>
+                          {row.timeOut || '—'}
+                        </td>
+                        <td style={{ padding: '6px 8px', width: '18%', textAlign: 'right', fontWeight: 700 }}>
+                          {row.hrs !== '' && row.hrs != null ? Number(row.hrs).toFixed(2) : '0.00'}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td
+                          colSpan={5}
+                          style={{
+                            padding: '5px 8px 7px 8px',
+                            borderTop: '1px dashed #d1d5db',
+                            fontStyle: 'italic',
+                            color: '#222222',
+                            background: '#fafafa',
+                          }}
+                        >
+                          <strong style={{ fontStyle: 'normal' }}>Task Details:</strong>{' '}
+                          {row.details || '—'}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </td>
+              </tr>
+            ))
+          )}
+        </tbody>
+      </table>
+
+      {/* Bottom Grid: Check Box / Signature + Financial Summary */}
+      <div style={{ display: 'flex', gap: '16px', alignItems: 'stretch', breakInside: 'avoid' }}>
+        <div
+          style={{
+            flex: '1.15',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+            gap: '12px',
+          }}
+        >
+          <div
+            style={{
+              border: '1.5px solid #111111',
+              padding: '10px',
+              minHeight: '115px',
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'space-between',
+            }}
+          >
+            <div style={{ fontSize: '10px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '6px' }}>
+              {mode === 'standard' ? 'Check / Payment Attachment' : 'Payment & Verification'}
+            </div>
+            {mode === 'standard' && checkSignedUrl ? (
+              <img
+                src={checkSignedUrl}
+                alt="Check Attachment"
+                style={{ maxHeight: '120px', maxWidth: '100%', objectFit: 'contain', border: '1px solid #d1d5db' }}
+              />
+            ) : (
+              <div style={{ fontSize: '10.5px', color: '#444444', padding: '10px 0' }}>
+                {mode === 'standard'
+                  ? timesheet?.check_image_path
+                    ? 'Check image archived on file.'
+                    : 'No check image attached.'
+                  : `Payment Method: ${timesheet?.payment_method || 'Check'} • Status: ${(timesheet?.status || 'finalized').toUpperCase()}`}
+              </div>
+            )}
+          </div>
+
+          <div style={{ paddingTop: '14px' }}>
+            <div style={{ borderBottom: '1.5px solid #111111', height: '22px', marginBottom: '4px' }} />
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10px', fontWeight: 700, textTransform: 'uppercase' }}>
+              <span>Authorized Signature</span>
+              <span>Date: __________________</span>
+            </div>
+          </div>
+        </div>
+
+        <div
+          style={{
+            flex: '0.85',
+            border: '1.5px solid #111111',
+            padding: '10px 12px',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+          }}
+        >
+          <div>
+            <div
+              style={{
+                fontSize: '11px',
+                fontWeight: 800,
+                textTransform: 'uppercase',
+                letterSpacing: '0.05em',
+                borderBottom: '1px solid #111111',
+                paddingBottom: '4px',
+                marginBottom: '8px',
+              }}
+            >
+              Financial Summary
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
+              <span>Total Hours:</span>
+              <strong>{totals.totalHours.toFixed(2)} hrs</strong>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
+              <span>Hourly Rate:</span>
+              <strong>{formatUsdFromCents(totals.rateCents)}/hr</strong>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px', paddingBottom: '6px', borderBottom: '1px dashed #d1d5db' }}>
+              <span>Gross Pay:</span>
+              <strong>{formatUsdFromCents(totals.grossPayCents)}</strong>
+            </div>
+
+            {totals.normalizedAdjustments.map((adj, i) => (
+              <div key={i} style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px', fontSize: '10.5px' }}>
+                <span>
+                  {adj.type === 'deduct' ? '−' : '+'} {adj.label || (adj.type === 'deduct' ? 'Deduction' : 'Addition')}
+                </span>
+                <span>
+                  {adj.type === 'deduct' ? '-' : '+'}
+                  {formatUsdFromCents(adj.amtCents)}
+                </span>
+              </div>
+            ))}
+          </div>
+
+          <div style={{ borderTop: '2px solid #111111', paddingTop: '8px', marginTop: '8px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '14px', fontWeight: 800 }}>
+              <span>NET TOTAL</span>
+              <span>{formatUsdFromCents(totals.netTotalCents)}</span>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10px', marginTop: '4px', color: '#333333' }}>
+              <span>Payment Method:</span>
+              <strong>{timesheet?.payment_method || 'Check'}</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AutoTextarea({ value, onChange, placeholder }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    if (ref.current) {
+      ref.current.style.height = 'auto';
+      ref.current.style.height = `${Math.max(40, ref.current.scrollHeight)}px`;
+    }
+  }, [value]);
+
+  return (
+    <textarea
+      ref={ref}
+      rows={1}
+      value={value}
+      onChange={onChange}
+      placeholder={placeholder}
+      className="w-full bg-[#0A0A0A] border border-white/15 rounded-lg px-3 py-2 text-base sm:text-xs italic text-white placeholder:text-[#64748B] focus:outline-none focus:border-[#C5A059] resize-none overflow-hidden"
+    />
+  );
+}
+
+export function LegacyWeeklyTimesheet({ customer, properties = [] }) {
+  const [savedList, setSavedList] = useState([]);
+  const [loadingList, setLoadingList] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [uploadingCheck, setUploadingCheck] = useState(false);
+  const [printing, setPrinting] = useState(false);
+  const [businessInfo, setBusinessInfo] = useState({
+    business_address: DEFAULT_BUSINESS_ADDRESS,
+    office_phone: '(706) 237-8184',
+    billing_email: 'billing@naileditpropertysolutions.com',
+  });
+
+  const legacyRateInfo = getEffectiveHourlyRate(customer, 0);
+  const defaultRate = customer?.custom_hourly_rate != null
+    ? Number(customer.custom_hourly_rate)
+    : Number(legacyRateInfo.rate || 0);
+
+  const [editingId, setEditingId] = useState(null);
+  const [timesheetCode, setTimesheetCode] = useState(() => generateTimesheetCode());
+  const [templateMode, setTemplateMode] = useState('standard');
+  const [cycleLabel, setCycleLabel] = useState('Weekday');
+  const [weekEnding, setWeekEnding] = useState(() => getEasternDateISO());
+  const [contractorName, setContractorName] = useState('Charles Willis');
+  const [contractorPhone, setContractorPhone] = useState('(706) 844-8059');
+  const [officePhone, setOfficePhone] = useState('(706) 237-8184');
+  const [billingEmail, setBillingEmail] = useState('billing@naileditpropertysolutions.com');
+  const [hourlyRate, setHourlyRate] = useState(() => String(defaultRate || 0));
+  const [paymentMethod, setPaymentMethod] = useState('Check');
+  const [status, setStatus] = useState('draft');
+  const [checkImagePath, setCheckImagePath] = useState('');
+  const [checkSignedUrl, setCheckSignedUrl] = useState('');
+  const [entries, setEntries] = useState(() => [EMPTY_ENTRY()]);
+  const [adjustments, setAdjustments] = useState([]);
+
+  const customerId = customer?.id;
+  const clientName = `${customer?.first_name || ''} ${customer?.last_name || ''}`.trim() || customer?.email || 'Client';
+
+  const loadTimesheets = useCallback(async () => {
+    if (!customerId) return;
+    setLoadingList(true);
+    const { data, error } = await supabase
+      .from('legacy_timesheets')
+      .select('*')
+      .eq('customer_id', customerId)
+      .order('week_ending', { ascending: false })
+      .order('created_at', { ascending: false });
+    if (error) {
+      console.error('loadTimesheets error:', error);
+    } else {
+      setSavedList(data || []);
+    }
+    setLoadingList(false);
+  }, [customerId]);
+
+  useEffect(() => {
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) loadTimesheets();
+    });
+    supabase
+      .from('business_settings')
+      .select('*')
+      .eq('id', 'default')
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!active || !data) return;
+        const addr = data.business_address?.trim() || DEFAULT_BUSINESS_ADDRESS;
+        const phone = data.office_phone?.trim() || '(706) 237-8184';
+        const bEmail = data.billing_email?.trim() || 'billing@naileditpropertysolutions.com';
+        setBusinessInfo({ business_address: addr, office_phone: phone, billing_email: bEmail });
+        setOfficePhone(phone);
+        setBillingEmail(bEmail);
+      });
+    return () => { active = false; };
+  }, [loadTimesheets]);
+
+  useEffect(() => {
+    let active = true;
+    if (!checkImagePath) {
+      Promise.resolve().then(() => {
+        if (active) setCheckSignedUrl('');
+      });
+      return () => { active = false; };
+    }
+    resolveSignedUrl(checkImagePath, 'property-records', 3600).then((url) => {
+      if (active) setCheckSignedUrl(url);
+    });
+    return () => { active = false; };
+  }, [checkImagePath]);
+
+  function startNewTimesheet() {
+    setEditingId(null);
+    setTimesheetCode(generateTimesheetCode());
+    setTemplateMode('standard');
+    setCycleLabel('Weekday');
+    setWeekEnding(getEasternDateISO());
+    setContractorName('Charles Willis');
+    setContractorPhone('(706) 844-8059');
+    setOfficePhone(businessInfo.office_phone);
+    setBillingEmail(businessInfo.billing_email);
+    setHourlyRate(String(defaultRate || 0));
+    setPaymentMethod('Check');
+    setStatus('draft');
+    setCheckImagePath('');
+    setCheckSignedUrl('');
+    setEntries([EMPTY_ENTRY()]);
+    setAdjustments([]);
+  }
+
+  function openSavedTimesheet(ts) {
+    setEditingId(ts.id);
+    setTimesheetCode(ts.timesheet_code);
+    setTemplateMode(ts.template_mode === 'client' ? 'client' : 'standard');
+    setCycleLabel(ts.cycle_label || 'Weekday');
+    setWeekEnding(ts.week_ending || getEasternDateISO());
+    setContractorName(ts.contractor_name || 'Charles Willis');
+    setContractorPhone(ts.contractor_phone || '(706) 844-8059');
+    setOfficePhone(ts.office_phone || businessInfo.office_phone);
+    setBillingEmail(ts.billing_email || businessInfo.billing_email);
+    setHourlyRate(String(ts.hourly_rate ?? defaultRate ?? 0));
+    setPaymentMethod(ts.payment_method || 'Check');
+    setStatus(ts.status || 'draft');
+    setCheckImagePath(ts.check_image_path || '');
+    setEntries(Array.isArray(ts.entries) && ts.entries.length > 0 ? ts.entries : [EMPTY_ENTRY()]);
+    setAdjustments(Array.isArray(ts.adjustments) ? ts.adjustments : []);
+  }
+
+  function handleModeSwitch(nextMode) {
+    setTemplateMode(nextMode);
+    if (nextMode === 'client' && cycleLabel === 'Weekday') {
+      setCycleLabel('Weekend');
+    } else if (nextMode === 'standard' && cycleLabel === 'Weekend') {
+      setCycleLabel('Weekday');
+    }
+  }
+
+  function updateEntry(idx, field, val) {
+    setEntries((prev) =>
+      prev.map((row, i) => {
+        if (i !== idx) return row;
+        const next = { ...row, [field]: val };
+        if (field === 'timeIn' || field === 'timeOut') {
+          const autoHrs = calcHoursFromRange(next.timeIn, next.timeOut);
+          if (autoHrs !== null) {
+            next.hrs = String(autoHrs);
+          }
+        }
+        return next;
+      })
+    );
+  }
+
+  async function handleUploadCheck(e) {
+    const file = e.target.files?.[0];
+    if (!file || !customer?.id) return;
+    setUploadingCheck(true);
+    try {
+      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+      const path = `timesheets/${customer.id}/${timesheetCode}/${Date.now()}-${safeName}`;
+      const { error } = await supabase.storage.from('property-records').upload(path, file, {
+        cacheControl: '3600',
+        upsert: false,
+      });
+      if (error) throw error;
+      setCheckImagePath(path);
+      toast.success('Check image attached securely.');
+    } catch (err) {
+      toast.error(err?.message || 'Failed to upload check image.');
+    } finally {
+      setUploadingCheck(false);
+      e.target.value = '';
+    }
+  }
+
+  const totals = computeTimesheetTotals(entries, adjustments, hourlyRate);
+
+  async function handleSave(nextStatus = status) {
+    if (!customer?.id) return;
+    if (!weekEnding) {
+      toast.error('Please select a Week Ending date.');
+      return;
+    }
+    setSaving(true);
+    try {
+      const payload = {
+        timesheet_code: timesheetCode,
+        customer_id: customer.id,
+        template_mode: templateMode,
+        cycle_label: cycleLabel.trim() || (templateMode === 'client' ? 'Weekend' : 'Weekday'),
+        week_ending: weekEnding,
+        contractor_name: contractorName.trim() || 'Charles Willis',
+        contractor_phone: contractorPhone.trim() || '(706) 844-8059',
+        office_phone: officePhone.trim() || '(706) 237-8184',
+        billing_email: billingEmail.trim() || 'billing@naileditpropertysolutions.com',
+        entries,
+        adjustments,
+        hourly_rate: Number((totals.rateCents / 100).toFixed(2)),
+        total_hours: totals.totalHours,
+        gross_pay: totals.grossPay,
+        net_total: totals.netTotal,
+        payment_method: paymentMethod,
+        check_image_path: checkImagePath || null,
+        status: nextStatus,
+        updated_at: new Date().toISOString(),
+      };
+
+      if (editingId) {
+        const { data, error } = await supabase
+          .from('legacy_timesheets')
+          .update(payload)
+          .eq('id', editingId)
+          .select('*')
+          .single();
+        if (error) throw error;
+        setStatus(data.status);
+        toast.success(`Timesheet ${data.timesheet_code} saved (${data.status}).`);
+      } else {
+        const { data, error } = await supabase
+          .from('legacy_timesheets')
+          .insert(payload)
+          .select('*')
+          .single();
+        if (error) throw error;
+        setEditingId(data.id);
+        setStatus(data.status);
+        toast.success(`Timesheet ${data.timesheet_code} created (${data.status}).`);
+      }
+      await loadTimesheets();
+    } catch (err) {
+      toast.error(err?.message || 'Error saving timesheet.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handlePrint() {
+    setPrinting(true);
+    await triggerPortalPrint(() => setPrinting(false));
+  }
+
+  const addressOptions = (properties || [])
+    .map((p) => formatPropertyAddress(p))
+    .filter(Boolean);
+
+  const currentSheetObject = {
+    timesheet_code: timesheetCode,
+    template_mode: templateMode,
+    cycle_label: cycleLabel,
+    week_ending: weekEnding,
+    contractor_name: contractorName,
+    contractor_phone: contractorPhone,
+    office_phone: officePhone,
+    billing_email: billingEmail,
+    entries,
+    adjustments,
+    hourly_rate: Number(hourlyRate || 0),
+    payment_method: paymentMethod,
+    check_image_path: checkImagePath,
+    status,
+  };
+
+  return (
+    <div className="space-y-5 min-w-0">
+      {/* Saved Timesheets Strip */}
+      <div className="bg-[#0A0A0A] border border-white/10 rounded-xl p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-2">
+            <Clock className="w-4 h-4 text-[#C5A059]" />
+            <h3 className="m-0 text-sm font-bold uppercase tracking-wider text-white">
+              Saved Weekly Timesheets ({savedList.length})
+            </h3>
+          </div>
+          <button
+            type="button"
+            onClick={startNewTimesheet}
+            className="btn-sm min-h-[40px] flex items-center gap-1.5"
+          >
+            <Plus size={14} /> New Timesheet
+          </button>
+        </div>
+
+        {loadingList ? (
+          <p className="text-xs text-[#9CA3AF] m-0">Loading saved timesheets...</p>
+        ) : savedList.length === 0 ? (
+          <p className="text-xs text-[#9CA3AF] m-0">
+            No saved timesheets for {clientName} yet. Fill out the sheet below and click Save Draft or Finalize.
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {savedList.map((ts) => {
+              const active = editingId === ts.id;
+              return (
+                <button
+                  key={ts.id}
+                  type="button"
+                  onClick={() => openSavedTimesheet(ts)}
+                  className={`text-left p-3 rounded-lg border transition-colors cursor-pointer min-h-[56px] ${
+                    active
+                      ? 'bg-[#C5A059]/15 border-[#C5A059]'
+                      : 'bg-[#111111] border-white/10 hover:border-white/25'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-mono font-bold text-[#C5A059]">{ts.timesheet_code}</span>
+                    <span
+                      className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded ${
+                        ts.status === 'paid'
+                          ? 'bg-emerald-500/20 text-emerald-300'
+                          : ts.status === 'finalized'
+                            ? 'bg-sky-500/20 text-sky-300'
+                            : 'bg-white/10 text-[#CBD5E1]'
+                      }`}
+                    >
+                      {ts.status}
+                    </span>
+                  </div>
+                  <div className="text-xs text-white font-semibold mt-1">
+                    WE {ts.week_ending} &middot; {ts.cycle_label}
+                  </div>
+                  <div className="text-[11px] text-[#9CA3AF] mt-0.5 font-number">
+                    {Number(ts.total_hours || 0).toFixed(2)} hrs &middot; ${Number(ts.net_total || 0).toFixed(2)}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Mode Switcher & Action Bar */}
+      <div className="bg-[#0A0A0A] border border-white/10 rounded-xl p-4 space-y-4">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div className="inline-flex rounded-lg bg-[#111111] border border-white/15 p-1 gap-1" role="group" aria-label="Timesheet Copy Mode">
+            <button
+              type="button"
+              onClick={() => handleModeSwitch('standard')}
+              className={`min-h-[40px] px-3 py-1.5 rounded-md text-xs font-bold uppercase tracking-wider cursor-pointer ${
+                templateMode === 'standard' ? 'bg-[#C5A059] text-[#0A0A0A]' : 'text-[#CBD5E1] hover:text-white'
+              }`}
+            >
+              Standard Copy (Weekday)
+            </button>
+            <button
+              type="button"
+              onClick={() => handleModeSwitch('client')}
+              className={`min-h-[40px] px-3 py-1.5 rounded-md text-xs font-bold uppercase tracking-wider cursor-pointer ${
+                templateMode === 'client' ? 'bg-[#C5A059] text-[#0A0A0A]' : 'text-[#CBD5E1] hover:text-white'
+              }`}
+            >
+              Client Copy (Weekend)
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => handleSave('draft')}
+              className="btn-sm min-h-[44px] flex items-center gap-1.5"
+            >
+              <Save size={14} /> {saving ? 'Saving...' : 'Save Draft'}
+            </button>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => handleSave('finalized')}
+              className="btn-sm min-h-[44px] flex items-center gap-1.5"
+              style={{ borderColor: '#38bdf8', color: '#38bdf8' }}
+            >
+              <FileText size={14} /> Mark Finalized
+            </button>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => handleSave('paid')}
+              className="btn-sm min-h-[44px] flex items-center gap-1.5"
+              style={{ borderColor: '#10b981', color: '#10b981' }}
+            >
+              <CheckCircle2 size={14} /> Mark Paid
+            </button>
+            <button
+              type="button"
+              onClick={handlePrint}
+              className="cta-button min-h-[44px] flex items-center gap-1.5"
+              style={{ padding: '8px 14px', fontSize: '0.78rem' }}
+            >
+              <Printer size={14} /> Print / Save PDF
+            </button>
+          </div>
+        </div>
+
+        {/* Metadata Grid */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div>
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-[#9CA3AF] mb-1">
+              Timesheet ID
+            </label>
+            <input
+              type="text"
+              value={timesheetCode}
+              onChange={(e) => setTimesheetCode(e.target.value)}
+              className="w-full min-h-[44px] bg-[#111111] border border-white/15 rounded-lg px-3 py-2 text-base sm:text-sm text-white font-mono"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-[#9CA3AF] mb-1">
+              Cycle Label
+            </label>
+            <input
+              type="text"
+              value={cycleLabel}
+              onChange={(e) => setCycleLabel(e.target.value)}
+              className="w-full min-h-[44px] bg-[#111111] border border-white/15 rounded-lg px-3 py-2 text-base sm:text-sm text-white"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-[#9CA3AF] mb-1">
+              Week Ending *
+            </label>
+            <input
+              type="date"
+              value={weekEnding}
+              onChange={(e) => setWeekEnding(e.target.value)}
+              className="w-full min-h-[44px] bg-[#111111] border border-white/15 rounded-lg px-3 py-2 text-base sm:text-sm text-white [color-scheme:dark]"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-[#9CA3AF] mb-1">
+              Hourly Rate ($/hr)
+            </label>
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              value={hourlyRate}
+              onChange={(e) => setHourlyRate(e.target.value)}
+              className="w-full min-h-[44px] bg-[#111111] border border-white/15 rounded-lg px-3 py-2 text-base sm:text-sm text-white font-number"
+            />
+          </div>
+        </div>
+
+        {/* Entries List */}
+        <datalist id="ts-prop-addresses">
+          {addressOptions.map((addr) => (
+            <option key={addr} value={addr} />
+          ))}
+        </datalist>
+
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h4 className="m-0 text-xs font-bold uppercase tracking-wider text-[#C5A059]">
+              Daily Time Entries ({entries.length})
+            </h4>
+            <button
+              type="button"
+              onClick={() => setEntries((prev) => [...prev, EMPTY_ENTRY()])}
+              className="btn-sm min-h-[44px] flex items-center gap-1"
+            >
+              <Plus size={14} /> + Add Day
+            </button>
+          </div>
+
+          {entries.map((row, idx) => (
+            <div key={idx} className="bg-[#111111] border border-white/10 rounded-xl p-3 space-y-2.5">
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
+                <div className="md:col-span-2">
+                  <label className="block text-[10px] font-bold uppercase text-[#9CA3AF] mb-1">Day &amp; Date</label>
+                  <input
+                    type="text"
+                    placeholder="Mon 12/07"
+                    value={row.dayDate}
+                    onChange={(e) => updateEntry(idx, 'dayDate', e.target.value)}
+                    className="w-full min-h-[44px] bg-[#0A0A0A] border border-white/15 rounded-lg px-3 py-2 text-base sm:text-xs text-white"
+                  />
+                </div>
+                <div className="md:col-span-4">
+                  <label className="block text-[10px] font-bold uppercase text-[#9CA3AF] mb-1">Job Address</label>
+                  <input
+                    type="text"
+                    list="ts-prop-addresses"
+                    placeholder="Pick saved property or type address..."
+                    value={row.address}
+                    onChange={(e) => updateEntry(idx, 'address', e.target.value)}
+                    className="w-full min-h-[44px] bg-[#0A0A0A] border border-white/15 rounded-lg px-3 py-2 text-base sm:text-xs text-white"
+                  />
+                </div>
+                <div className="grid grid-cols-3 md:col-span-5 gap-2">
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-[#9CA3AF] mb-1">Time In</label>
+                    <input
+                      type="text"
+                      placeholder="8:30 AM"
+                      value={row.timeIn}
+                      onChange={(e) => updateEntry(idx, 'timeIn', e.target.value)}
+                      className="w-full min-h-[44px] bg-[#0A0A0A] border border-white/15 rounded-lg px-2.5 py-2 text-base sm:text-xs text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-[#9CA3AF] mb-1">Time Out</label>
+                    <input
+                      type="text"
+                      placeholder="4:00 PM"
+                      value={row.timeOut}
+                      onChange={(e) => updateEntry(idx, 'timeOut', e.target.value)}
+                      className="w-full min-h-[44px] bg-[#0A0A0A] border border-white/15 rounded-lg px-2.5 py-2 text-base sm:text-xs text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-[#9CA3AF] mb-1">Hrs</label>
+                    <input
+                      type="number"
+                      step="0.25"
+                      min="0"
+                      placeholder="0.00"
+                      value={row.hrs}
+                      onChange={(e) => updateEntry(idx, 'hrs', e.target.value)}
+                      className="w-full min-h-[44px] bg-[#0A0A0A] border border-white/15 rounded-lg px-2.5 py-2 text-base sm:text-xs text-white font-number"
+                    />
+                  </div>
+                </div>
+                <div className="md:col-span-1 flex justify-end">
+                  <button
+                    type="button"
+                    aria-label="Remove day row"
+                    onClick={() => setEntries((prev) => (prev.length > 1 ? prev.filter((_, i) => i !== idx) : [EMPTY_ENTRY()]))}
+                    className="btn-sm btn-sm--danger min-h-[44px] w-full md:w-auto flex items-center justify-center"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              </div>
+              <div>
+                <AutoTextarea
+                  value={row.details}
+                  onChange={(e) => updateEntry(idx, 'details', e.target.value)}
+                  placeholder="Task Details: Describe repairs, installations, materials used, or unit notes..."
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Bottom Grid: Check Attachment + Financial Summary */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-2">
+          {/* Check Attachment (Standard Copy) */}
+          <div className="bg-[#111111] border border-white/10 rounded-xl p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-[#C5A059]">
+                {templateMode === 'standard' ? 'Check / Payment Attachment' : 'Client Copy Info'}
+              </span>
+              {templateMode === 'standard' && checkImagePath && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCheckImagePath('');
+                    setCheckSignedUrl('');
+                  }}
+                  className="btn-sm btn-sm--danger min-h-[36px] flex items-center gap-1 text-xs"
+                >
+                  <X size={13} /> Remove Image
+                </button>
+              )}
+            </div>
+
+            {templateMode === 'standard' ? (
+              <div className="space-y-3">
+                <label className="min-h-[44px] px-4 py-2.5 rounded-lg bg-[#0A0A0A] hover:bg-white/5 border border-dashed border-[#C5A059]/50 text-xs font-bold uppercase tracking-wider text-[#C5A059] cursor-pointer inline-flex items-center gap-2">
+                  <Upload size={14} />
+                  <span>{uploadingCheck ? 'Uploading Check...' : 'Attach Check Now'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    disabled={uploadingCheck}
+                    onChange={handleUploadCheck}
+                  />
+                </label>
+                {checkSignedUrl && (
+                  <div className="rounded-lg overflow-hidden border border-white/15 bg-[#0A0A0A] p-2">
+                    <img
+                      src={checkSignedUrl}
+                      alt="Attached check preview"
+                      className="max-h-44 w-auto object-contain mx-auto"
+                    />
+                  </div>
+                )}
+              </div>
+            ) : (
+              <p className="text-xs text-[#9CA3AF] m-0 leading-relaxed">
+                Client Copy hides internal check upload controls and displays the bordered <strong className="text-white">CLIENT COPY</strong> header badge, email row, and client name (<strong className="text-white">{clientName}</strong>).
+              </p>
+            )}
+          </div>
+
+          {/* Financial Summary Box */}
+          <div className="bg-[#111111] border border-[#C5A059]/40 rounded-xl p-4 space-y-3">
+            <div className="flex items-center justify-between border-b border-white/10 pb-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-[#C5A059]">Financial Summary</span>
+              <span className="text-xs text-[#9CA3AF] font-number">
+                {totals.totalHours.toFixed(2)} hrs @ {formatUsdFromCents(totals.rateCents)}/hr
+              </span>
+            </div>
+
+            <div className="flex justify-between text-sm text-white">
+              <span>Gross Pay</span>
+              <strong className="font-number">{formatUsdFromCents(totals.grossPayCents)}</strong>
+            </div>
+
+            {/* Dynamic Additions & Deductions */}
+            <div className="space-y-2">
+              {adjustments.map((adj, i) => (
+                <div key={i} className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+                  <select
+                    value={adj.type}
+                    onChange={(e) => {
+                      const next = [...adjustments];
+                      next[i] = { ...next[i], type: e.target.value };
+                      setAdjustments(next);
+                    }}
+                    className="min-h-[44px] bg-[#0A0A0A] border border-white/15 rounded-lg px-2.5 py-2 text-base sm:text-xs text-white"
+                  >
+                    <option value="add">+ Addition</option>
+                    <option value="deduct">- Deduction</option>
+                  </select>
+                  <input
+                    type="text"
+                    placeholder="Label (e.g., Bonus, Materials, Advance)"
+                    value={adj.label}
+                    onChange={(e) => {
+                      const next = [...adjustments];
+                      next[i] = { ...next[i], label: e.target.value };
+                      setAdjustments(next);
+                    }}
+                    className="flex-1 min-w-[120px] min-h-[44px] bg-[#0A0A0A] border border-white/15 rounded-lg px-3 py-2 text-base sm:text-xs text-white"
+                  />
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    placeholder="0.00"
+                    value={adj.amount}
+                    onChange={(e) => {
+                      const next = [...adjustments];
+                      next[i] = { ...next[i], amount: e.target.value };
+                      setAdjustments(next);
+                    }}
+                    className="w-28 min-h-[44px] bg-[#0A0A0A] border border-white/15 rounded-lg px-2.5 py-2 text-base sm:text-xs text-white font-number"
+                  />
+                  <button
+                    type="button"
+                    aria-label="Remove adjustment"
+                    onClick={() => setAdjustments((prev) => prev.filter((_, idx2) => idx2 !== i))}
+                    className="btn-sm btn-sm--danger min-h-[44px]"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              ))}
+
+              <div className="flex gap-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => setAdjustments((prev) => [...prev, { type: 'add', label: 'Bonus / Reimbursement', amount: '' }])}
+                  className="btn-sm min-h-[40px] text-xs"
+                >
+                  + Addition / Bonus
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAdjustments((prev) => [...prev, { type: 'deduct', label: 'Advance / Deduction', amount: '' }])}
+                  className="btn-sm min-h-[40px] text-xs"
+                >
+                  - Deduction / Advance
+                </button>
+              </div>
+            </div>
+
+            <div className="border-t border-white/15 pt-3 flex items-center justify-between gap-3 flex-wrap">
+              <div>
+                <div className="text-[11px] uppercase tracking-wider text-[#9CA3AF] font-bold">NET TOTAL</div>
+                <div className="text-2xl font-extrabold text-[#C5A059] font-number">
+                  {formatUsdFromCents(totals.netTotalCents)}
+                </div>
+              </div>
+              <div className="min-w-[160px]">
+                <label className="block text-[10px] font-bold uppercase text-[#9CA3AF] mb-1">Payment Method</label>
+                <select
+                  value={paymentMethod}
+                  onChange={(e) => setPaymentMethod(e.target.value)}
+                  className="w-full min-h-[44px] bg-[#0A0A0A] border border-white/15 rounded-lg px-3 py-2 text-base sm:text-xs text-white"
+                >
+                  {PAYMENT_METHODS.map((pm) => (
+                    <option key={pm} value={pm}>{pm}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {printing && (
+        <PrintPortal>
+          <PrintableTimesheetSheet
+            timesheet={currentSheetObject}
+            clientName={clientName}
+            businessAddress={businessInfo.business_address}
+            checkSignedUrl={checkSignedUrl}
+          />
+        </PrintPortal>
+      )}
+    </div>
+  );
+}
