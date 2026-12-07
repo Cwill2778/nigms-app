@@ -20,7 +20,7 @@ import { PrintPortal } from '../print/PrintPortal';
 import { triggerPortalPrint } from '../../utils/print';
 import { DEFAULT_BUSINESS_ADDRESS } from '../../hooks/useBusinessAddress';
 
-const PAYMENT_METHODS = ['Check', 'Cash', 'Zelle', 'Venmo', 'Card', 'ACH / Bank Transfer'];
+const PAYMENT_METHODS = ['Check', 'Cash', 'CashApp', 'Zelle', 'Venmo', 'Card', 'ACH / Bank Transfer'];
 
 const EMPTY_ENTRY = () => ({
   dayDate: '',
