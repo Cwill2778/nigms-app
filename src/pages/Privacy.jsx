@@ -60,9 +60,9 @@ function Privacy() {
         </div>
 
         <div>
-          <h2 className="text-xl font-heading font-bold uppercase text-brand-gold mb-3">4. Data Security &amp; Storage</h2>
+          <h2 className="text-xl font-heading font-bold uppercase text-brand-gold mb-3">4. Data Security &amp; Trusted Processors</h2>
           <p>
-            All account authentication and database transmissions are secured using enterprise-grade TLS 1.3 encryption and Row-Level Security (RLS) protocols. Access to your property dossier and equipment registry is restricted solely to you and authorized Nailed It service personnel.
+            All account authentication and database transmissions are secured using enterprise-grade TLS 1.3 encryption and Row-Level Security (RLS) protocols via <strong className="text-white">Supabase</strong>, hosted on <strong className="text-white">Vercel</strong>, with payments tokenized directly by <strong className="text-white">Stripe</strong>. Property Vault records and uploaded diagnostic photos are stored in private buckets protected by time-limited signed URLs, restricted solely to you and authorized Nailed It service personnel.
           </p>
         </div>
 

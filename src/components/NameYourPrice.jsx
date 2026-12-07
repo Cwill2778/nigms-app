@@ -201,7 +201,9 @@ function NameYourPrice({ hideTitle = false }) {
               {errors.email && <span className="error-text" style={{ color: '#f87171', fontSize: '0.8rem' }}>{errors.email.message}</span>}
             </div>
           </div>
-          <p className="text-[11px] text-[#CBD5E1] -mt-1">Provide at least a phone number or email address so we can respond.</p>
+          <p className="text-[11px] text-[#CBD5E1] -mt-1 leading-snug">
+            Provide at least a phone number or email address so we can respond. By providing your phone number, you agree to receive service and appointment texts from Nailed It Property Solutions. Reply STOP to opt out.
+          </p>
 
           <div className="nyp-upload-row">
             <button type="button" className="nyp-upload-btn" onClick={() => fileInputRef.current?.click()}>
@@ -224,6 +226,9 @@ function NameYourPrice({ hideTitle = false }) {
             {isSubmitting ? 'Sending...' : 'Submit Request'}
           </button>
 
+          <p className="text-[11px] text-[#CBD5E1] text-center leading-snug">
+            Submitted budgets are non-binding project requests until confirmed on-site or via written estimate.
+          </p>
           <p className="nyp-terms-notice">By submitting, you agree to our <Link to="/terms#name-your-price-terms">Terms of Use</Link>.</p>
         </form>
       </div>

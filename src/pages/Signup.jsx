@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Eye, EyeOff } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import usePageMeta from '../hooks/usePageMeta';
+import { CURRENT_TERMS_VERSION } from './Terms';
 
 function Signup() {
   usePageMeta('Create Account | Nailed It Property Solutions', 'Create a new Nailed It Property Solutions account.');
@@ -17,6 +18,8 @@ function Signup() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [termsAccepted, setTermsAccepted] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
@@ -35,9 +38,16 @@ function Signup() {
       return;
     }
 
+    if (!termsAccepted) {
+      setError('Please agree to the Terms of Use and Privacy Policy to continue.');
+      return;
+    }
+
     setLoading(true);
 
     try {
+      const nowIso = new Date().toISOString();
+      const trimmedPhone = phone.trim();
       const { data, error: signUpError } = await supabase.auth.signUp({
         email,
         password,
@@ -45,7 +55,10 @@ function Signup() {
           emailRedirectTo: `${window.location.origin}${safeRedirect}`,
           data: {
             first_name: firstName,
-            last_name: lastName
+            last_name: lastName,
+            ...(trimmedPhone ? { phone: trimmedPhone, sms_consent_at: nowIso } : {}),
+            terms_version: CURRENT_TERMS_VERSION,
+            terms_accepted_at: nowIso,
           }
         }
       });
@@ -124,6 +137,21 @@ function Signup() {
             </div>
 
             <div>
+              <label htmlFor="signup-phone" className="block text-xs font-bold text-[#CBD5E1] uppercase tracking-widest mb-2 font-body">Phone (Optional)</label>
+              <input
+                id="signup-phone"
+                type="tel"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="(706) 555-0199"
+                className="w-full bg-[#0A0A0A] border border-white/20 rounded-md px-4 py-3 text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold font-body"
+              />
+              <p className="text-[11px] text-[#94A3B8] mt-1.5 leading-snug">
+                By providing your phone number, you agree to receive service and appointment texts from Nailed It Property Solutions. Reply STOP to opt out.
+              </p>
+            </div>
+
+            <div>
               <label htmlFor="signup-password" className="block text-xs font-bold text-[#CBD5E1] uppercase tracking-widest mb-2 font-body">Password</label>
               <div className="relative">
                 <input
@@ -172,6 +200,21 @@ function Signup() {
               </div>
             </div>
 
+            <label className="flex items-start gap-2.5 text-xs text-[#CBD5E1] cursor-pointer leading-relaxed">
+              <input
+                type="checkbox"
+                checked={termsAccepted}
+                onChange={(e) => setTermsAccepted(e.target.checked)}
+                required
+                className="mt-0.5 w-4 h-4 accent-brand-gold shrink-0"
+              />
+              <span>
+                I agree to the{' '}
+                <Link to="/terms" className="text-brand-gold hover:underline font-semibold">Terms of Use</Link> and{' '}
+                <Link to="/privacy" className="text-brand-gold hover:underline font-semibold">Privacy Policy</Link>.
+              </span>
+            </label>
+
             {error && <p className="text-red-400 text-sm font-bold bg-red-950/40 p-3 rounded border border-red-800/60">{error}</p>}
 
             <button
@@ -181,12 +224,6 @@ function Signup() {
             >
               {loading ? 'Creating...' : 'Create Account'}
             </button>
-
-            <p className="text-[11px] text-[#94A3B8] text-center leading-relaxed">
-              By creating an account, you agree to our{' '}
-              <Link to="/terms" className="text-brand-gold hover:underline">Terms of Use</Link> and{' '}
-              <Link to="/privacy" className="text-brand-gold hover:underline">Privacy Policy</Link>.
-            </p>
           </form>
 
           <div className="mt-6 pt-6 border-t border-white/10 text-center">

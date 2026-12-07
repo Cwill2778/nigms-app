@@ -166,7 +166,7 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId, 
             )}
           </h2>
           <p className="text-sm text-[#CBD5E1] mt-1">
-            Access subscription invoices, repair receipts, diagnostic credits, and manage payment methods.
+            Access subscription invoices, repair receipts, diagnostic credits, and manage payment methods. Payments secured by Stripe &mdash; we never see or store your card.
           </p>
         </div>
 

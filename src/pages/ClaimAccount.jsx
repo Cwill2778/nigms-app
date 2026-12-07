@@ -4,6 +4,7 @@ import { Eye, EyeOff, ShieldCheck, Phone, CheckCircle2, AlertCircle } from 'luci
 import { toast } from 'sonner';
 import { supabase } from '../lib/supabase';
 import usePageMeta from '../hooks/usePageMeta';
+import { CURRENT_TERMS_VERSION } from './Terms';
 
 function ClaimAccount() {
   usePageMeta(
@@ -17,8 +18,10 @@ function ClaimAccount() {
   const [loading, setLoading] = useState(true);
   const [preview, setPreview] = useState(null);
   const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [termsAccepted, setTermsAccepted] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -67,12 +70,18 @@ function ClaimAccount() {
       setError('Passwords do not match. Please re-enter your password.');
       return;
     }
+    if (!termsAccepted) {
+      setError('Please agree to the Terms of Use and Privacy Policy to continue.');
+      return;
+    }
 
     setSubmitting(true);
     try {
       localStorage.setItem('nips_pending_claim_token', token);
       sessionStorage.setItem('nips_post_verify_redirect', '/dashboard');
 
+      const nowIso = new Date().toISOString();
+      const trimmedPhone = phone.trim();
       const { data, error: signUpErr } = await supabase.auth.signUp({
         email: email.trim(),
         password,
@@ -81,6 +90,9 @@ function ClaimAccount() {
           data: {
             claim_token: token,
             first_name: preview?.first_name || '',
+            ...(trimmedPhone ? { phone: trimmedPhone, sms_consent_at: nowIso } : {}),
+            terms_version: CURRENT_TERMS_VERSION,
+            terms_accepted_at: nowIso,
           },
         },
       });
@@ -184,6 +196,23 @@ function ClaimAccount() {
               </div>
 
               <div>
+                <label htmlFor="claim-phone" className="block text-xs font-bold text-[#CBD5E1] uppercase tracking-widest mb-1.5 font-body">
+                  Phone Number (Optional)
+                </label>
+                <input
+                  id="claim-phone"
+                  type="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="(706) 555-0199"
+                  className="w-full min-h-[44px] bg-[#0A0A0A] border border-white/20 rounded-lg px-4 py-2.5 text-base text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold font-body"
+                />
+                <p className="text-[11px] text-[#94A3B8] mt-1 leading-snug">
+                  By providing your phone number, you agree to receive service and appointment texts from Nailed It Property Solutions. Reply STOP to opt out.
+                </p>
+              </div>
+
+              <div>
                 <label htmlFor="claim-password" className="block text-xs font-bold text-[#CBD5E1] uppercase tracking-widest mb-1.5 font-body">
                   Create Password
                 </label>
@@ -234,6 +263,21 @@ function ClaimAccount() {
                   </button>
                 </div>
               </div>
+
+              <label className="flex items-start gap-2.5 text-xs text-[#CBD5E1] cursor-pointer leading-relaxed">
+                <input
+                  type="checkbox"
+                  checked={termsAccepted}
+                  onChange={(e) => setTermsAccepted(e.target.checked)}
+                  required
+                  className="mt-0.5 w-4 h-4 accent-brand-gold shrink-0"
+                />
+                <span>
+                  I agree to the{' '}
+                  <Link to="/terms" className="text-brand-gold hover:underline font-semibold">Terms of Use</Link> and{' '}
+                  <Link to="/privacy" className="text-brand-gold hover:underline font-semibold">Privacy Policy</Link>.
+                </span>
+              </label>
 
               {error && (
                 <div className="p-3 rounded-lg bg-red-950/50 border border-red-500/40 text-xs text-red-200">

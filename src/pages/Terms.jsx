@@ -2,6 +2,8 @@ import useScrollReveal from '../hooks/useScrollReveal';
 import usePageMeta from '../hooks/usePageMeta';
 import { SITE_CONFIG } from '../config/site';
 
+export const CURRENT_TERMS_VERSION = '2026-12';
+
 function Terms() {
   useScrollReveal();
   usePageMeta(
@@ -13,10 +15,13 @@ function Terms() {
     <div className="max-w-4xl mx-auto px-4 py-16 page-fade-in">
       <section className="text-center mb-16 reveal">
         <h1 className="text-4xl md:text-6xl text-white font-heading font-bold uppercase tracking-wider mb-6">Terms &amp; Policies</h1>
-        <p className="text-lg text-[#CBD5E1] max-w-2xl mx-auto">
+        <p className="text-lg text-[#CBD5E1] max-w-2xl mx-auto mb-4">
           This page contains all legal terms, policies, and disclosures governing
           your use of the Nailed It Property Solutions LLC website, customer portal, and property services.
         </p>
+        <span className="inline-block text-xs font-mono uppercase tracking-widest text-brand-gold bg-brand-gold/10 border border-brand-gold/30 px-3 py-1 rounded-full">
+          Effective Version: {CURRENT_TERMS_VERSION}
+        </span>
       </section>
 
       <div className="space-y-12">
@@ -71,7 +76,7 @@ function Terms() {
               <strong className="text-white">2. Scheduling &amp; Rescheduling:</strong> We kindly request at least <span className="font-number">24</span> hours&rsquo; notice to reschedule or cancel a standard appointment. Repeated last-minute cancellations or missed-access visits may incur a trip charge.
             </p>
             <p>
-              <strong className="text-white">3. Maintenance Subscriptions &amp; Labor Blocks:</strong> Subscriptions operate month-to-month with no long-term lock-in and may be canceled with <span className="font-number">30</span> days&rsquo; notice. Unused annual subscription labor allotments (<span className="font-number">5</span> hrs/yr on Advanced, <span className="font-number">8</span> hrs/yr on Premier) do not roll over past your annual cycle, whereas pre-purchased Discounted Labor Blocks remain valid for <span className="font-number">12</span> months from purchase.
+              <strong className="text-white">3. Maintenance Subscriptions &amp; Labor Blocks:</strong> Subscriptions (Core $49/mo, Advanced $129/mo with <span className="font-number">5</span> annual hrs, Premier $199/mo with <span className="font-number">8</span> annual hrs) operate month-to-month with no long-term lock-in and may be canceled with <span className="font-number">30</span> days&rsquo; notice. Unused annual subscription labor allotments do not roll over past your annual cycle, whereas pre-purchased Discounted Labor Blocks (<span className="font-number">5/10/20</span> hrs) remain valid for <span className="font-number">12</span> months from purchase. Replacement parts and specialty materials are billed separately at-cost or as quoted prior to installation.
             </p>
           </div>
         </section>
@@ -89,7 +94,34 @@ function Terms() {
               <strong className="text-white">2. Exclusions:</strong> This warranty does not cover damage caused by pre-existing structural failures, customer misuse, severe weather, acts of nature, or unauthorized third-party modifications.
             </p>
             <p>
-              <strong className="text-white">3. Limitation of Liability:</strong> To the fullest extent permitted by Georgia law, our total liability for any claim arising out of services rendered shall not exceed the amount paid by the Customer for the specific work order giving rise to the claim.
+              <strong className="text-white">3. Limitation of Liability &amp; Governing Law:</strong> To the fullest extent permitted by Georgia law, our total liability for any claim arising out of services rendered shall not exceed the amount paid by the Customer for the specific work order giving rise to the claim, and in no event shall Nailed It Property Solutions LLC be liable for indirect, incidental, or consequential damages. These Terms are governed by the laws of the State of Georgia, with exclusive venue in Floyd County, Georgia.
+            </p>
+          </div>
+        </section>
+
+        {/* Pre-Existing Conditions & Hidden Damage */}
+        <section className="bg-[#111111] p-8 md:p-12 rounded-xl border border-white/10 shadow-[8px_8px_16px_rgba(0,0,0,0.6)] reveal">
+          <h2 className="text-2xl md:text-3xl text-brand-gold font-heading font-bold uppercase tracking-wider mb-4 border-b border-white/10 pb-4">
+            Pre-Existing Conditions, Hidden Damage &amp; Client-Supplied Materials
+          </h2>
+          <div className="space-y-5 text-[#e2e8f0] leading-relaxed text-sm md:text-base">
+            <p>
+              <strong className="text-white">1. Hidden or Pre-Existing Conditions:</strong> Estimates cover visible, accessible conditions at the time of inspection. If previously concealed damage (such as wood rot, mold, water intrusion, lead paint, or asbestos) is uncovered during work, we will pause, document the finding, and present a revised scope or referral before proceeding.
+            </p>
+            <p>
+              <strong className="text-white">2. Manufacturer Defects &amp; Client-Supplied Materials:</strong> Manufacturer defects in appliances, fixtures, or parts are governed solely by the manufacturer&rsquo;s warranty. When clients supply their own fixtures or materials, Nailed It Property Solutions LLC warrants only the installation workmanship and assumes no liability for defects, missing hardware, or incompatibility in client-supplied items.
+            </p>
+          </div>
+        </section>
+
+        {/* Safe Workspace & Unattended Entry */}
+        <section className="bg-[#111111] p-8 md:p-12 rounded-xl border border-white/10 shadow-[8px_8px_16px_rgba(0,0,0,0.6)] reveal">
+          <h2 className="text-2xl md:text-3xl text-brand-gold font-heading font-bold uppercase tracking-wider mb-4 border-b border-white/10 pb-4">
+            Safe Workspace, Technician Discretion &amp; Unattended Entry
+          </h2>
+          <div className="space-y-5 text-[#e2e8f0] leading-relaxed text-sm md:text-base">
+            <p>
+              Clients agree to provide a safe, accessible work area with active utilities (water/power as needed) and secured pets. Our technicians reserve the right to pause or decline work if unsafe, unsanitary, or hazardous conditions are encountered. Where the client provides gate codes, lockbox access, or written entry instructions for an unattended visit, the client expressly authorizes entry during the scheduled service window.
             </p>
           </div>
         </section>
@@ -142,7 +174,7 @@ function Terms() {
           </h2>
           <div className="space-y-5 text-[#e2e8f0] leading-relaxed text-sm md:text-base">
             <p>
-              The client (or listed Authorized Contact / Co-Owner) warrants that they have full legal authority to grant property entry and approve maintenance work, agrees to secure all pets during scheduled visits, and grants permission for anonymized before-and-after project photography for quality documentation (The Vault) and marketing. Clients may opt out of marketing photography at any time by emailing{' '}
+              The client (or listed Authorized Contact / Co-Owner) warrants that they have full legal authority to grant property entry and approve maintenance work, agrees to secure all pets during scheduled visits, and consents to before-and-after project photography for your private Property Vault dossier. Any public marketing use of project photos requires separate permission or may be opted out at any time by emailing{' '}
               <a href={`mailto:${SITE_CONFIG.email}`} className="text-brand-gold hover:underline">{SITE_CONFIG.email}</a>.
             </p>
           </div>

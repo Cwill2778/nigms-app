@@ -4,6 +4,7 @@ import { Lock, AlertCircle, ArrowRight, CheckCircle2, UserPlus } from 'lucide-re
 import { toast } from 'sonner';
 import { supabase } from '../lib/supabase';
 import usePageMeta from '../hooks/usePageMeta';
+import { CURRENT_TERMS_VERSION } from './Terms';
 
 const PLAN_DETAILS = {
   core: { id: 'core', name: 'Core Tier', price: '$49/mo', desc: 'Bi-Annual Safety & Baseline Audit (2 visits/yr)' },
@@ -24,6 +25,7 @@ function Checkout() {
   const status = searchParams.get('status') || '';
   const [loading, setLoading] = useState(false);
   const [configError, setConfigError] = useState('');
+  const [termsAccepted, setTermsAccepted] = useState(false);
 
   usePageMeta('Checkout | Nailed It Property Solutions', 'Securely checkout and subscribe to your property maintenance plan.');
 
@@ -32,6 +34,10 @@ function Checkout() {
 
   async function handleStartCheckout() {
     setConfigError('');
+    if (!termsAccepted) {
+      setConfigError('Please agree to the Terms of Use and Privacy Policy before proceeding to checkout.');
+      return;
+    }
     setLoading(true);
     try {
       const { data: { session } } = await supabase.auth.getSession();
@@ -39,6 +45,16 @@ function Checkout() {
         toast.info('Please sign in first to link this plan to your property account.');
         window.location.href = `/login?redirect=${encodeURIComponent(`/checkout?tier=${tier}`)}`;
         return;
+      }
+
+      if (session?.user) {
+        const nowIso = new Date().toISOString();
+        await supabase.auth.updateUser({
+          data: {
+            terms_version: CURRENT_TERMS_VERSION,
+            terms_accepted_at: nowIso,
+          },
+        }).catch(() => {});
       }
 
       const successUrl = isDiagnostic
@@ -160,6 +176,20 @@ function Checkout() {
             </div>
           )}
 
+          <label className="flex items-start gap-2.5 text-left text-xs text-[#CBD5E1] mb-5 cursor-pointer leading-relaxed">
+            <input
+              type="checkbox"
+              checked={termsAccepted}
+              onChange={(e) => setTermsAccepted(e.target.checked)}
+              className="mt-0.5 w-4 h-4 accent-brand-gold shrink-0"
+            />
+            <span>
+              I agree to the{' '}
+              <Link to="/terms" className="text-brand-gold hover:underline font-semibold">Terms of Use</Link> and{' '}
+              <Link to="/privacy" className="text-brand-gold hover:underline font-semibold">Privacy Policy</Link>.
+            </span>
+          </label>
+
           <button
             type="button"
             onClick={handleStartCheckout}
@@ -173,9 +203,10 @@ function Checkout() {
           <p className="text-xs text-[#CBD5E1] flex items-center justify-center gap-1.5 mt-5">
             <Lock className="w-3.5 h-3.5 text-brand-gold" />
             <span>
+              Payments secured by Stripe &mdash; we never see or store your card
               {['core', 'advanced', 'premier'].includes(tier)
-                ? 'Hosted checkout powered by Stripe · Cancel anytime'
-                : 'One-time secure payment via Stripe · 90-Day Workmanship Guarantee'}
+                ? ' · Cancel anytime'
+                : ' · 90-Day Workmanship Guarantee'}
             </span>
           </p>
         </div>
