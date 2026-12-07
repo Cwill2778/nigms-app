@@ -36,6 +36,7 @@ import { PropertyAssetRegistry } from '../components/dashboard/PropertyAssetRegi
 import { NotificationsPanel } from '../components/dashboard/NotificationsPanel';
 import { BillingLedger } from '../components/dashboard/BillingLedger';
 import { RequestRepairModal } from '../components/dashboard/RequestRepairModal';
+import ChatBubble from '../components/ChatBubble';
 
 const TABS = [
   { id: 'welcome', label: 'Welcome Hub', Icon: Home },
@@ -71,6 +72,7 @@ function Dashboard() {
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [navMenuOpen, setNavMenuOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
   const accountMenuRef = useRef(null);
   const navMenuRef = useRef(null);
 
@@ -296,6 +298,7 @@ function Dashboard() {
                   if (next) {
                     setNotificationsOpen(false);
                     setAccountMenuOpen(false);
+                    setChatOpen(false);
                   }
                 }}
                 aria-expanded={navMenuOpen}
@@ -392,6 +395,20 @@ function Dashboard() {
               )}
             </div>
 
+            <ChatBubble
+              variant="topbar"
+              open={chatOpen}
+              accountNumber={profile?.account_number || ''}
+              onOpenChange={(next) => {
+                setChatOpen(next);
+                if (next) {
+                  setNavMenuOpen(false);
+                  setNotificationsOpen(false);
+                  setAccountMenuOpen(false);
+                }
+              }}
+            />
+
             <NotificationsPanel
               userId={session.user.id}
               open={notificationsOpen}
@@ -400,6 +417,7 @@ function Dashboard() {
                 if (next) {
                   setNavMenuOpen(false);
                   setAccountMenuOpen(false);
+                  setChatOpen(false);
                 }
               }}
               onNavigateNotification={handleNotificationNav}
@@ -414,6 +432,7 @@ function Dashboard() {
                   if (next) {
                     setNavMenuOpen(false);
                     setNotificationsOpen(false);
+                    setChatOpen(false);
                   }
                 }}
                 aria-label="Account menu"
@@ -595,6 +614,12 @@ function Dashboard() {
               laborBlocks={laborBlocks}
               onSelectTab={handleSelectTab}
               onRequestRepair={() => setShowRequestModal(true)}
+              onOpenMessages={() => {
+                setNavMenuOpen(false);
+                setNotificationsOpen(false);
+                setAccountMenuOpen(false);
+                setChatOpen(true);
+              }}
               onLogout={handleLogout}
             />
           )}
@@ -684,7 +709,7 @@ function Dashboard() {
 // ----------------------------------------------------------------------------
 // WELCOME DASHBOARD TAB
 // ----------------------------------------------------------------------------
-function WelcomeTab({ profile, properties, subscriptions, submissions, workOrders, pendingInvoices = [], laborBlocks = [], onSelectTab, onRequestRepair }) {
+function WelcomeTab({ profile, properties, subscriptions, submissions, workOrders, pendingInvoices = [], laborBlocks = [], onSelectTab, onRequestRepair, onOpenMessages }) {
   const [payingId, setPayingId] = useState(null);
 
   async function handlePayInvoice(inv) {
@@ -811,7 +836,7 @@ function WelcomeTab({ profile, properties, subscriptions, submissions, workOrder
         </button>
         <button
           type="button"
-          onClick={() => onSelectTab('support')}
+          onClick={onOpenMessages}
           className="min-h-[44px] bg-[#161616] border border-white/15 text-white hover:text-brand-gold font-heading font-bold uppercase tracking-wider px-3 py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer"
         >
           <Mail className="w-4 h-4 text-brand-gold shrink-0" />
