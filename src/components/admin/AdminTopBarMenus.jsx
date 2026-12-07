@@ -74,59 +74,73 @@ export function AdminMessagesMenu({
   const [threads, setThreads] = useState([]);
 
   const loadThreads = useCallback(async () => {
-    const [{ data: convos }, { data: msgs }] = await Promise.all([
-      supabase
-        .from('chat_conversations')
-        .select('id, visitor_name, visitor_email, status, updated_at, created_at')
-        .order('updated_at', { ascending: false })
-        .limit(30),
-      supabase
-        .from('chat_messages')
-        .select('id, conversation_id, sender, message, created_at')
-        .order('created_at', { ascending: true })
-        .limit(400),
-    ]);
+    try {
+      const [convosRes, msgsRes] = await Promise.allSettled([
+        supabase
+          .from('chat_conversations')
+          .select('id, visitor_name, visitor_email, status, updated_at, created_at')
+          .order('updated_at', { ascending: false })
+          .limit(30),
+        supabase
+          .from('chat_messages')
+          .select('id, conversation_id, sender, message, created_at')
+          .order('created_at', { ascending: true })
+          .limit(400),
+      ]);
 
-    const msgsByConvo = new Map();
-    for (const m of msgs || []) {
-      const list = msgsByConvo.get(m.conversation_id) || [];
-      list.push(m);
-      msgsByConvo.set(m.conversation_id, list);
+      const convos = convosRes.status === 'fulfilled' && !convosRes.value.error ? convosRes.value.data : [];
+      const msgs = msgsRes.status === 'fulfilled' && !msgsRes.value.error ? msgsRes.value.data : [];
+      if (convosRes.status === 'fulfilled' && convosRes.value.error) {
+        console.error('AdminMessagesMenu chat_conversations error:', convosRes.value.error);
+      }
+      if (msgsRes.status === 'fulfilled' && msgsRes.value.error) {
+        console.error('AdminMessagesMenu chat_messages error:', msgsRes.value.error);
+      }
+
+      const msgsByConvo = new Map();
+      for (const m of msgs || []) {
+        const list = msgsByConvo.get(m.conversation_id) || [];
+        list.push(m);
+        msgsByConvo.set(m.conversation_id, list);
+      }
+
+      const enriched = (convos || []).map((c) => {
+        const convoMsgs = msgsByConvo.get(c.id) || [];
+        const lastMsg = convoMsgs[convoMsgs.length - 1] || null;
+        const lastAdminReply = [...convoMsgs].reverse().find((m) => m.sender === 'admin');
+        const seenIso = localStorage.getItem(`${ADMIN_CHAT_SEEN_PREFIX}${c.id}`);
+
+        const unread = convoMsgs.filter((m) => {
+          if (m.sender === 'admin') return false;
+          if (lastAdminReply && m.created_at <= lastAdminReply.created_at) return false;
+          if (seenIso && m.created_at <= seenIso) return false;
+          return true;
+        }).length;
+
+        return {
+          ...c,
+          lastMsg,
+          unread,
+          sortTime: lastMsg?.created_at || c.updated_at || c.created_at,
+        };
+      });
+
+      enriched.sort((a, b) => {
+        if (a.unread > 0 && b.unread === 0) return -1;
+        if (a.unread === 0 && b.unread > 0) return 1;
+        if (a.status === 'active' && b.status !== 'active') return -1;
+        if (a.status !== 'active' && b.status === 'active') return 1;
+        return new Date(b.sortTime) - new Date(a.sortTime);
+      });
+
+      setThreads(enriched);
+      const totalUnread = enriched.reduce((sum, t) => sum + t.unread, 0);
+      onUnreadCountChange?.(totalUnread);
+    } catch (err) {
+      console.error('AdminMessagesMenu loadThreads failed:', err);
+    } finally {
+      setLoading(false);
     }
-
-    const enriched = (convos || []).map((c) => {
-      const convoMsgs = msgsByConvo.get(c.id) || [];
-      const lastMsg = convoMsgs[convoMsgs.length - 1] || null;
-      const lastAdminReply = [...convoMsgs].reverse().find((m) => m.sender === 'admin');
-      const seenIso = localStorage.getItem(`${ADMIN_CHAT_SEEN_PREFIX}${c.id}`);
-
-      const unread = convoMsgs.filter((m) => {
-        if (m.sender === 'admin') return false;
-        if (lastAdminReply && m.created_at <= lastAdminReply.created_at) return false;
-        if (seenIso && m.created_at <= seenIso) return false;
-        return true;
-      }).length;
-
-      return {
-        ...c,
-        lastMsg,
-        unread,
-        sortTime: lastMsg?.created_at || c.updated_at || c.created_at,
-      };
-    });
-
-    enriched.sort((a, b) => {
-      if (a.unread > 0 && b.unread === 0) return -1;
-      if (a.unread === 0 && b.unread > 0) return 1;
-      if (a.status === 'active' && b.status !== 'active') return -1;
-      if (a.status !== 'active' && b.status === 'active') return 1;
-      return new Date(b.sortTime) - new Date(a.sortTime);
-    });
-
-    setThreads(enriched);
-    setLoading(false);
-    const totalUnread = enriched.reduce((sum, t) => sum + t.unread, 0);
-    onUnreadCountChange?.(totalUnread);
   }, [onUnreadCountChange]);
 
   useEffect(() => {
@@ -362,50 +376,67 @@ export function AdminNotificationsMenu({
   const [readIds, setReadIds] = useState(() => readAlertsReadIds());
 
   const loadAlerts = useCallback(async () => {
-    const [{ data: feedRows }, { data: newClients }] = await Promise.all([
-      supabase
-        .from('admin_activity_feed')
-        .select('*')
-        .order('created_at', { ascending: false })
-        .limit(30),
-      supabase
-        .from('customers')
-        .select('id, first_name, last_name, email, account_number, created_at')
-        .is('admin_first_viewed_at', null)
-        .order('created_at', { ascending: false })
-        .limit(20),
-    ]);
+    try {
+      const [feedRes, custRes] = await Promise.allSettled([
+        supabase
+          .from('admin_activity_feed')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(30),
+        supabase
+          .from('customers')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(50),
+      ]);
 
-    const clientAlerts = (newClients || []).map((c) => {
-      const name = `${c.first_name || ''} ${c.last_name || ''}`.trim() || c.email || 'New Client';
-      return {
-        id: `new-client-${c.id}`,
-        kind: 'new_client',
-        title: `New Client Signup: ${name}`,
-        subtitle: [c.account_number, c.email].filter(Boolean).join(' · ') || 'Unviewed NEW client record',
-        created_at: c.created_at,
-        customer_id: c.id,
-        customer_query: c.email || name,
-      };
-    });
+      const feedRows = feedRes.status === 'fulfilled' && !feedRes.value.error ? feedRes.value.data : [];
+      const recentCustomers = custRes.status === 'fulfilled' && !custRes.value.error ? custRes.value.data : [];
+      if (feedRes.status === 'fulfilled' && feedRes.value.error) {
+        console.error('AdminNotificationsMenu feed error:', feedRes.value.error);
+      }
+      if (custRes.status === 'fulfilled' && custRes.value.error) {
+        console.error('AdminNotificationsMenu customers error:', custRes.value.error);
+      }
 
-    const feedAlerts = (feedRows || []).map((row) => ({
-      id: `feed-${row.id}`,
-      kind: row.event_type || 'activity',
-      title: row.title || 'Admin Activity',
-      subtitle: row.subtitle || '',
-      amount_cents: row.amount_cents || 0,
-      created_at: row.created_at,
-      customer_id: row.customer_id || null,
-      work_order_id: row.work_order_id || null,
-      metadata: row.metadata || null,
-    }));
+      const newClients = (recentCustomers || [])
+        .filter((c) => !c.admin_first_viewed_at)
+        .slice(0, 20);
 
-    const combined = [...clientAlerts, ...feedAlerts].sort(
-      (a, b) => new Date(b.created_at) - new Date(a.created_at)
-    );
-    setItems(combined);
-    setLoading(false);
+      const clientAlerts = newClients.map((c) => {
+        const name = `${c.first_name || ''} ${c.last_name || ''}`.trim() || c.email || 'New Client';
+        return {
+          id: `new-client-${c.id}`,
+          kind: 'new_client',
+          title: `New Client Signup: ${name}`,
+          subtitle: [c.account_number, c.email].filter(Boolean).join(' · ') || 'Unviewed NEW client record',
+          created_at: c.created_at,
+          customer_id: c.id,
+          customer_query: c.email || name,
+        };
+      });
+
+      const feedAlerts = (feedRows || []).map((row) => ({
+        id: `feed-${row.id}`,
+        kind: row.event_type || 'activity',
+        title: row.title || 'Admin Activity',
+        subtitle: row.subtitle || '',
+        amount_cents: row.amount_cents || 0,
+        created_at: row.created_at,
+        customer_id: row.customer_id || null,
+        work_order_id: row.work_order_id || null,
+        metadata: row.metadata || null,
+      }));
+
+      const combined = [...clientAlerts, ...feedAlerts].sort(
+        (a, b) => new Date(b.created_at) - new Date(a.created_at)
+      );
+      setItems(combined);
+    } catch (err) {
+      console.error('AdminNotificationsMenu loadAlerts failed:', err);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {

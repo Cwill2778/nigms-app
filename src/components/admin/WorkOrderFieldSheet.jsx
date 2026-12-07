@@ -189,7 +189,7 @@ export function WorkOrderFieldSheet({ order, onUpdateField }) {
     try {
       const { data: cust } = await supabase
         .from('customers')
-        .select('account_number, is_grandfathered, custom_hourly_rate, grandfathered_until')
+        .select('*')
         .eq('id', order.customer_id)
         .maybeSingle();
 

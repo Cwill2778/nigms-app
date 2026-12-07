@@ -1279,6 +1279,7 @@ function formatPhone(raw) {
 function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = null, onClearFocusCustomer }) {
   const [customers, setCustomers] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [properties, setProperties] = useState([]);
   const [view, setView] = useState('list'); // list, detail, add, edit
   const [detailTab, setDetailTab] = useState('overview'); // overview, invoices, ledger
@@ -1313,35 +1314,55 @@ function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = nu
 
   async function fetchCustomers() {
     setLoading(true);
-    const [{ data, error }, { data: ledgerRows }] = await Promise.all([
-      supabase
-        .from('customers')
-        .select('*, properties!properties_owner_id_fkey(id, zone, address_line_1, city, state, zip_code)')
-        .order('created_at', { ascending: false }),
-      supabase
-        .from('labor_hour_transactions')
-        .select('customer_id, running_balance, created_at')
-        .order('created_at', { ascending: false }),
-    ]);
+    setLoadError('');
+    try {
+      const [custRes, ledgerRes] = await Promise.allSettled([
+        supabase
+          .from('customers')
+          .select('*, properties!properties_owner_id_fkey(id, zone, address_line_1, city, state, zip_code)')
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('labor_hour_transactions')
+          .select('customer_id, running_balance, created_at')
+          .order('created_at', { ascending: false }),
+      ]);
 
-    if (ledgerRows) {
-      const balMap = {};
-      for (const tx of ledgerRows) {
-        if (tx.customer_id && balMap[tx.customer_id] === undefined) {
-          balMap[tx.customer_id] = Number(tx.running_balance || 0);
+      if (ledgerRes.status === 'fulfilled' && !ledgerRes.value.error && ledgerRes.value.data) {
+        const balMap = {};
+        for (const tx of ledgerRes.value.data) {
+          if (tx.customer_id && balMap[tx.customer_id] === undefined) {
+            balMap[tx.customer_id] = Number(tx.running_balance || 0);
+          }
+        }
+        setLaborBalanceMap(balMap);
+      } else if (ledgerRes.status === 'fulfilled' && ledgerRes.value.error) {
+        console.warn('fetchCustomers labor_hour_transactions warning:', ledgerRes.value.error);
+      }
+
+      if (custRes.status === 'fulfilled' && !custRes.value.error) {
+        setCustomers(custRes.value.data || []);
+      } else {
+        const joinErr = custRes.status === 'fulfilled' ? custRes.value.error : custRes.reason;
+        console.warn('Customers joined query failed, falling back to plain select(*):', joinErr);
+        const { data: plain, error: plainError } = await supabase
+          .from('customers')
+          .select('*')
+          .order('created_at', { ascending: false });
+        if (plainError) {
+          console.error('fetchCustomers failed:', plainError);
+          setLoadError(plainError.message || 'Failed to load customers.');
+          setCustomers([]);
+        } else {
+          setCustomers(plain || []);
         }
       }
-      setLaborBalanceMap(balMap);
+    } catch (err) {
+      console.error('fetchCustomers unexpected error:', err);
+      setLoadError(err?.message || 'Unexpected error loading customers.');
+      setCustomers([]);
+    } finally {
+      setLoading(false);
     }
-
-    if (error) {
-      // Fallback to plain select if FK hint differs
-      const { data: plain } = await supabase.from('customers').select('*').order('created_at', { ascending: false });
-      setCustomers(plain || []);
-    } else {
-      setCustomers(data || []);
-    }
-    setLoading(false);
   }
 
   useEffect(() => {
@@ -1847,6 +1868,24 @@ function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = nu
             New Signups ({newSignupsCount})
           </button>
         </div>
+
+        {loadError && (
+          <div
+            role="alert"
+            className="mb-4 p-4 rounded-xl bg-red-950/60 border border-red-500/50 text-red-200 flex items-center justify-between gap-3 flex-wrap"
+          >
+            <div className="text-xs sm:text-sm">
+              <strong className="font-bold text-red-300">Error loading customers:</strong> {loadError}
+            </div>
+            <button
+              type="button"
+              onClick={fetchCustomers}
+              className="min-h-[38px] px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-bold uppercase tracking-wider cursor-pointer"
+            >
+              Retry
+            </button>
+          </div>
+        )}
 
         {loading ? (
           <p className="empty-state">Loading customers...</p>
