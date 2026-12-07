@@ -137,6 +137,7 @@ export function PrintableTimesheetSheet({
 
   return (
     <div
+      className="nips-timesheet-sheet print:border-0 print:shadow-none print:outline-none print:rounded-none print:bg-white"
       style={{
         background: '#ffffff',
         color: '#111111',
