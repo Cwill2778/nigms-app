@@ -9,101 +9,8 @@ const corsHeaders = {
 const ALLOWED_ROLES = new Set(["admin", "owner", "super_admin", "dispatcher", "technician", "worker"]);
 const ADMIN_ROLES = new Set(["admin", "owner", "super_admin"]);
 
-function escapeHtml(str: string): string {
-  return str
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
 function getSiteUrl(): string {
   return (Deno.env.get("SITE_URL") || "https://www.naileditpropertysolutions.com").replace(/\/+$/, "");
-}
-
-async function sendWelcomeEmailViaResend(params: {
-  to: string;
-  fullName: string;
-  role: string;
-  actionLink: string;
-}): Promise<{ sent: boolean; error?: string }> {
-  const resendApiKey = Deno.env.get("RESEND_API_KEY") || "";
-  if (!resendApiKey) {
-    return { sent: false, error: "RESEND_API_KEY not configured" };
-  }
-
-  const safeName = escapeHtml(params.fullName || "Team Member");
-  const safeRole = escapeHtml((params.role || "technician").toUpperCase());
-  const safeLink = params.actionLink;
-
-  const htmlBody = `
-    <div style="background-color:#0A0A0A;color:#F8FAFC;font-family:Arial,Helvetica,sans-serif;padding:32px 16px;">
-      <div style="max-width:560px;margin:0 auto;background-color:#111111;border:1px solid rgba(197,160,89,0.35);border-radius:12px;overflow:hidden;">
-        <div style="padding:24px 28px;border-bottom:1px solid rgba(255,255,255,0.08);background-color:#141414;">
-          <div style="font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#C5A059;font-weight:bold;">
-            Nailed It Property Solutions
-          </div>
-          <h1 style="margin:8px 0 0;font-size:22px;color:#FFFFFF;">
-            Welcome to the Team
-          </h1>
-        </div>
-        <div style="padding:28px;">
-          <p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#E2E8F0;">
-            Hi ${safeName},
-          </p>
-          <p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#CBD5E1;">
-            You have been added to the <strong style="color:#FFFFFF;">Nailed It Property Solutions</strong> team portal as a
-            <span style="display:inline-block;padding:2px 8px;border-radius:4px;background:rgba(197,160,89,0.18);color:#C5A059;font-weight:bold;font-size:12px;letter-spacing:0.5px;">${safeRole}</span>.
-          </p>
-          <p style="margin:0 0 24px;font-size:15px;line-height:1.6;color:#CBD5E1;">
-            Click the button below to verify your email address and set your password so you can sign in.
-          </p>
-          <div style="margin:28px 0;text-align:center;">
-            <a href="${safeLink}" style="display:inline-block;background-color:#C5A059;color:#0A0A0A;font-weight:bold;font-size:14px;letter-spacing:0.5px;text-transform:uppercase;text-decoration:none;padding:14px 28px;border-radius:8px;">
-              Verify Email &amp; Set Password
-            </a>
-          </div>
-          <p style="margin:24px 0 8px;font-size:12px;color:#94A3B8;line-height:1.5;">
-            If the button above doesn&rsquo;t work, copy and paste this link into your browser:
-          </p>
-          <p style="margin:0;font-size:12px;word-break:break-all;color:#C5A059;">
-            ${escapeHtml(safeLink)}
-          </p>
-        </div>
-        <div style="padding:16px 28px;border-top:1px solid rgba(255,255,255,0.08);font-size:12px;color:#64748B;">
-          Nailed It Property Solutions &bull; Rome &amp; Floyd County, GA
-        </div>
-      </div>
-    </div>
-  `;
-
-  try {
-    const emailResponse = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${resendApiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        from: "Nailed It Property Solutions <noreply@naileditpropertysolutions.com>",
-        to: [params.to],
-        subject: "Welcome to Nailed It Property Solutions — Verify Email & Set Password",
-        html: htmlBody,
-      }),
-    });
-
-    if (!emailResponse.ok) {
-      const errText = await emailResponse.text();
-      console.warn("Resend welcome email failed:", emailResponse.status, errText);
-      return { sent: false, error: errText };
-    }
-
-    return { sent: true };
-  } catch (err) {
-    console.warn("Resend welcome email exception:", err);
-    return { sent: false, error: err instanceof Error ? err.message : "Resend request failed" };
-  }
 }
 
 async function dispatchStaffInvite(params: {
@@ -115,15 +22,10 @@ async function dispatchStaffInvite(params: {
   existingUser: Awaited<ReturnType<typeof findAuthUserByEmail>>;
   forceResend?: boolean;
 }) {
-  const { supabaseAdmin, email, fullName, role, userMetadata, existingUser, forceResend } = params;
+  const { supabaseAdmin, email, userMetadata, existingUser, forceResend } = params;
   const redirectTo = `${getSiteUrl()}/set-password`;
-  const hasResend = Boolean(Deno.env.get("RESEND_API_KEY"));
 
   let targetUser = existingUser;
-  let mode: "existing_user" | "invited_email" | "invite_link_fallback" = "existing_user";
-  let inviteLink: string | null = null;
-  let inviteStatus: "pending" | "active" = "active";
-
   const isExistingConfirmed = Boolean(
     targetUser && (targetUser.email_confirmed_at || targetUser.confirmed_at)
   );
@@ -148,49 +50,7 @@ async function dispatchStaffInvite(params: {
     };
   }
 
-  // Case 2: New user, existing unconfirmed user, or explicit resend_invite
-  const linkType: "invite" | "recovery" = isExistingConfirmed ? "recovery" : "invite";
-  inviteStatus = isExistingConfirmed ? "active" : "pending";
-
-  if (hasResend) {
-    const { data: linkData, error: linkErr } = await supabaseAdmin.auth.admin.generateLink({
-      type: linkType,
-      email,
-      options: {
-        redirectTo,
-        data: userMetadata,
-      },
-    });
-
-    if (linkErr || !linkData?.user) {
-      throw new Error(linkErr?.message || "Failed to generate staff invite link.");
-    }
-
-    targetUser = linkData.user;
-    const actionLink = linkData.properties?.action_link || null;
-
-    if (actionLink) {
-      const emailRes = await sendWelcomeEmailViaResend({
-        to: email,
-        fullName,
-        role,
-        actionLink,
-      });
-      if (emailRes.sent) {
-        mode = "invited_email";
-        inviteLink = null;
-      } else {
-        mode = "invite_link_fallback";
-        inviteLink = actionLink;
-      }
-    } else {
-      mode = "invite_link_fallback";
-    }
-
-    return { targetUser, mode, inviteLink, inviteStatus };
-  }
-
-  // Fallback when RESEND_API_KEY is not configured: use Supabase built-in inviteUserByEmail
+  // Case 2: New user or existing unconfirmed user -> Supabase Auth invite email
   if (!isExistingConfirmed) {
     const { data: invitedData, error: inviteErr } = await supabaseAdmin.auth.admin.inviteUserByEmail(
       email,
@@ -208,26 +68,61 @@ async function dispatchStaffInvite(params: {
         inviteStatus: "pending" as const,
       };
     }
+
+    console.warn("inviteUserByEmail fallback to generateLink:", inviteErr?.message);
+    const { data: linkData, error: linkErr } = await supabaseAdmin.auth.admin.generateLink({
+      type: "invite",
+      email,
+      options: {
+        redirectTo,
+        data: userMetadata,
+      },
+    });
+
+    if (linkErr || !linkData?.user) {
+      throw new Error(linkErr?.message || inviteErr?.message || "Failed to create staff invite.");
+    }
+
+    return {
+      targetUser: linkData.user,
+      mode: "invite_link_fallback" as const,
+      inviteLink: linkData.properties?.action_link || null,
+      inviteStatus: "pending" as const,
+    };
   }
 
+  // Case 3: Confirmed existing user with explicit resend_invite -> Supabase Auth recovery email to /set-password
+  const { error: resetErr } = await supabaseAdmin.auth.resetPasswordForEmail(email, {
+    redirectTo,
+  });
+
+  if (!resetErr && targetUser) {
+    return {
+      targetUser,
+      mode: "invited_email" as const,
+      inviteLink: null,
+      inviteStatus: "active" as const,
+    };
+  }
+
+  console.warn("resetPasswordForEmail fallback to generateLink:", resetErr?.message);
   const { data: linkData, error: linkErr } = await supabaseAdmin.auth.admin.generateLink({
-    type: linkType,
+    type: "recovery",
     email,
     options: {
       redirectTo,
-      data: userMetadata,
     },
   });
 
   if (linkErr || !linkData?.user) {
-    throw new Error(linkErr?.message || "Failed to create staff invite.");
+    throw new Error(linkErr?.message || resetErr?.message || "Failed to generate password setup link.");
   }
 
   return {
     targetUser: linkData.user,
     mode: "invite_link_fallback" as const,
     inviteLink: linkData.properties?.action_link || null,
-    inviteStatus,
+    inviteStatus: "active" as const,
   };
 }
 
