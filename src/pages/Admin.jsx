@@ -109,7 +109,7 @@ function Admin() {
       .eq('user_id', user.id)
       .maybeSingle();
 
-    const allowedRoles = ['admin', 'dispatcher', 'technician'];
+    const allowedRoles = ['admin', 'dispatcher', 'technician', 'worker'];
     if (data && allowedRoles.includes((data.role || '').toLowerCase())) {
       setAdminProfile(data);
       setIsAdminUser(true);
@@ -1036,7 +1036,9 @@ function TeamPanel({ currentAdmin }) {
   const [admins, setAdmins] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showAdd, setShowAdd] = useState(false);
-  const [staffForm, setStaffForm] = useState({ first_name: '', last_name: '', email: '', employee_id: '', role: 'technician' });
+  const [addingStaff, setAddingStaff] = useState(false);
+  const [inviteResult, setInviteResult] = useState(null);
+  const [staffForm, setStaffForm] = useState({ first_name: '', last_name: '', email: '', phone: '', employee_id: '', role: 'technician' });
 
   useEffect(() => {
     fetchAdmins();
@@ -1104,22 +1106,46 @@ function TeamPanel({ currentAdmin }) {
 
   async function handleAddStaff(e) {
     e.preventDefault();
-    if (!staffForm.first_name || !staffForm.email) return;
-    const empId = staffForm.employee_id.trim() || `STF-${Math.floor(100000 + Math.random() * 900000)}`;
-    const { error } = await supabase.from('admin_profiles').insert({
-      first_name: staffForm.first_name.trim(),
-      last_name: staffForm.last_name.trim(),
-      email: staffForm.email.trim(),
-      employee_id: empId,
-      role: staffForm.role,
-    });
-    if (error) {
-      alert(`Could not add team member: ${error.message}`);
-      return;
+    if (!staffForm.first_name.trim() || !staffForm.email.trim()) return;
+    setAddingStaff(true);
+    setInviteResult(null);
+    try {
+      const { data, error } = await supabase.functions.invoke('admin-manage-team', {
+        body: {
+          action: 'add_member',
+          first_name: staffForm.first_name.trim(),
+          last_name: staffForm.last_name.trim(),
+          full_name: `${staffForm.first_name.trim()} ${staffForm.last_name.trim()}`.trim(),
+          email: staffForm.email.trim(),
+          phone: staffForm.phone.trim() || null,
+          employee_id: staffForm.employee_id.trim() || null,
+          role: staffForm.role,
+        },
+      });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+
+      const fullName = `${staffForm.first_name.trim()} ${staffForm.last_name.trim()}`.trim();
+      const msg =
+        data?.mode === 'existing_user'
+          ? `Granted ${staffForm.role} staff access to existing account (${staffForm.email.trim()}).`
+          : data?.mode === 'invite_link_fallback'
+            ? `Created staff invite for ${fullName}. Share the invite link below to set their password.`
+            : `Invitation email sent to ${staffForm.email.trim()} for ${fullName} (${staffForm.role}).`;
+
+      setInviteResult({
+        message: msg,
+        inviteLink: data?.inviteLink || null,
+      });
+      toast.success(msg);
+      setStaffForm({ first_name: '', last_name: '', email: '', phone: '', employee_id: '', role: 'technician' });
+      setShowAdd(false);
+      fetchAdmins();
+    } catch (err) {
+      toast.error(`Could not add team member: ${err.message || 'Unknown error'}`);
+    } finally {
+      setAddingStaff(false);
     }
-    setStaffForm({ first_name: '', last_name: '', email: '', employee_id: '', role: 'technician' });
-    setShowAdd(false);
-    fetchAdmins();
   }
 
   const adminCount = admins.filter((x) => (x.role || 'admin') === 'admin').length;
@@ -1136,22 +1162,63 @@ function TeamPanel({ currentAdmin }) {
         Manage team members and role-based access. Your own active admin role is locked to prevent accidental lockout.
       </p>
 
+      {inviteResult && (
+        <div className="mb-5 p-4 rounded-xl bg-emerald-950/50 border border-emerald-500/40 text-emerald-100 space-y-2">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <span className="text-xs sm:text-sm font-semibold">{inviteResult.message}</span>
+            <button
+              type="button"
+              onClick={() => setInviteResult(null)}
+              className="btn-sm min-h-[34px]"
+            >
+              Dismiss
+            </button>
+          </div>
+          {inviteResult.inviteLink && (
+            <div className="flex items-center gap-2 flex-wrap pt-1">
+              <input
+                type="text"
+                readOnly
+                value={inviteResult.inviteLink}
+                className="flex-1 min-w-[200px] min-h-[40px] bg-[#0A0A0A] border border-white/15 rounded-lg px-3 py-1.5 text-xs text-[#C5A059] font-mono"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(inviteResult.inviteLink);
+                  toast.success('Staff invite link copied!');
+                }}
+                className="btn-sm min-h-[40px] flex items-center gap-1.5"
+              >
+                <Copy size={13} /> Copy Invite Link
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       {showAdd && (
-        <form className="admin-form" onSubmit={handleAddStaff} style={{ marginBottom: '24px', maxWidth: '640px', padding: '16px', background: 'var(--admin-panel)', border: '1px solid var(--admin-border)', borderRadius: '6px' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+        <form className="admin-form space-y-3" onSubmit={handleAddStaff} style={{ marginBottom: '24px', maxWidth: '680px', padding: '16px', background: 'var(--admin-panel)', border: '1px solid var(--admin-border)', borderRadius: '6px' }}>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <input placeholder="First Name *" value={staffForm.first_name} onChange={(e) => setStaffForm({ ...staffForm, first_name: e.target.value })} required />
             <input placeholder="Last Name" value={staffForm.last_name} onChange={(e) => setStaffForm({ ...staffForm, last_name: e.target.value })} />
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '12px' }}>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <input type="email" placeholder="Email *" value={staffForm.email} onChange={(e) => setStaffForm({ ...staffForm, email: e.target.value })} required />
+            <input type="tel" placeholder="Phone (optional)" value={staffForm.phone} onChange={(e) => setStaffForm({ ...staffForm, phone: e.target.value })} />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <input placeholder="Employee ID (auto if blank)" value={staffForm.employee_id} onChange={(e) => setStaffForm({ ...staffForm, employee_id: e.target.value })} />
-            <select value={staffForm.role} onChange={(e) => setStaffForm({ ...staffForm, role: e.target.value })}>
+            <select value={staffForm.role} onChange={(e) => setStaffForm({ ...staffForm, role: e.target.value })} className="text-base sm:text-sm min-h-[44px]">
               <option value="technician">Technician</option>
+              <option value="worker">Worker</option>
               <option value="dispatcher">Dispatcher</option>
               <option value="admin">Admin</option>
             </select>
           </div>
-          <button type="submit" className="cta-button" style={{ alignSelf: 'flex-start' }}>Save Team Member</button>
+          <button type="submit" disabled={addingStaff} className="cta-button min-h-[44px]" style={{ alignSelf: 'flex-start' }}>
+            {addingStaff ? 'Sending Invite...' : 'Save Team Member'}
+          </button>
         </form>
       )}
 
@@ -1191,6 +1258,7 @@ function TeamPanel({ currentAdmin }) {
                         <option value="admin">Admin</option>
                         <option value="dispatcher">Dispatcher</option>
                         <option value="technician">Technician</option>
+                        <option value="worker">Worker</option>
                       </select>
                     </td>
                     <td style={{ fontSize: '0.76rem' }}>
