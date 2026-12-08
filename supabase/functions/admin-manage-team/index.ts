@@ -9,6 +9,228 @@ const corsHeaders = {
 const ALLOWED_ROLES = new Set(["admin", "owner", "super_admin", "dispatcher", "technician", "worker"]);
 const ADMIN_ROLES = new Set(["admin", "owner", "super_admin"]);
 
+function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function getSiteUrl(): string {
+  return (Deno.env.get("SITE_URL") || "https://www.naileditpropertysolutions.com").replace(/\/+$/, "");
+}
+
+async function sendWelcomeEmailViaResend(params: {
+  to: string;
+  fullName: string;
+  role: string;
+  actionLink: string;
+}): Promise<{ sent: boolean; error?: string }> {
+  const resendApiKey = Deno.env.get("RESEND_API_KEY") || "";
+  if (!resendApiKey) {
+    return { sent: false, error: "RESEND_API_KEY not configured" };
+  }
+
+  const safeName = escapeHtml(params.fullName || "Team Member");
+  const safeRole = escapeHtml((params.role || "technician").toUpperCase());
+  const safeLink = params.actionLink;
+
+  const htmlBody = `
+    <div style="background-color:#0A0A0A;color:#F8FAFC;font-family:Arial,Helvetica,sans-serif;padding:32px 16px;">
+      <div style="max-width:560px;margin:0 auto;background-color:#111111;border:1px solid rgba(197,160,89,0.35);border-radius:12px;overflow:hidden;">
+        <div style="padding:24px 28px;border-bottom:1px solid rgba(255,255,255,0.08);background-color:#141414;">
+          <div style="font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#C5A059;font-weight:bold;">
+            Nailed It Property Solutions
+          </div>
+          <h1 style="margin:8px 0 0;font-size:22px;color:#FFFFFF;">
+            Welcome to the Team
+          </h1>
+        </div>
+        <div style="padding:28px;">
+          <p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#E2E8F0;">
+            Hi ${safeName},
+          </p>
+          <p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#CBD5E1;">
+            You have been added to the <strong style="color:#FFFFFF;">Nailed It Property Solutions</strong> team portal as a
+            <span style="display:inline-block;padding:2px 8px;border-radius:4px;background:rgba(197,160,89,0.18);color:#C5A059;font-weight:bold;font-size:12px;letter-spacing:0.5px;">${safeRole}</span>.
+          </p>
+          <p style="margin:0 0 24px;font-size:15px;line-height:1.6;color:#CBD5E1;">
+            Click the button below to verify your email address and set your password so you can sign in.
+          </p>
+          <div style="margin:28px 0;text-align:center;">
+            <a href="${safeLink}" style="display:inline-block;background-color:#C5A059;color:#0A0A0A;font-weight:bold;font-size:14px;letter-spacing:0.5px;text-transform:uppercase;text-decoration:none;padding:14px 28px;border-radius:8px;">
+              Verify Email &amp; Set Password
+            </a>
+          </div>
+          <p style="margin:24px 0 8px;font-size:12px;color:#94A3B8;line-height:1.5;">
+            If the button above doesn&rsquo;t work, copy and paste this link into your browser:
+          </p>
+          <p style="margin:0;font-size:12px;word-break:break-all;color:#C5A059;">
+            ${escapeHtml(safeLink)}
+          </p>
+        </div>
+        <div style="padding:16px 28px;border-top:1px solid rgba(255,255,255,0.08);font-size:12px;color:#64748B;">
+          Nailed It Property Solutions &bull; Rome &amp; Floyd County, GA
+        </div>
+      </div>
+    </div>
+  `;
+
+  try {
+    const emailResponse = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${resendApiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from: "Nailed It Property Solutions <noreply@naileditpropertysolutions.com>",
+        to: [params.to],
+        subject: "Welcome to Nailed It Property Solutions — Verify Email & Set Password",
+        html: htmlBody,
+      }),
+    });
+
+    if (!emailResponse.ok) {
+      const errText = await emailResponse.text();
+      console.warn("Resend welcome email failed:", emailResponse.status, errText);
+      return { sent: false, error: errText };
+    }
+
+    return { sent: true };
+  } catch (err) {
+    console.warn("Resend welcome email exception:", err);
+    return { sent: false, error: err instanceof Error ? err.message : "Resend request failed" };
+  }
+}
+
+async function dispatchStaffInvite(params: {
+  supabaseAdmin: ReturnType<typeof createClient>;
+  email: string;
+  fullName: string;
+  role: string;
+  userMetadata: Record<string, unknown>;
+  existingUser: Awaited<ReturnType<typeof findAuthUserByEmail>>;
+  forceResend?: boolean;
+}) {
+  const { supabaseAdmin, email, fullName, role, userMetadata, existingUser, forceResend } = params;
+  const redirectTo = `${getSiteUrl()}/set-password`;
+  const hasResend = Boolean(Deno.env.get("RESEND_API_KEY"));
+
+  let targetUser = existingUser;
+  let mode: "existing_user" | "invited_email" | "invite_link_fallback" = "existing_user";
+  let inviteLink: string | null = null;
+  let inviteStatus: "pending" | "active" = "active";
+
+  const isExistingConfirmed = Boolean(
+    targetUser && (targetUser.email_confirmed_at || targetUser.confirmed_at)
+  );
+
+  // Sync metadata if user already exists
+  if (targetUser) {
+    await supabaseAdmin.auth.admin.updateUserById(targetUser.id, {
+      user_metadata: {
+        ...(targetUser.user_metadata || {}),
+        ...userMetadata,
+      },
+    });
+  }
+
+  // Case 1: Existing confirmed user on normal add_member (not a forced resend)
+  if (targetUser && isExistingConfirmed && !forceResend) {
+    return {
+      targetUser,
+      mode: "existing_user" as const,
+      inviteLink: null,
+      inviteStatus: "active" as const,
+    };
+  }
+
+  // Case 2: New user, existing unconfirmed user, or explicit resend_invite
+  const linkType: "invite" | "recovery" = isExistingConfirmed ? "recovery" : "invite";
+  inviteStatus = isExistingConfirmed ? "active" : "pending";
+
+  if (hasResend) {
+    const { data: linkData, error: linkErr } = await supabaseAdmin.auth.admin.generateLink({
+      type: linkType,
+      email,
+      options: {
+        redirectTo,
+        data: userMetadata,
+      },
+    });
+
+    if (linkErr || !linkData?.user) {
+      throw new Error(linkErr?.message || "Failed to generate staff invite link.");
+    }
+
+    targetUser = linkData.user;
+    const actionLink = linkData.properties?.action_link || null;
+
+    if (actionLink) {
+      const emailRes = await sendWelcomeEmailViaResend({
+        to: email,
+        fullName,
+        role,
+        actionLink,
+      });
+      if (emailRes.sent) {
+        mode = "invited_email";
+        inviteLink = null;
+      } else {
+        mode = "invite_link_fallback";
+        inviteLink = actionLink;
+      }
+    } else {
+      mode = "invite_link_fallback";
+    }
+
+    return { targetUser, mode, inviteLink, inviteStatus };
+  }
+
+  // Fallback when RESEND_API_KEY is not configured: use Supabase built-in inviteUserByEmail
+  if (!isExistingConfirmed) {
+    const { data: invitedData, error: inviteErr } = await supabaseAdmin.auth.admin.inviteUserByEmail(
+      email,
+      {
+        redirectTo,
+        data: userMetadata,
+      }
+    );
+
+    if (!inviteErr && invitedData?.user) {
+      return {
+        targetUser: invitedData.user,
+        mode: "invited_email" as const,
+        inviteLink: null,
+        inviteStatus: "pending" as const,
+      };
+    }
+  }
+
+  const { data: linkData, error: linkErr } = await supabaseAdmin.auth.admin.generateLink({
+    type: linkType,
+    email,
+    options: {
+      redirectTo,
+      data: userMetadata,
+    },
+  });
+
+  if (linkErr || !linkData?.user) {
+    throw new Error(linkErr?.message || "Failed to create staff invite.");
+  }
+
+  return {
+    targetUser: linkData.user,
+    mode: "invite_link_fallback" as const,
+    inviteLink: linkData.properties?.action_link || null,
+    inviteStatus,
+  };
+}
+
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
@@ -110,7 +332,6 @@ Deno.serve(async (req) => {
         String(payload?.employee_id || "").trim() ||
         `STF-${Math.floor(100000 + Math.random() * 900000)}`;
 
-      const redirectTo = "https://naileditpropertysolutions.com/admin";
       const userMetadata = {
         full_name: fullName,
         first_name: firstName,
@@ -120,56 +341,18 @@ Deno.serve(async (req) => {
         role,
       };
 
-      let targetUser = await findAuthUserByEmail(supabaseAdmin, rawEmail);
-      let mode: "existing_user" | "invited_email" | "invite_link_fallback" = "existing_user";
-      let inviteLink: string | null = null;
+      const existingUser = await findAuthUserByEmail(supabaseAdmin, rawEmail);
+      const { targetUser, mode, inviteLink, inviteStatus } = await dispatchStaffInvite({
+        supabaseAdmin,
+        email: rawEmail,
+        fullName,
+        role,
+        userMetadata,
+        existingUser,
+        forceResend: false,
+      });
 
-      if (!targetUser) {
-        const { data: invitedData, error: inviteErr } = await supabaseAdmin.auth.admin.inviteUserByEmail(
-          rawEmail,
-          {
-            redirectTo,
-            data: userMetadata,
-          }
-        );
-
-        if (!inviteErr && invitedData?.user) {
-          targetUser = invitedData.user;
-          mode = "invited_email";
-        } else {
-          targetUser = await findAuthUserByEmail(supabaseAdmin, rawEmail);
-          if (targetUser) {
-            mode = "existing_user";
-          } else {
-            const { data: linkData, error: linkErr } = await supabaseAdmin.auth.admin.generateLink({
-              type: "invite",
-              email: rawEmail,
-              options: {
-                redirectTo,
-                data: userMetadata,
-              },
-            });
-            if (linkErr || !linkData?.user) {
-              return jsonResponse(
-                { error: linkErr?.message || inviteErr?.message || "Failed to create staff invite." },
-                500
-              );
-            }
-            targetUser = linkData.user;
-            inviteLink = linkData.properties?.action_link || null;
-            mode = "invite_link_fallback";
-          }
-        }
-      } else {
-        await supabaseAdmin.auth.admin.updateUserById(targetUser.id, {
-          user_metadata: {
-            ...(targetUser.user_metadata || {}),
-            is_staff: true,
-            role,
-          },
-        });
-      }
-
+      const nowIso = new Date().toISOString();
       const upsertPayload: Record<string, unknown> = {
         user_id: targetUser.id,
         email: rawEmail,
@@ -180,7 +363,9 @@ Deno.serve(async (req) => {
         is_active: true,
         revoked_at: null,
         revoked_by: null,
-        updated_at: new Date().toISOString(),
+        invite_status: inviteStatus,
+        invited_at: inviteStatus === "pending" ? nowIso : null,
+        updated_at: nowIso,
       };
       if (phone) upsertPayload.phone = phone;
 
@@ -190,8 +375,10 @@ Deno.serve(async (req) => {
         .select("*")
         .single();
 
-      if (upsertErr && phone && upsertErr.message?.includes("phone")) {
-        delete upsertPayload.phone;
+      if (upsertErr && (upsertErr.message?.includes("phone") || upsertErr.message?.includes("invite_status") || upsertErr.message?.includes("invited_at"))) {
+        if (upsertErr.message?.includes("phone")) delete upsertPayload.phone;
+        if (upsertErr.message?.includes("invite_status")) delete upsertPayload.invite_status;
+        if (upsertErr.message?.includes("invited_at")) delete upsertPayload.invited_at;
         const retry = await supabaseAdmin
           .from("admin_profiles")
           .upsert(upsertPayload, { onConflict: "user_id" })
@@ -216,6 +403,85 @@ Deno.serve(async (req) => {
         mode,
         inviteLink,
         member,
+      });
+    }
+
+    if (action === "resend_invite") {
+      const targetUserId = String(payload?.target_user_id || "").trim();
+      if (!targetUserId) {
+        return jsonResponse({ error: "target_user_id is required." }, 400);
+      }
+
+      const { data: targetProfile } = await supabaseAdmin
+        .from("admin_profiles")
+        .select("*")
+        .eq("user_id", targetUserId)
+        .maybeSingle();
+
+      if (!targetProfile) {
+        return jsonResponse({ error: "Team member not found." }, 404);
+      }
+
+      const targetEmail = String(targetProfile.email || "").trim().toLowerCase();
+      if (!targetEmail || !targetEmail.includes("@")) {
+        return jsonResponse({ error: "Team member does not have a valid email address." }, 400);
+      }
+
+      const fullName = [targetProfile.first_name, targetProfile.last_name].filter(Boolean).join(" ").trim() || "Team Member";
+      const role = String(targetProfile.role || "technician").trim().toLowerCase();
+
+      const { data: existingAuth } = await supabaseAdmin.auth.admin.getUserById(targetUserId);
+      const { mode, inviteLink, inviteStatus } = await dispatchStaffInvite({
+        supabaseAdmin,
+        email: targetEmail,
+        fullName,
+        role,
+        userMetadata: {
+          full_name: fullName,
+          first_name: targetProfile.first_name || fullName,
+          last_name: targetProfile.last_name || "",
+          phone: targetProfile.phone || null,
+          is_staff: true,
+          role,
+        },
+        existingUser: existingAuth?.user || null,
+        forceResend: true,
+      });
+
+      const nowIso = new Date().toISOString();
+      const updateFields: Record<string, unknown> = {
+        invite_status: inviteStatus,
+        invited_at: nowIso,
+        updated_at: nowIso,
+      };
+
+      let { data: updated, error: updErr } = await supabaseAdmin
+        .from("admin_profiles")
+        .update(updateFields)
+        .eq("user_id", targetUserId)
+        .select("*")
+        .single();
+
+      if (updErr && (updErr.message?.includes("invite_status") || updErr.message?.includes("invited_at"))) {
+        const retry = await supabaseAdmin
+          .from("admin_profiles")
+          .update({ updated_at: nowIso })
+          .eq("user_id", targetUserId)
+          .select("*")
+          .single();
+        updated = retry.data;
+        updErr = retry.error;
+      }
+
+      if (updErr) {
+        return jsonResponse({ error: `Failed to update invite status: ${updErr.message}` }, 500);
+      }
+
+      return jsonResponse({
+        ok: true,
+        mode,
+        inviteLink,
+        member: updated,
       });
     }
 

@@ -1277,8 +1277,8 @@ function TeamPanel({ currentAdmin, onSelfProfileUpdated }) {
         data?.mode === 'existing_user'
           ? `Granted ${staffForm.role} staff access to existing account (${staffForm.email.trim()}).`
           : data?.mode === 'invite_link_fallback'
-            ? `Created staff invite for ${fullName}. Share the invite link below to set their password.`
-            : `Invitation email sent to ${staffForm.email.trim()} for ${fullName} (${staffForm.role}).`;
+            ? `Team member added for ${fullName}. Share the setup link below to verify email and set password.`
+            : `Team member added — welcome email sent to ${staffForm.email.trim()} to verify email and set password.`;
 
       setInviteResult({
         message: msg,
@@ -1292,6 +1292,38 @@ function TeamPanel({ currentAdmin, onSelfProfileUpdated }) {
       toast.error(`Could not add team member: ${err.message || 'Unknown error'}`);
     } finally {
       setAddingStaff(false);
+    }
+  }
+
+  async function handleResendInvite(member) {
+    if (!isCallerAdmin || !member?.user_id) return;
+    setActingUserId(member.user_id);
+    setInviteResult(null);
+    try {
+      const { data, error } = await supabase.functions.invoke('admin-manage-team', {
+        body: {
+          action: 'resend_invite',
+          target_user_id: member.user_id,
+        },
+      });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+
+      const msg =
+        data?.mode === 'invite_link_fallback'
+          ? `Generated a fresh setup link for ${member.email}. Copy and share it below.`
+          : `Welcome email re-sent to ${member.email} to verify email and set password.`;
+
+      setInviteResult({
+        message: msg,
+        inviteLink: data?.inviteLink || null,
+      });
+      toast.success(msg);
+      fetchAdmins();
+    } catch (err) {
+      toast.error(`Could not resend invite: ${err.message || 'Unknown error'}`);
+    } finally {
+      setActingUserId(null);
     }
   }
 
@@ -1401,9 +1433,15 @@ function TeamPanel({ currentAdmin, onSelfProfileUpdated }) {
                     </div>
                     <p className="text-xs text-[#A0A0A0] truncate m-0 mt-0.5">{a.email}</p>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${isActive ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'bg-red-500/20 text-red-300 border border-red-500/40'}`}>
-                      {isActive ? 'Active' : 'Revoked'}
+                  <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                      !isActive
+                        ? 'bg-red-500/20 text-red-300 border border-red-500/40'
+                        : a.invite_status === 'pending'
+                          ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                          : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                    }`}>
+                      {!isActive ? 'Revoked' : a.invite_status === 'pending' ? 'Invite Pending' : 'Active'}
                     </span>
                     <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-[#C5A059]/20 text-[#C5A059] border border-[#C5A059]/40">
                       {roleLabel}
@@ -1427,6 +1465,17 @@ function TeamPanel({ currentAdmin, onSelfProfileUpdated }) {
                     <div className="flex gap-2 flex-wrap">
                       <button type="button" className="btn-sm min-h-[44px] flex-1" onClick={() => openEditMember(a)}>Edit</button>
                       <button type="button" className="btn-sm min-h-[44px] flex-1" onClick={() => openTechConfig(a)}>Configure</button>
+                      {isActive && a.invite_status === 'pending' && (
+                        <button
+                          type="button"
+                          disabled={actingUserId === a.user_id}
+                          onClick={() => handleResendInvite(a)}
+                          className="btn-sm min-h-[44px] flex-1"
+                          style={{ borderColor: '#C5A059', color: '#C5A059' }}
+                        >
+                          {actingUserId === a.user_id ? 'Sending...' : 'Resend Invite'}
+                        </button>
+                      )}
                       {!isSelf && !isLastAdmin && (
                         isActive ? (
                           <button
@@ -1481,8 +1530,14 @@ function TeamPanel({ currentAdmin, onSelfProfileUpdated }) {
                     <td><code style={{ fontSize: '0.75rem', background: 'rgba(255,138,0,0.1)', padding: '2px 6px', borderRadius: '3px' }}>{empDisplay}</code></td>
                     <td>{a.email}</td>
                     <td>
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${isActive ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'bg-red-500/20 text-red-300 border border-red-500/40'}`}>
-                        {isActive ? 'Active' : 'Revoked'}
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                        !isActive
+                          ? 'bg-red-500/20 text-red-300 border border-red-500/40'
+                          : a.invite_status === 'pending'
+                            ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                            : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                      }`}>
+                        {!isActive ? 'Revoked' : a.invite_status === 'pending' ? 'Invite Pending' : 'Active'}
                       </span>
                     </td>
                     <td>
@@ -1518,6 +1573,17 @@ function TeamPanel({ currentAdmin, onSelfProfileUpdated }) {
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <button type="button" className="btn-sm min-h-[36px]" onClick={() => openEditMember(a)}>Edit</button>
                           <button type="button" className="btn-sm min-h-[36px]" onClick={() => openTechConfig(a)}>Configure</button>
+                          {isActive && a.invite_status === 'pending' && (
+                            <button
+                              type="button"
+                              disabled={actingUserId === a.user_id}
+                              onClick={() => handleResendInvite(a)}
+                              className="btn-sm min-h-[36px]"
+                              style={{ borderColor: '#C5A059', color: '#C5A059' }}
+                            >
+                              {actingUserId === a.user_id ? 'Sending...' : 'Resend Invite'}
+                            </button>
+                          )}
                           {!isSelf && !isLastAdmin && (
                             isActive ? (
                               <button
