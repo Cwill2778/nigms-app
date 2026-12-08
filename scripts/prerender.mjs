@@ -116,6 +116,14 @@ const ROUTES = [
     body: 'Build your punch-list and claim $50 off your final bill with code HORSELEG50.',
   },
   {
+    route: '/winter-freeze-prep',
+    title: '$139 Winter Freeze-Prep Flat-Rate Visit | Nailed It Property Solutions (Rome, GA)',
+    description: 'Seasonal Winter Freeze-Prep flat-rate visit for $139 in Rome & Floyd County, GA. Includes hose-bib & freeze covers, door weatherstripping, crawlspace pipe check, and smoke/CO test + Vault log.',
+    h1: 'Winter Freeze-Prep — $139 Flat-Rate Visit',
+    body: 'Seasonal Special (Nov - Jan): Hose-Bib & Freeze Covers, Door Weatherstripping, Crawlspace Pipe Check, and Smoke/CO Test + Vault Log in Rome & Floyd County, GA.',
+    serviceType: 'Seasonal Winter Freeze-Prep Home Maintenance ($139 Flat-Rate Visit)',
+  },
+  {
     route: '/privacy',
     title: 'Privacy Policy | Nailed It Property Solutions',
     description: 'Review the privacy policy and data security practices of Nailed It Property Solutions LLC in Rome, GA.',

@@ -38,6 +38,7 @@ import SetPassword from './pages/SetPassword';
 import NotFound from './pages/NotFound';
 import Checkout from './pages/Checkout';
 import HorselegCreek from './pages/HorselegCreek';
+import WinterFreezePrep from './pages/WinterFreezePrep';
 
 function PlansRedirect() {
   const { search } = useLocation();
@@ -89,6 +90,7 @@ function App() {
             <Route path="accessibility" element={<Accessibility />} />
             <Route path="name-your-price" element={<NameYourPricePage />} />
             <Route path="horselegcreek" element={<HorselegCreek />} />
+            <Route path="winter-freeze-prep" element={<WinterFreezePrep />} />
             <Route path="login" element={<Login />} />
             <Route path="signup" element={<Signup />} />
             <Route path="check-email" element={<CheckEmail />} />
