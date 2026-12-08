@@ -6,7 +6,8 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const ALLOWED_ROLES = new Set(["admin", "dispatcher", "technician", "worker"]);
+const ALLOWED_ROLES = new Set(["admin", "owner", "super_admin", "dispatcher", "technician", "worker"]);
+const ADMIN_ROLES = new Set(["admin", "owner", "super_admin"]);
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -32,6 +33,15 @@ async function findAuthUserByEmail(
     page += 1;
   }
   return null;
+}
+
+async function countActiveAdmins(supabaseAdmin: ReturnType<typeof createClient>): Promise<number> {
+  const { data } = await supabaseAdmin
+    .from("admin_profiles")
+    .select("id, role, is_active");
+  return (data || []).filter(
+    (row) => row.is_active !== false && ADMIN_ROLES.has((row.role || "").toLowerCase())
+  ).length;
 }
 
 Deno.serve(async (req) => {
@@ -60,12 +70,16 @@ Deno.serve(async (req) => {
     const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey);
     const { data: callerProfile } = await supabaseAdmin
       .from("admin_profiles")
-      .select("id, role")
+      .select("id, user_id, role, is_active")
       .eq("user_id", user.id)
       .maybeSingle();
 
-    if (!callerProfile || (callerProfile.role || "").toLowerCase() !== "admin") {
-      return jsonResponse({ error: "Forbidden: admin role required to manage team members" }, 403);
+    if (
+      !callerProfile ||
+      callerProfile.is_active === false ||
+      !ADMIN_ROLES.has((callerProfile.role || "").toLowerCase())
+    ) {
+      return jsonResponse({ error: "Forbidden: active admin role required to manage team members" }, 403);
     }
 
     const payload = await req.json();
@@ -123,7 +137,6 @@ Deno.serve(async (req) => {
           targetUser = invitedData.user;
           mode = "invited_email";
         } else {
-          // Check if user was created concurrently or already exists, else fall back to generateLink
           targetUser = await findAuthUserByEmail(supabaseAdmin, rawEmail);
           if (targetUser) {
             mode = "existing_user";
@@ -148,7 +161,6 @@ Deno.serve(async (req) => {
           }
         }
       } else {
-        // Ensure existing user metadata marks them as staff if not already
         await supabaseAdmin.auth.admin.updateUserById(targetUser.id, {
           user_metadata: {
             ...(targetUser.user_metadata || {}),
@@ -165,6 +177,9 @@ Deno.serve(async (req) => {
         last_name: lastName,
         employee_id: employeeId,
         role,
+        is_active: true,
+        revoked_at: null,
+        revoked_by: null,
         updated_at: new Date().toISOString(),
       };
       if (phone) upsertPayload.phone = phone;
@@ -175,7 +190,6 @@ Deno.serve(async (req) => {
         .select("*")
         .single();
 
-      // Fallback if phone column has not been migrated yet
       if (upsertErr && phone && upsertErr.message?.includes("phone")) {
         delete upsertPayload.phone;
         const retry = await supabaseAdmin
@@ -191,7 +205,6 @@ Deno.serve(async (req) => {
         return jsonResponse({ error: `Failed to save admin_profiles: ${upsertErr.message}` }, 500);
       }
 
-      // Clean up any accidental homeowner customer row created for this staff email
       await supabaseAdmin
         .from("customers")
         .delete()
@@ -204,6 +217,148 @@ Deno.serve(async (req) => {
         inviteLink,
         member,
       });
+    }
+
+    if (action === "revoke_member") {
+      const targetUserId = String(payload?.target_user_id || "").trim();
+      if (!targetUserId) {
+        return jsonResponse({ error: "target_user_id is required." }, 400);
+      }
+      if (targetUserId === user.id) {
+        return jsonResponse({ error: "You cannot revoke your own active admin account." }, 400);
+      }
+
+      const { data: targetProfile } = await supabaseAdmin
+        .from("admin_profiles")
+        .select("id, user_id, role, is_active")
+        .eq("user_id", targetUserId)
+        .maybeSingle();
+
+      if (!targetProfile) {
+        return jsonResponse({ error: "Team member not found." }, 404);
+      }
+
+      if (
+        targetProfile.is_active !== false &&
+        ADMIN_ROLES.has((targetProfile.role || "").toLowerCase())
+      ) {
+        const activeAdminCount = await countActiveAdmins(supabaseAdmin);
+        if (activeAdminCount <= 1) {
+          return jsonResponse({ error: "Cannot revoke the last remaining active admin." }, 400);
+        }
+      }
+
+      const { data: updated, error: revErr } = await supabaseAdmin
+        .from("admin_profiles")
+        .update({
+          is_active: false,
+          revoked_at: new Date().toISOString(),
+          revoked_by: user.id,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("user_id", targetUserId)
+        .select("*")
+        .single();
+
+      if (revErr) {
+        return jsonResponse({ error: `Failed to revoke access: ${revErr.message}` }, 500);
+      }
+
+      try {
+        await supabaseAdmin.auth.admin.signOut(targetUserId, "global");
+      } catch (signOutErr) {
+        console.warn("auth.admin.signOut fallback:", signOutErr);
+      }
+
+      return jsonResponse({ ok: true, member: updated });
+    }
+
+    if (action === "restore_member") {
+      const targetUserId = String(payload?.target_user_id || "").trim();
+      if (!targetUserId) {
+        return jsonResponse({ error: "target_user_id is required." }, 400);
+      }
+
+      const { data: updated, error: restErr } = await supabaseAdmin
+        .from("admin_profiles")
+        .update({
+          is_active: true,
+          revoked_at: null,
+          revoked_by: null,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("user_id", targetUserId)
+        .select("*")
+        .single();
+
+      if (restErr) {
+        return jsonResponse({ error: `Failed to restore access: ${restErr.message}` }, 500);
+      }
+
+      return jsonResponse({ ok: true, member: updated });
+    }
+
+    if (action === "update_role") {
+      const targetUserId = String(payload?.target_user_id || "").trim();
+      const nextRole = String(payload?.role || "").trim().toLowerCase();
+      if (!targetUserId || !ALLOWED_ROLES.has(nextRole)) {
+        return jsonResponse({ error: "Valid target_user_id and role are required." }, 400);
+      }
+      if (targetUserId === user.id && !ADMIN_ROLES.has(nextRole)) {
+        return jsonResponse({ error: "You cannot demote your own active admin role." }, 400);
+      }
+
+      const { data: targetProfile } = await supabaseAdmin
+        .from("admin_profiles")
+        .select("id, user_id, role, is_active")
+        .eq("user_id", targetUserId)
+        .maybeSingle();
+
+      if (!targetProfile) {
+        return jsonResponse({ error: "Team member not found." }, 404);
+      }
+
+      if (
+        ADMIN_ROLES.has((targetProfile.role || "").toLowerCase()) &&
+        !ADMIN_ROLES.has(nextRole) &&
+        targetProfile.is_active !== false
+      ) {
+        const activeAdminCount = await countActiveAdmins(supabaseAdmin);
+        if (activeAdminCount <= 1) {
+          return jsonResponse({ error: "Cannot demote the last remaining active admin." }, 400);
+        }
+      }
+
+      const { data: updated, error: roleErr } = await supabaseAdmin
+        .from("admin_profiles")
+        .update({
+          role: nextRole,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("user_id", targetUserId)
+        .select("*")
+        .single();
+
+      if (roleErr) {
+        return jsonResponse({ error: `Failed to update role: ${roleErr.message}` }, 500);
+      }
+
+      try {
+        const { data: existingAuth } = await supabaseAdmin.auth.admin.getUserById(targetUserId);
+        if (existingAuth?.user) {
+          await supabaseAdmin.auth.admin.updateUserById(targetUserId, {
+            user_metadata: {
+              ...(existingAuth.user.user_metadata || {}),
+              role: nextRole,
+              is_staff: true,
+            },
+          });
+        }
+      } catch (metaErr) {
+        console.warn("updateUserById metadata sync warning:", metaErr);
+      }
+
+      return jsonResponse({ ok: true, member: updated });
     }
 
     return jsonResponse({ error: `Unknown action: ${action}` }, 400);

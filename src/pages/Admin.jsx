@@ -109,7 +109,17 @@ function Admin() {
       .eq('user_id', user.id)
       .maybeSingle();
 
-    const allowedRoles = ['admin', 'dispatcher', 'technician', 'worker'];
+    const allowedRoles = ['admin', 'owner', 'super_admin', 'dispatcher', 'technician', 'worker'];
+    if (data && data.is_active === false) {
+      setAdminProfile(null);
+      setIsAdminUser(false);
+      setAuthChecked(true);
+      setError('Access revoked. Please contact an administrator.');
+      toast.error('Your staff access has been revoked.');
+      await supabase.auth.signOut();
+      return;
+    }
+
     if (data && allowedRoles.includes((data.role || '').toLowerCase())) {
       setAdminProfile(data);
       setIsAdminUser(true);
@@ -1038,7 +1048,12 @@ function TeamPanel({ currentAdmin }) {
   const [showAdd, setShowAdd] = useState(false);
   const [addingStaff, setAddingStaff] = useState(false);
   const [inviteResult, setInviteResult] = useState(null);
+  const [revokeTarget, setRevokeTarget] = useState(null);
+  const [actingUserId, setActingUserId] = useState(null);
   const [staffForm, setStaffForm] = useState({ first_name: '', last_name: '', email: '', phone: '', employee_id: '', role: 'technician' });
+
+  const ADMIN_ROLES = new Set(['admin', 'owner', 'super_admin']);
+  const isCallerAdmin = ADMIN_ROLES.has((currentAdmin?.role || '').toLowerCase()) && currentAdmin?.is_active !== false;
 
   useEffect(() => {
     fetchAdmins();
@@ -1051,9 +1066,69 @@ function TeamPanel({ currentAdmin }) {
     setLoading(false);
   }
 
-  async function updateRole(id, role) {
-    await supabase.from('admin_profiles').update({ role }).eq('id', id);
-    fetchAdmins();
+  async function updateRole(member, nextRole) {
+    if (!isCallerAdmin || !member?.user_id) return;
+    setActingUserId(member.user_id);
+    try {
+      const { data, error } = await supabase.functions.invoke('admin-manage-team', {
+        body: {
+          action: 'update_role',
+          target_user_id: member.user_id,
+          role: nextRole,
+        },
+      });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+      toast.success(`Updated ${member.first_name || member.email} role to ${nextRole}.`);
+      fetchAdmins();
+    } catch (err) {
+      toast.error(err?.message || 'Could not update role.');
+    } finally {
+      setActingUserId(null);
+    }
+  }
+
+  async function handleRevokeMember(member) {
+    if (!isCallerAdmin || !member?.user_id) return;
+    setActingUserId(member.user_id);
+    try {
+      const { data, error } = await supabase.functions.invoke('admin-manage-team', {
+        body: {
+          action: 'revoke_member',
+          target_user_id: member.user_id,
+        },
+      });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+      toast.success(`Revoked access for ${member.first_name || member.email}.`);
+      setRevokeTarget(null);
+      fetchAdmins();
+    } catch (err) {
+      toast.error(err?.message || 'Could not revoke access.');
+    } finally {
+      setActingUserId(null);
+    }
+  }
+
+  async function handleRestoreMember(member) {
+    if (!isCallerAdmin || !member?.user_id) return;
+    setActingUserId(member.user_id);
+    try {
+      const { data, error } = await supabase.functions.invoke('admin-manage-team', {
+        body: {
+          action: 'restore_member',
+          target_user_id: member.user_id,
+        },
+      });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+      toast.success(`Restored access for ${member.first_name || member.email}.`);
+      fetchAdmins();
+    } catch (err) {
+      toast.error(err?.message || 'Could not restore access.');
+    } finally {
+      setActingUserId(null);
+    }
   }
 
   const [editingTech, setEditingTech] = useState(null);
@@ -1148,18 +1223,24 @@ function TeamPanel({ currentAdmin }) {
     }
   }
 
-  const adminCount = admins.filter((x) => (x.role || 'admin') === 'admin').length;
+  const adminCount = admins.filter(
+    (x) => x.is_active !== false && ADMIN_ROLES.has((x.role || 'admin').toLowerCase())
+  ).length;
 
   return (
     <>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
         <h2 style={{ margin: 0 }}>Team &amp; Operations</h2>
-        <button type="button" className="cta-button" style={{ padding: '8px 14px', fontSize: '0.78rem' }} onClick={() => setShowAdd(!showAdd)}>
-          {showAdd ? 'Cancel' : '+ Add Team Member'}
-        </button>
+        {isCallerAdmin && (
+          <button type="button" className="cta-button min-h-[44px]" style={{ padding: '8px 14px', fontSize: '0.78rem' }} onClick={() => setShowAdd(!showAdd)}>
+            {showAdd ? 'Cancel' : '+ Add Team Member'}
+          </button>
+        )}
       </div>
       <p style={{ fontSize: '0.85rem', color: 'var(--text-sub)', marginBottom: '20px' }}>
-        Manage team members and role-based access. Your own active admin role is locked to prevent accidental lockout.
+        {isCallerAdmin
+          ? 'Manage team members, roles, and instant access revocation. Your own active admin account is locked to prevent accidental lockout.'
+          : 'View your staff profile. Only active Admins can add, edit, or revoke team members.'}
       </p>
 
       {inviteResult && (
@@ -1227,14 +1308,93 @@ function TeamPanel({ currentAdmin }) {
       ) : admins.length === 0 ? (
         <p className="empty-state">No team members found yet.</p>
       ) : (
-        <div style={{ overflowX: 'auto' }}>
+        <>
+        {/* MOBILE TEAM CARDS (< md) */}
+        <div className="md:hidden space-y-3">
+          {admins.map((a) => {
+            const isSelf = (currentAdmin?.id && a.id === currentAdmin.id) || (currentAdmin?.user_id && a.user_id === currentAdmin.user_id);
+            const isActive = a.is_active !== false;
+            const isTargetAdmin = ADMIN_ROLES.has((a.role || 'admin').toLowerCase());
+            const isLastAdmin = isActive && isTargetAdmin && adminCount <= 1;
+            const locked = !isCallerAdmin || isSelf || isLastAdmin || actingUserId === a.user_id;
+            const empDisplay = a.employee_id ? (a.employee_id.startsWith('EMP-') ? a.employee_id : `EMP-${a.employee_id}`) : '—';
+            const roleLabel = (a.role || 'admin').toUpperCase();
+            return (
+              <div key={`m-team-${a.id}`} className="bg-[#111111] border border-white/10 rounded-xl p-4 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <strong className="text-base text-white">{a.first_name} {a.last_name}</strong>
+                      {isSelf && <span className="text-[11px] font-bold text-[#C5A059]">(You)</span>}
+                    </div>
+                    <p className="text-xs text-[#A0A0A0] truncate m-0 mt-0.5">{a.email}</p>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${isActive ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'bg-red-500/20 text-red-300 border border-red-500/40'}`}>
+                      {isActive ? 'Active' : 'Revoked'}
+                    </span>
+                    <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-[#C5A059]/20 text-[#C5A059] border border-[#C5A059]/40">
+                      {roleLabel}
+                    </span>
+                  </div>
+                </div>
+                <div className="text-xs text-[#9CA3AF] font-mono">{empDisplay}</div>
+                {isCallerAdmin && (
+                  <div className="space-y-2 pt-1">
+                    <select
+                      value={(a.role || 'admin').toLowerCase()}
+                      disabled={locked}
+                      onChange={(e) => updateRole(a, e.target.value)}
+                      className="w-full min-h-[44px] bg-[#0A0A0A] border border-white/15 rounded-lg px-3 py-2 text-base text-white"
+                    >
+                      <option value="admin">Admin</option>
+                      <option value="dispatcher">Dispatcher</option>
+                      <option value="technician">Technician</option>
+                      <option value="worker">Worker</option>
+                    </select>
+                    <div className="flex gap-2 flex-wrap">
+                      <button type="button" className="btn-sm min-h-[44px] flex-1" onClick={() => openTechConfig(a)}>Configure</button>
+                      {!isSelf && !isLastAdmin && (
+                        isActive ? (
+                          <button
+                            type="button"
+                            disabled={actingUserId === a.user_id}
+                            onClick={() => setRevokeTarget(a)}
+                            className="btn-sm btn-sm--danger min-h-[44px] flex-1"
+                          >
+                            Revoke Access
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={actingUserId === a.user_id}
+                            onClick={() => handleRestoreMember(a)}
+                            className="btn-sm min-h-[44px] flex-1"
+                            style={{ borderColor: '#10b981', color: '#10b981' }}
+                          >
+                            Restore Access
+                          </button>
+                        )
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {/* DESKTOP TEAM TABLE (>= md) */}
+        <div className="hidden md:block" style={{ overflowX: 'auto' }}>
           <table className="admin-table">
-            <thead><tr><th>Name</th><th>Employee ID</th><th>Email</th><th>Role</th><th>Zones &amp; Skills</th><th>Rate / Availability</th><th>Config</th></tr></thead>
+            <thead><tr><th>Name</th><th>Employee ID</th><th>Email</th><th>Status</th><th>Role</th><th>Zones &amp; Skills</th><th>Rate / Availability</th><th>Actions</th></tr></thead>
             <tbody>
               {admins.map((a) => {
                 const isSelf = (currentAdmin?.id && a.id === currentAdmin.id) || (currentAdmin?.user_id && a.user_id === currentAdmin.user_id);
-                const isLastAdmin = (a.role || 'admin') === 'admin' && adminCount <= 1;
-                const locked = isSelf || isLastAdmin;
+                const isActive = a.is_active !== false;
+                const isTargetAdmin = ADMIN_ROLES.has((a.role || 'admin').toLowerCase());
+                const isLastAdmin = isActive && isTargetAdmin && adminCount <= 1;
+                const locked = !isCallerAdmin || isSelf || isLastAdmin || actingUserId === a.user_id;
                 const empDisplay = a.employee_id ? (a.employee_id.startsWith('EMP-') ? a.employee_id : `EMP-${a.employee_id}`) : '—';
                 let localCfg;
                 try { localCfg = JSON.parse(localStorage.getItem(`nips_tech_cfg_${a.id}`) || '{}'); } catch { localCfg = {}; }
@@ -1243,23 +1403,34 @@ function TeamPanel({ currentAdmin }) {
                 const rate = a.hourly_rate || localCfg.hourly_rate || 0;
                 const avail = a.availability || localCfg.availability || 'Mon–Fri 8am–5pm';
                 return (
-                  <tr key={a.id}>
+                  <tr key={a.id} style={{ opacity: isActive ? 1 : 0.72 }}>
                     <td style={{ fontWeight: 600 }}>{a.first_name} {a.last_name} {isSelf && <span style={{ fontSize: '0.7rem', color: 'var(--admin-accent)' }}>(You)</span>}</td>
                     <td><code style={{ fontSize: '0.75rem', background: 'rgba(255,138,0,0.1)', padding: '2px 6px', borderRadius: '3px' }}>{empDisplay}</code></td>
                     <td>{a.email}</td>
                     <td>
-                      <select
-                        value={a.role || 'admin'}
-                        disabled={locked}
-                        title={locked ? 'Active self-admin role is locked to prevent lockout' : 'Change role'}
-                        onChange={(e) => updateRole(a.id, e.target.value)}
-                        style={{ padding: '4px 8px', background: 'var(--admin-panel)', color: 'var(--admin-text)', border: '1px solid var(--admin-border)', borderRadius: '4px', fontSize: '0.78rem', opacity: locked ? 0.65 : 1, cursor: locked ? 'not-allowed' : 'pointer' }}
-                      >
-                        <option value="admin">Admin</option>
-                        <option value="dispatcher">Dispatcher</option>
-                        <option value="technician">Technician</option>
-                        <option value="worker">Worker</option>
-                      </select>
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${isActive ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'bg-red-500/20 text-red-300 border border-red-500/40'}`}>
+                        {isActive ? 'Active' : 'Revoked'}
+                      </span>
+                    </td>
+                    <td>
+                      {isCallerAdmin ? (
+                        <select
+                          value={(a.role || 'admin').toLowerCase()}
+                          disabled={locked}
+                          title={locked ? 'Active self-admin or last admin role is locked' : 'Change role'}
+                          onChange={(e) => updateRole(a, e.target.value)}
+                          style={{ padding: '4px 8px', background: '#111111', color: '#f8fafc', border: '1px solid var(--admin-border)', borderRadius: '4px', fontSize: '0.78rem', opacity: locked ? 0.65 : 1, cursor: locked ? 'not-allowed' : 'pointer' }}
+                        >
+                          <option value="admin">Admin</option>
+                          <option value="dispatcher">Dispatcher</option>
+                          <option value="technician">Technician</option>
+                          <option value="worker">Worker</option>
+                        </select>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-[#C5A059]/20 text-[#C5A059] border border-[#C5A059]/40">
+                          {a.role || 'admin'}
+                        </span>
+                      )}
                     </td>
                     <td style={{ fontSize: '0.76rem' }}>
                       <div>{zones.length > 0 ? zones.join(', ') : 'All Zones'}</div>
@@ -1270,13 +1441,70 @@ function TeamPanel({ currentAdmin }) {
                       <div style={{ color: 'var(--admin-text-sub)' }}>{avail}</div>
                     </td>
                     <td>
-                      <button type="button" className="btn-sm" onClick={() => openTechConfig(a)}>Configure</button>
+                      {isCallerAdmin ? (
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <button type="button" className="btn-sm" onClick={() => openTechConfig(a)}>Configure</button>
+                          {!isSelf && !isLastAdmin && (
+                            isActive ? (
+                              <button
+                                type="button"
+                                disabled={actingUserId === a.user_id}
+                                onClick={() => setRevokeTarget(a)}
+                                className="btn-sm btn-sm--danger"
+                              >
+                                Revoke Access
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={actingUserId === a.user_id}
+                                onClick={() => handleRestoreMember(a)}
+                                className="btn-sm"
+                                style={{ borderColor: '#10b981', color: '#10b981' }}
+                              >
+                                Restore Access
+                              </button>
+                            )
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-xs text-[#9CA3AF]">—</span>
+                      )}
                     </td>
                   </tr>
                 );
               })}
             </tbody>
           </table>
+        </div>
+        </>
+      )}
+
+      {revokeTarget && (
+        <div className="fixed inset-0 z-[320] bg-black/80 flex items-center justify-center p-4">
+          <div className="bg-[#111111] border border-red-500/50 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+            <h3 className="m-0 text-lg font-bold text-white">Revoke Staff Access?</h3>
+            <p className="text-xs sm:text-sm text-[#CBD5E1] m-0 leading-relaxed">
+              This will immediately revoke <strong className="text-white">{revokeTarget.first_name} {revokeTarget.last_name}</strong> ({revokeTarget.email}) from accessing <code className="text-[#C5A059]">/admin</code> and sign out their active sessions. Historical work orders and records stay intact, and you can restore access anytime.
+            </p>
+            <div className="flex gap-3 pt-2">
+              <button
+                type="button"
+                disabled={actingUserId === revokeTarget.user_id}
+                onClick={() => handleRevokeMember(revokeTarget)}
+                className="flex-1 min-h-[44px] rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-bold uppercase tracking-wider cursor-pointer disabled:opacity-50"
+              >
+                {actingUserId === revokeTarget.user_id ? 'Revoking...' : 'Confirm Revoke Access'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setRevokeTarget(null)}
+                className="btn-sm min-h-[44px]"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

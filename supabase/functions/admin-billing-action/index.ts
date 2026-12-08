@@ -198,12 +198,12 @@ Deno.serve(async (req) => {
     const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey);
     const { data: adminProfile } = await supabaseAdmin
       .from("admin_profiles")
-      .select("id, role")
+      .select("id, role, is_active")
       .eq("user_id", user.id)
       .maybeSingle();
 
-    if (!adminProfile) {
-      return jsonResponse({ error: "Forbidden: admin_profiles staff access required" }, 403);
+    if (!adminProfile || adminProfile.is_active === false) {
+      return jsonResponse({ error: "Forbidden: active admin_profiles staff access required" }, 403);
     }
 
     const stripe = new Stripe(stripeKey, { apiVersion: "2024-06-20" });
