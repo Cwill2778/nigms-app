@@ -3,10 +3,9 @@ import { createPortal } from 'react-dom';
 import { supabase } from '../../lib/supabase';
 import { resolveSignedUrl } from '../../lib/storageUrls';
 import { toast } from 'sonner';
-import logo from '../../assets/logo.png';
-import { AuditBarcode, AuditQRCode } from './AuditBarcode';
-import { CharlesSignatureBlock } from './CharlesSignature';
 import { PrintPortal } from '../print/PrintPortal';
+import { AuditBarcode } from './AuditBarcode';
+import { OfficialCertifiedRecordSheet } from '../print/OfficialCertifiedRecordSheet';
 import { triggerPortalPrint } from '../../utils/print';
 import { formatPropertyAddress } from '../../utils/propertyLabel';
 import { useBusinessAddress } from '../../hooks/useBusinessAddress';
@@ -454,7 +453,6 @@ export function MaintenanceVault({ properties = [], userProfile }) {
           ? records
           : records.filter((r) => r.property_id === dossierPropertyId);
 
-        const dossierTotalCost = dossierRecords.reduce((acc, r) => acc + (r.cost || 0), 0);
         const dossierTargetProperty = properties.find((p) => p.id === dossierPropertyId);
         const issuanceDate = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
         const auditId = `NIPS-${userProfile?.account_number || '100644'}-${dossierPropertyId === 'all' ? 'ALL' : dossierPropertyId.slice(0, 6).toUpperCase()}`;
@@ -481,7 +479,7 @@ export function MaintenanceVault({ properties = [], userProfile }) {
                       <option value="all">Portfolio (All Managed Properties)</option>
                       {properties.map((p) => (
                         <option key={p.id} value={p.id}>
-                          {p.label ? `${p.label} - ` : ''}{p.address_line1 || 'Property'}
+                          {formatPropertyAddress(p)}
                         </option>
                       ))}
                     </select>
@@ -503,211 +501,71 @@ export function MaintenanceVault({ properties = [], userProfile }) {
                 </div>
               </div>
 
-              {/* PRINTABLE DOSSIER SHEET (COMPACT CERTIFIED DOCUMENTATION) */}
+              {/* PRINTABLE DOSSIER SHEET (SHARED OFFICIAL CERTIFIED RECORD MAILER) */}
               {(() => {
+                const recipientName =
+                  `${userProfile?.first_name || ''} ${userProfile?.last_name || ''}`.trim() ||
+                  userProfile?.email ||
+                  'Valued Client';
+                const propertyDisplayAddress =
+                  dossierPropertyId === 'all'
+                    ? `Portfolio (${properties.length} Managed ${properties.length === 1 ? 'Property' : 'Properties'})`
+                    : dossierTargetProperty
+                      ? `${formatPropertyAddress(dossierTargetProperty)}, ${dossierTargetProperty.city || 'Rome'}, ${dossierTargetProperty.state || 'GA'} ${dossierTargetProperty.zip || ''}`.trim()
+                      : 'Primary Property';
+                const serviceRows = dossierRecords.map((r) => ({
+                  id: r.id,
+                  date: r.service_date || r.created_at,
+                  category: r.service_type || 'Verified Service',
+                  description: r.description || '',
+                  tech: r.performed_by || 'Nailed It Team',
+                  amountCents: r.cost || 0,
+                }));
+                const attachedPhotos = dossierRecords.flatMap((r) =>
+                  Array.isArray(r.record_attachments)
+                    ? r.record_attachments
+                        .map((att, idx) => {
+                          const raw = typeof att === 'string' ? att : att?.file_path || att?.url || '';
+                          const resolved = signedUrlMap[raw] || raw;
+                          return resolved ? { path: `${r.id}-${idx}`, url: resolved } : null;
+                        })
+                        .filter(Boolean)
+                    : []
+                );
                 const dossierSheet = (
-                  <div id="certified-dossier-sheet" className="bg-white text-slate-900 border-2 border-slate-900 p-1.5 rounded-sm shadow-xl font-sans dossier-sheet">
-                <div className="border border-slate-300 p-5 sm:p-6 space-y-3.5">
-                  {/* TOP CERTIFIED BANNER */}
-                  <div className="border-b border-slate-300 pb-1 flex justify-between items-center text-[9px] font-mono tracking-widest uppercase text-slate-500 font-bold">
-                    <span>★ OFFICIAL PROPERTY RECORD • CITY OF ROME &amp; FLOYD COUNTY, GA ★</span>
-                    <span>REGISTRY ID: {auditId}</span>
-                  </div>
-
-                  {/* LETTERHEAD */}
-                  <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center pb-3 border-b-2 border-slate-900 gap-4">
-                    <div className="flex items-center gap-3">
-                      <img src={logo} alt="Nailed It Property Solutions" className="w-12 h-12 object-contain flex-shrink-0" />
-                      <div>
-                        <h1 className="text-xl sm:text-2xl font-black uppercase tracking-wider text-slate-950 font-serif leading-none">
-                          NAILED IT PROPERTY SOLUTIONS
-                        </h1>
-                        <p className="text-[10px] uppercase font-bold tracking-widest text-slate-700 mt-1">
-                          Certified Home Health &amp; Property Upkeep Dossier
-                        </p>
-                        <p className="text-[9.5px] text-slate-500 mt-0.5">
-                          {businessAddress} • (706) 237-8184 • support@naileditpropertysolutions.com
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-3 text-right border-l sm:border-l-2 border-slate-300 pl-4 flex-shrink-0">
-                      <AuditQRCode value={`NIPS-AUDIT-${auditId}`} size={44} label="AUDIT TRAIL" />
-                      <div>
-                        <span className="inline-block px-2 py-0.5 bg-green-100 text-green-900 text-[10px] font-bold uppercase rounded tracking-wider border border-green-300">
-                          ✓ Certified Audit Trail
-                        </span>
-                        <p className="text-[10px] text-slate-600 mt-1">
-                          Issued: <strong className="text-slate-900">{issuanceDate}</strong>
-                        </p>
-                        <p className="text-[10px] text-slate-600 font-mono">
-                          Account: <strong className="text-slate-900">{userProfile?.account_number || '100644-CLIENT'}</strong>
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* CLIENT & PROPERTY SUMMARY */}
-                  <div className="ledger-avoid-break grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50/80 p-3 rounded border border-slate-300 text-xs">
-                    <div className="space-y-0.5">
-                      <p className="text-[9px] font-bold uppercase tracking-wider text-slate-500">Property Owner</p>
-                      <p className="font-bold text-slate-900 text-sm">
-                        {userProfile?.first_name} {userProfile?.last_name || 'Client'}
-                      </p>
-                      <p className="text-[10px] text-slate-600">{userProfile?.email}</p>
-                    </div>
-                    <div className="space-y-0.5">
-                      <p className="text-[9px] font-bold uppercase tracking-wider text-slate-500">Inspected Property</p>
-                      <p className="font-bold text-slate-900 text-sm">
-                        {dossierPropertyId === 'all'
-                          ? 'Portfolio (All Managed Properties)'
-                          : formatPropertyAddress(properties.find((p) => p.id === dossierPropertyId)) || 'Primary Property'}
-                      </p>
-                      <p className="text-[10px] text-slate-600">
-                        {dossierTargetProperty ? `${dossierTargetProperty.city || 'Rome'}, GA ${dossierTargetProperty.zip || ''}` : 'Rome & Floyd County, GA'}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* VERIFIED LEDGER TABLE */}
-                  <div>
-                    <div className="flex justify-between items-center mb-1.5 border-b border-slate-300 pb-1">
-                      <h2 className="text-xs font-bold uppercase tracking-wider text-slate-900">
-                        Chronological Service &amp; Maintenance Ledger
-                      </h2>
-                      <span className="text-[10px] text-slate-500 font-mono font-bold">
-                        {dossierRecords.length} Authenticated Entries
-                      </span>
-                    </div>
-
-                    <table className="ledger-table w-full text-left text-xs border border-slate-300 border-collapse">
-                      <thead>
-                        <tr className="border-b-2 border-slate-900 bg-slate-100 text-slate-800 text-[10px] uppercase tracking-wider font-bold">
-                          <th className="py-1.5 px-2.5">Date</th>
-                          <th className="py-1.5 px-2.5">Service Category</th>
-                          <th className="py-1.5 px-2.5">Description &amp; Scope of Work</th>
-                          <th className="py-1.5 px-2.5">Technician</th>
-                          <th className="py-1.5 px-2.5 text-right">Cost</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {dossierRecords.length === 0 ? (
-                          <tr className="border-b border-slate-200">
-                            <td colSpan={5} className="py-5 text-center text-slate-500 text-xs">
-                              <p className="font-bold text-slate-700 uppercase mb-0.5">Clean Property Record Initialized</p>
-                              <p className="text-[10px]">No active repairs or open work orders recorded in registry.</p>
-                            </td>
-                          </tr>
-                        ) : (
-                          dossierRecords.map((r, i) => (
-                            <tr key={r.id} className={`ledger-avoid-break border-b border-slate-200 ${i % 2 === 0 ? 'bg-white' : 'bg-slate-50/70'}`}>
-                              <td className="py-1.5 px-2.5 font-mono text-[10.5px] whitespace-nowrap align-top">
-                                {new Date(r.service_date).toLocaleDateString()}
-                              </td>
-                              <td className="py-1.5 px-2.5 font-bold text-[10.5px] text-slate-900 align-top whitespace-nowrap">
-                                {r.service_type}
-                              </td>
-                              <td className="py-1.5 px-2.5 text-slate-800 align-top text-[11px]">
-                                <p className="font-semibold text-slate-950">{r.description}</p>
-                                {r.customer_properties?.address_line1 && dossierPropertyId === 'all' && (
-                                  <span className="text-[9.5px] text-slate-500 font-mono block mt-0.5">
-                                    Location: {formatPropertyAddress(r.customer_properties)}
-                                  </span>
-                                )}
-                              </td>
-                              <td className="py-1.5 px-2.5 text-slate-600 text-[10.5px] align-top whitespace-nowrap">
-                                {r.performed_by || 'Nailed It Team'}
-                              </td>
-                              <td className="py-1.5 px-2.5 text-right font-mono font-bold text-[11px] text-slate-950 align-top whitespace-nowrap">
-                                {r.cost ? `$${(r.cost / 100).toFixed(2)}` : 'Plan Included'}
-                              </td>
-                            </tr>
-                          ))
-                        )}
-                      </tbody>
-                      <tfoot>
-                        <tr className="ledger-avoid-break border-t-2 border-slate-900 font-bold text-slate-900 bg-slate-100">
-                          <td colSpan={4} className="py-1.5 px-2.5 text-right uppercase text-[10.5px] tracking-wider">
-                            Documented Upkeep Investment:
-                          </td>
-                          <td className="py-1.5 px-2.5 text-right font-mono text-xs sm:text-sm font-black text-slate-950">
-                            ${(dossierTotalCost / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                          </td>
-                        </tr>
-                      </tfoot>
-                    </table>
-                  </div>
-
-                  {/* VERIFICATION PHOTO EVIDENCE */}
-                  {(() => {
-                    const attachedPhotos = dossierRecords.flatMap((r) =>
-                      Array.isArray(r.record_attachments)
-                        ? r.record_attachments.map((att, idx) => {
-                            const raw = typeof att === 'string' ? att : att?.file_path || att?.url || '';
-                            return {
-                              key: `${r.id}-${idx}`,
-                              url: signedUrlMap[raw] || raw,
-                              label: `${r.service_type} (${new Date(r.service_date).toLocaleDateString()})`,
-                            };
-                          }).filter((p) => p.url)
-                        : []
-                    );
-                    return (
-                      <div className="ledger-avoid-break">
-                        <h3 className="text-[11px] font-black uppercase tracking-wider text-slate-900 mb-1.5">
-                          Verification Photo Evidence
-                        </h3>
-                        {attachedPhotos.length === 0 ? (
-                          <p className="text-[10px] text-slate-500 italic border border-slate-200 rounded px-3 py-2 bg-slate-50">
-                            No photos uploaded for this record
-                          </p>
-                        ) : (
-                          <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-                            {attachedPhotos.slice(0, 8).map((photo) => (
-                              <div key={photo.key} className="border border-slate-300 rounded overflow-hidden bg-slate-50">
-                                <img src={photo.url} alt={photo.label} className="w-full h-16 object-cover" />
-                                <p className="text-[8.5px] text-slate-600 px-1.5 py-0.5 truncate">{photo.label}</p>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })()}
-
-                  {/* CERTIFICATE SEAL & SIGNATURE BLOCK */}
-                  <div className="ledger-avoid-break pt-3 border-t-2 border-slate-300 grid grid-cols-1 sm:grid-cols-2 gap-4 items-end text-xs text-slate-600">
-                    <div className="space-y-1">
-                      <p className="font-bold text-slate-900 uppercase text-[10.5px] tracking-wider">
-                        Audit &amp; Inspection Guarantee
-                      </p>
-                      <p className="text-[10px] text-slate-600 leading-snug">
-                        All services listed above have been executed according to manufacturer specifications and municipal residential codes. This record is sealed and guaranteed by Nailed It Property Solutions LLC.
-                      </p>
-                      <div className="pt-1.5 flex items-center gap-3">
-                        <AuditBarcode value={`NIPS-${userProfile?.account_number || 'CLIENT'}-${dossierRecords.length}`} className="h-6" />
-                        <p className="text-[9px] text-slate-500 font-mono">
-                          Digital Hash: NIPS-VAULT-{userProfile?.id?.slice(0, 8) || 'VERIFIED'}
-                        </p>
-                      </div>
-                    </div>
-                    <CharlesSignatureBlock
-                      title="Director of Field Services, Nailed It Property Solutions"
-                      certifiedText="✓ Certified Audit Sign-off"
-                    />
-                  </div>
-
-                  {/* BOTTOM SECURITY NOTICE */}
-                  <div className="border-t border-slate-300 pt-1 text-center text-[8.5px] font-mono tracking-wider text-slate-400 uppercase">
-                    NAILED IT PROPERTY SOLUTIONS LLC • OFFICIAL CERTIFIED RESIDENTIAL UPKEEP DOSSIER • DO NOT ALTER
-                  </div>
-                </div>
-              </div>
+                  <OfficialCertifiedRecordSheet
+                    showGuides={false}
+                    businessAddress={businessAddress}
+                    recordId={auditId}
+                    issueDate={issuanceDate}
+                    recipientName={recipientName}
+                    mailingStreet={dossierTargetProperty ? formatPropertyAddress(dossierTargetProperty) : 'Address on file'}
+                    mailingCityStateZip={
+                      dossierTargetProperty
+                        ? `${dossierTargetProperty.city || 'Rome'}, ${dossierTargetProperty.state || 'GA'} ${dossierTargetProperty.zip || ''}`.trim()
+                        : 'Rome, GA'
+                    }
+                    propertyDisplayAddress={propertyDisplayAddress}
+                    planLabel={userProfile?.account_number || 'Verified Client'}
+                    entriesLabel={`${dossierRecords.length} Verified ${dossierRecords.length === 1 ? 'Entry' : 'Entries'}`}
+                    serviceRows={serviceRows}
+                    photos={attachedPhotos}
+                    sections={{
+                      accountSummary: true,
+                      serviceHistory: true,
+                      assetsRegistry: false,
+                      billingSummary: false,
+                      servicePhotos: true,
+                      privateAccessNotes: false,
+                    }}
+                  />
                 );
 
                 return (
                   <>
-                    {dossierSheet}
+                    <div className="overflow-x-auto pb-3">
+                      {dossierSheet}
+                    </div>
                     {isPrintingDossier && <PrintPortal>{dossierSheet}</PrintPortal>}
                   </>
                 );

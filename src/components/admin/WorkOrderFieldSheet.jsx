@@ -8,6 +8,7 @@ import { triggerPortalPrint } from '../../utils/print';
 import { SITE_CONFIG } from '../../config/site';
 import { useBusinessAddress } from '../../hooks/useBusinessAddress';
 import { getEffectiveHourlyRate, STANDARD_HOURLY_RATE } from '../../utils/pricing';
+import { syncInvoiceToVerifiedHistory } from '../../utils/verifiedHistorySync';
 
 const FLOYD_COUNTY_TAX_RATE = 0.07;
 
@@ -269,6 +270,20 @@ export function WorkOrderFieldSheet({ order, onUpdateField }) {
       await supabase.from('invoice_line_items').insert(
         lineItems.map((l) => ({ ...l, invoice_id: inv.id }))
       );
+
+      if (inv.property_id && cust) {
+        const { data: propRow } = await supabase
+          .from('properties')
+          .select('*')
+          .eq('id', inv.property_id)
+          .maybeSingle();
+        await syncInvoiceToVerifiedHistory({
+          customer: { ...cust, id: order.customer_id },
+          property: propRow,
+          invoice: inv,
+          lineItems,
+        });
+      }
 
       toast.success(`Invoice ${invNum} created ($${totalAmount.toFixed(2)} incl. $${taxAmount.toFixed(2)} GA sales tax).`);
     } catch (err) {

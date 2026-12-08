@@ -64,7 +64,6 @@ function Dashboard() {
   const [properties, setProperties] = useState([]);
   const [subscriptions, setSubscriptions] = useState([]);
   const [submissions, setSubmissions] = useState([]);
-  const [workOrders, setWorkOrders] = useState([]);
   const [laborBlocks, setLaborBlocks] = useState([]);
   const [pendingInvoices, setPendingInvoices] = useState([]);
   const [hasLegacyRate, setHasLegacyRate] = useState(false);
@@ -161,12 +160,11 @@ function Dashboard() {
         localStorage.removeItem('nips_pending_claim_token');
       }
 
-      const [profileRes, propsRes, subsRes, nypsRes, woRes, blocksRes, invRes, legacyRateRes] = await Promise.allSettled([
+      const [profileRes, propsRes, subsRes, nypsRes, blocksRes, invRes, legacyRateRes] = await Promise.allSettled([
         supabase.from('customer_profiles').select('*').eq('id', userId).maybeSingle(),
         supabase.from('customer_properties').select('*').eq('customer_id', userId).order('created_at', { ascending: false }),
         supabase.from('customer_subscriptions').select('*, subscription_tiers(*)').eq('customer_id', userId),
         supabase.from('name_your_price').select('*').eq('customer_email', activeSession?.user?.email).order('created_at', { ascending: false }),
-        supabase.from('work_orders').select('*').eq('customer_id', userId).order('created_at', { ascending: false }),
         supabase.from('labor_block_purchases').select('*').eq('customer_id', userId).eq('status', 'active'),
         supabase.from('invoices').select('id, invoice_number, total_due, status, issue_date, payment_url, notes').in('status', ['draft', 'sent']).order('created_at', { ascending: false }),
         supabase.rpc('get_my_legacy_rate_status'),
@@ -202,7 +200,6 @@ function Dashboard() {
       setProperties(settledData(propsRes) ?? []);
       setSubscriptions(settledData(subsRes) ?? []);
       setSubmissions(settledData(nypsRes) ?? []);
-      setWorkOrders(settledData(woRes) ?? []);
       setLaborBlocks(settledData(blocksRes) ?? []);
       setPendingInvoices(settledData(invRes) ?? []);
       setHasLegacyRate(Boolean(settledData(legacyRateRes)));
@@ -239,14 +236,7 @@ function Dashboard() {
     return null;
   }
 
-  const filteredWorkOrders = globalPropertyId === 'all'
-    ? workOrders
-    : workOrders.filter((wo) => wo.property_id === globalPropertyId);
-
-  const pendingApprovalsCount = [
-    ...filteredWorkOrders.filter((wo) => wo.status === 'pending_approval' || wo.status === 'estimate_sent' || (wo.estimated_cost && !wo.approved && wo.status === 'scheduled')),
-    ...submissions.filter((s) => s.status === 'countered')
-  ].length;
+  const pendingApprovalsCount = submissions.filter((s) => s.status === 'countered').length;
 
   const clientFullName = [profile?.first_name, profile?.last_name].filter(Boolean).join(' ').trim();
   const clientInitials = clientFullName
@@ -550,9 +540,7 @@ function Dashboard() {
         <div className="bg-[#111111] border border-white/10 p-6 md:p-8 rounded-2xl shadow-xl min-h-[500px] pb-24">
           {tab === 'tracker' && (
             <MaintenanceTracker
-              workOrders={filteredWorkOrders}
               submissions={submissions}
-              userId={session.user.id}
               onRefresh={() => loadData(session.user.id, session)}
               onRequestRepair={() => setShowRequestModal(true)}
             />
@@ -570,7 +558,6 @@ function Dashboard() {
             <SubscriptionManager
               subscriptions={subscriptions}
               properties={properties}
-              workOrders={workOrders}
               laborBlocks={laborBlocks}
               userId={session.user.id}
             />
@@ -610,7 +597,6 @@ function Dashboard() {
               properties={properties}
               subscriptions={subscriptions}
               submissions={submissions}
-              workOrders={filteredWorkOrders}
               pendingInvoices={pendingInvoices}
               laborBlocks={laborBlocks}
               onSelectTab={handleSelectTab}
@@ -630,7 +616,6 @@ function Dashboard() {
               onLogout={handleLogout}
               userEmail={session.user.email}
               profile={profile}
-              workOrders={workOrders}
             />
           )}
 
@@ -710,7 +695,7 @@ function Dashboard() {
 // ----------------------------------------------------------------------------
 // WELCOME DASHBOARD TAB
 // ----------------------------------------------------------------------------
-function WelcomeTab({ profile, properties, subscriptions, submissions, workOrders, pendingInvoices = [], laborBlocks = [], onSelectTab, onRequestRepair, onOpenMessages }) {
+function WelcomeTab({ profile, properties, subscriptions, submissions, pendingInvoices = [], laborBlocks = [], onSelectTab, onRequestRepair, onOpenMessages }) {
   const [payingId, setPayingId] = useState(null);
 
   async function handlePayInvoice(inv) {
@@ -735,16 +720,12 @@ function WelcomeTab({ profile, properties, subscriptions, submissions, workOrder
   const activeSubscriptions = subscriptions.filter((s) => s.status === 'active');
   const primarySub = activeSubscriptions[0];
   const pendingRequests = submissions.filter((s) => s.status === 'new' || s.status === 'viewed');
-  const activeWorkOrders = workOrders?.filter((wo) => wo.status !== 'completed' && wo.status !== 'cancelled' && wo.status !== 'declined') || [];
   const bankedLaborHours = laborBlocks.reduce(
     (sum, b) => sum + Math.max(0, Number(b.total_hours || 0) - Number(b.used_hours || 0)),
     0
   );
   const totalBalanceDue = pendingInvoices.reduce((sum, inv) => sum + Number(inv.total_due || 0), 0);
-  const pendingApprovalsCount = [
-    ...workOrders.filter((wo) => wo.status === 'pending_approval' || wo.status === 'estimate_sent' || (wo.estimated_cost && !wo.approved && wo.status === 'scheduled')),
-    ...submissions.filter((s) => s.status === 'countered')
-  ].length;
+  const pendingApprovalsCount = submissions.filter((s) => s.status === 'countered').length;
 
   return (
     <div className="space-y-6 md:space-y-10 pb-20 md:pb-0">
@@ -935,10 +916,10 @@ function WelcomeTab({ profile, properties, subscriptions, submissions, workOrder
         >
           <Wrench className="w-6 h-6 text-brand-gold mx-auto mb-2" />
           <p className="text-4xl text-brand-gold font-number font-bold mb-1">
-            {activeWorkOrders.length + pendingRequests.length}
+            {pendingRequests.length}
           </p>
           <p className="text-[#CBD5E1] group-hover:text-white font-bold uppercase tracking-wider text-xs transition-colors">
-            Active Jobs &amp; Quotes
+            Submitted Requests
           </p>
         </button>
 
@@ -1094,11 +1075,10 @@ function WelcomeTab({ profile, properties, subscriptions, submissions, workOrder
 // ----------------------------------------------------------------------------
 // DEDICATED CUSTOMER SERVICE TAB
 // ----------------------------------------------------------------------------
-function SupportTab({ userEmail, profile, workOrders = [] }) {
+function SupportTab({ userEmail, profile }) {
   const [conversationId, setConversationId] = useState(null);
   const [messages, setMessages] = useState([]);
   const [loadingThread, setLoadingThread] = useState(true);
-  const [subjectOrder, setSubjectOrder] = useState('');
   const [replyText, setReplyText] = useState('');
   const [sending, setSending] = useState(false);
 
@@ -1162,7 +1142,7 @@ function SupportTab({ userEmail, profile, workOrders = [] }) {
         setConversationId(convId);
       }
 
-      const fullMessage = subjectOrder ? `[Work Order: ${subjectOrder}] ${trimmed}` : trimmed;
+      const fullMessage = trimmed;
       const { data: inserted, error: msgErr } = await supabase
         .from('chat_messages')
         .insert({
@@ -1299,21 +1279,6 @@ function SupportTab({ userEmail, profile, workOrders = [] }) {
               Send a message directly to our Rome dispatch desk and review past replies.
             </p>
           </div>
-          {workOrders.length > 0 && (
-            <select
-              value={subjectOrder}
-              onChange={(e) => setSubjectOrder(e.target.value)}
-              aria-label="Optional work order subject"
-              className="bg-[#161616] border border-white/15 rounded-lg px-3 py-1.5 text-xs text-white focus:border-brand-gold focus:outline-none"
-            >
-              <option value="">General Inquiry</option>
-              {workOrders.slice(0, 10).map((wo) => (
-                <option key={wo.id} value={wo.title}>
-                  Re: {wo.title}
-                </option>
-              ))}
-            </select>
-          )}
         </div>
 
         <div className="bg-[#111111] border border-white/10 rounded-lg p-4 max-h-72 overflow-y-auto space-y-3">

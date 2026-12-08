@@ -68,7 +68,7 @@ export function RequestRepairModal({ open, onClose, properties = [], userId, def
 
       if (error) throw error;
 
-      toast.success('Repair request submitted! Our dispatch team will review shortly.');
+      toast.success('Service request submitted — our team will follow up shortly.');
       setTitle('');
       setDescription('');
       setPreferredWindow('');

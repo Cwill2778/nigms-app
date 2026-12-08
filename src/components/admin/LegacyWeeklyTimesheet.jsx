@@ -16,6 +16,7 @@ import { resolveSignedUrl } from '../../lib/storageUrls';
 import { getEasternDateISO } from '../../utils/date';
 import { getEffectiveHourlyRate } from '../../utils/pricing';
 import { formatPropertyAddress } from '../../utils/propertyLabel';
+import { syncTimesheetToVerifiedHistory } from '../../utils/verifiedHistorySync';
 import { PrintPortal } from '../print/PrintPortal';
 import { triggerPortalPrint } from '../../utils/print';
 import { DEFAULT_BUSINESS_ADDRESS } from '../../hooks/useBusinessAddress';
@@ -665,6 +666,7 @@ export function LegacyWeeklyTimesheet({ customer, properties = [] }) {
           .single();
         if (error) throw error;
         setStatus(data.status);
+        await syncTimesheetToVerifiedHistory({ customer, properties, timesheet: data });
         toast.success(`Timesheet ${data.timesheet_code} saved (${data.status}).`);
       } else {
         const { data, error } = await supabase
@@ -675,6 +677,7 @@ export function LegacyWeeklyTimesheet({ customer, properties = [] }) {
         if (error) throw error;
         setEditingId(data.id);
         setStatus(data.status);
+        await syncTimesheetToVerifiedHistory({ customer, properties, timesheet: data });
         toast.success(`Timesheet ${data.timesheet_code} created (${data.status}).`);
       }
       await loadTimesheets();

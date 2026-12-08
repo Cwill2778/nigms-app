@@ -9,6 +9,7 @@ import { PrintPortal } from '../print/PrintPortal';
 import { triggerPortalPrint } from '../../utils/print';
 import { useBusinessAddress } from '../../hooks/useBusinessAddress';
 import { getEffectiveHourlyRate, STANDARD_HOURLY_RATE } from '../../utils/pricing';
+import { syncInvoiceToVerifiedHistory } from '../../utils/verifiedHistorySync';
 
 const CATEGORY_LABELS = {
   materials: 'Materials — Billed Separately',
@@ -193,6 +194,16 @@ export function CustomerInvoicesTab({ customer, properties = [], triggerCreateKe
       toast.error(`Invoice saved, but line items error: ${lineErr.message}`);
     } else {
       toast.success(`Invoice ${invNum} created!`);
+    }
+
+    if (inv.property_id) {
+      const matchedProp = properties.find((p) => p.id === inv.property_id);
+      await syncInvoiceToVerifiedHistory({
+        customer,
+        property: matchedProp,
+        invoice: inv,
+        lineItems: lineRows,
+      });
     }
 
     setLines([{ category: 'materials', description: '', quantity: '1', unit_price: '0' }]);

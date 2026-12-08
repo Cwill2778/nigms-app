@@ -118,7 +118,6 @@ const SEASONAL_CHECKLIST = {
 export function SubscriptionManager({
   subscriptions = [],
   properties = [],
-  workOrders = [],
   laborBlocks = [],
   userId,
 }) {
@@ -223,11 +222,7 @@ export function SubscriptionManager({
   const currentTierId = activeSub?.tier_id || null;
   const currentTierObj = TIERS_DATA.find((t) => t.id === currentTierId);
 
-  // Real hours used from completed work orders in current billing cycle
-  const periodStart = activeSub?.current_period_start ? new Date(activeSub.current_period_start) : null;
-  const usedHoursRaw = workOrders
-    .filter((wo) => wo.status === 'completed' && (!periodStart || new Date(wo.completed_at || wo.created_at) >= periodStart))
-    .reduce((sum, wo) => sum + (Number(wo.labor_hours) || 0), 0);
+  const usedHoursRaw = laborBlocks.reduce((sum, b) => sum + (Number(b.used_hours) || 0), 0);
 
   const totalIncludedHours = currentTierObj?.hours || 0;
   const usedHours = usedHoursRaw.toFixed(1);
