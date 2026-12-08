@@ -450,6 +450,7 @@ function AutoTextarea({ value, onChange, placeholder }) {
 }
 
 export function LegacyWeeklyTimesheet({ customer, properties = [] }) {
+  const editorRef = useRef(null);
   const [savedList, setSavedList] = useState([]);
   const [loadingList, setLoadingList] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -580,6 +581,8 @@ export function LegacyWeeklyTimesheet({ customer, properties = [] }) {
     setCheckImagePath(ts.check_image_path || '');
     setEntries(Array.isArray(ts.entries) && ts.entries.length > 0 ? ts.entries : [EMPTY_ENTRY()]);
     setAdjustments(Array.isArray(ts.adjustments) ? ts.adjustments : []);
+    setSyncFeedback(null);
+    editorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   function handleModeSwitch(nextMode) {
@@ -909,7 +912,7 @@ export function LegacyWeeklyTimesheet({ customer, properties = [] }) {
                             onClick={() => openSavedTimesheet(ts)}
                             className="btn-sm min-h-[36px]"
                           >
-                            {active ? 'Editing' : 'Open'}
+                            {active ? 'Editing' : 'Edit'}
                           </button>
                           <button
                             type="button"
@@ -933,7 +936,21 @@ export function LegacyWeeklyTimesheet({ customer, properties = [] }) {
       </div>
 
       {/* Mode Switcher & Action Bar */}
-      <div className="bg-[#0A0A0A] border border-white/10 rounded-xl p-4 space-y-4">
+      <div ref={editorRef} className="bg-[#0A0A0A] border border-white/10 rounded-xl p-4 space-y-4">
+        {editingId && (
+          <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#C5A059]/15 border border-[#C5A059]/40 text-xs text-[#C5A059] font-semibold flex-wrap">
+            <span>
+              Editing Saved Timesheet &middot; Week Ending {weekEnding} ({status.toUpperCase()})
+            </span>
+            <button
+              type="button"
+              onClick={startNewTimesheet}
+              className="text-[11px] font-bold uppercase tracking-wider text-white underline cursor-pointer"
+            >
+              Start New Timesheet
+            </button>
+          </div>
+        )}
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <div className="inline-flex rounded-lg bg-[#111111] border border-white/15 p-1 gap-1" role="group" aria-label="Timesheet Copy Mode">
             <button

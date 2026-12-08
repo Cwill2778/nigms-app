@@ -217,6 +217,8 @@ export async function syncTimesheetToVerifiedHistory({ customer, properties = []
       return result;
     }
 
+    const syncedKeys = new Set();
+
     for (let idx = 0; idx < timesheet.entries.length; idx++) {
       const row = timesheet.entries[idx];
       const hasContent = Boolean((row?.address || '').trim() || (row?.details || '').trim() || Number(row?.hrs) > 0 || row?.property_id);
@@ -268,7 +270,22 @@ export async function syncTimesheetToVerifiedHistory({ customer, properties = []
         return result;
       }
 
+      syncedKeys.add(sourceKey);
       result.syncedCount += 1;
+    }
+
+    // Remove any stale synced records if rows were deleted/unlinked during an edit
+    const { data: existingSynced } = await supabase
+      .from('property_records')
+      .select('id, source_timesheet_key')
+      .like('source_timesheet_key', `${timesheet.id}:%`);
+
+    const staleIds = (existingSynced || [])
+      .filter((r) => r.source_timesheet_key && !syncedKeys.has(r.source_timesheet_key))
+      .map((r) => r.id);
+
+    if (staleIds.length > 0) {
+      await supabase.from('property_records').delete().in('id', staleIds);
     }
 
     return result;
