@@ -9,6 +9,7 @@ import {
   FileText,
   Clock,
   X,
+  RefreshCw,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
@@ -26,6 +27,7 @@ const PAYMENT_METHODS = ['Check', 'Cash', 'CashApp', 'Zelle', 'Venmo', 'Card', '
 
 const EMPTY_ENTRY = () => ({
   dayDate: '',
+  property_id: '',
   address: '',
   timeIn: '',
   timeOut: '',
@@ -451,6 +453,8 @@ export function LegacyWeeklyTimesheet({ customer, properties = [] }) {
   const [savedList, setSavedList] = useState([]);
   const [loadingList, setLoadingList] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [syncingId, setSyncingId] = useState(null);
+  const [syncFeedback, setSyncFeedback] = useState(null);
   const [uploadingCheck, setUploadingCheck] = useState(false);
   const [printing, setPrinting] = useState(false);
   const [businessInfo, setBusinessInfo] = useState({
@@ -627,6 +631,45 @@ export function LegacyWeeklyTimesheet({ customer, properties = [] }) {
 
   const totals = computeTimesheetTotals(entries, adjustments, hourlyRate);
 
+  function reportSyncOutcome(syncRes, actionLabel = 'Saved timesheet') {
+    if (!syncRes) return;
+    if (syncRes.error) {
+      const msg = `${actionLabel}, but Property History sync failed: ${syncRes.error}`;
+      setSyncFeedback({ type: 'error', text: msg });
+      toast.error(msg);
+      return;
+    }
+    if (syncRes.syncedCount > 0 && syncRes.skippedCount === 0) {
+      const msg = `${actionLabel} & synced ${syncRes.syncedCount} ${syncRes.syncedCount === 1 ? 'entry' : 'entries'} to Property History.`;
+      setSyncFeedback({ type: 'success', text: msg });
+      toast.success(msg);
+      return;
+    }
+    if (syncRes.syncedCount > 0 && syncRes.skippedCount > 0) {
+      const msg = `${actionLabel}: synced ${syncRes.syncedCount}, skipped ${syncRes.skippedCount} (${syncRes.reasons[0] || 'no matching saved property'}).`;
+      setSyncFeedback({ type: 'warning', text: msg });
+      toast.warning(msg);
+      return;
+    }
+    if (syncRes.skippedCount > 0) {
+      const msg = `${actionLabel} (${syncRes.skippedCount} ${syncRes.skippedCount === 1 ? 'entry' : 'entries'} skipped — ${syncRes.reasons[0] || 'select a saved property to sync'}).`;
+      setSyncFeedback({ type: 'warning', text: msg });
+      toast.warning(msg);
+      return;
+    }
+    setSyncFeedback({ type: 'success', text: `${actionLabel}.` });
+    toast.success(`${actionLabel}.`);
+  }
+
+  async function handleSyncSavedTimesheet(ts) {
+    if (!ts?.id) return;
+    setSyncingId(ts.id);
+    setSyncFeedback(null);
+    const syncRes = await syncTimesheetToVerifiedHistory({ customer, properties, timesheet: ts });
+    reportSyncOutcome(syncRes, `Synced ${ts.timesheet_code || 'timesheet'}`);
+    setSyncingId(null);
+  }
+
   async function handleSave(nextStatus = status) {
     if (!customer?.id) return;
     if (!weekEnding) {
@@ -634,6 +677,7 @@ export function LegacyWeeklyTimesheet({ customer, properties = [] }) {
       return;
     }
     setSaving(true);
+    setSyncFeedback(null);
     try {
       const payload = {
         timesheet_code: timesheetCode,
@@ -666,8 +710,8 @@ export function LegacyWeeklyTimesheet({ customer, properties = [] }) {
           .single();
         if (error) throw error;
         setStatus(data.status);
-        await syncTimesheetToVerifiedHistory({ customer, properties, timesheet: data });
-        toast.success(`Timesheet ${data.timesheet_code} saved (${data.status}).`);
+        const syncRes = await syncTimesheetToVerifiedHistory({ customer, properties, timesheet: data });
+        reportSyncOutcome(syncRes, `Saved timesheet (${data.status})`);
       } else {
         const { data, error } = await supabase
           .from('legacy_timesheets')
@@ -677,8 +721,8 @@ export function LegacyWeeklyTimesheet({ customer, properties = [] }) {
         if (error) throw error;
         setEditingId(data.id);
         setStatus(data.status);
-        await syncTimesheetToVerifiedHistory({ customer, properties, timesheet: data });
-        toast.success(`Timesheet ${data.timesheet_code} created (${data.status}).`);
+        const syncRes = await syncTimesheetToVerifiedHistory({ customer, properties, timesheet: data });
+        reportSyncOutcome(syncRes, `Created timesheet (${data.status})`);
       }
       await loadTimesheets();
     } catch (err) {
@@ -859,13 +903,25 @@ export function LegacyWeeklyTimesheet({ customer, properties = [] }) {
                         </span>
                       </td>
                       <td>
-                        <button
-                          type="button"
-                          onClick={() => openSavedTimesheet(ts)}
-                          className="btn-sm min-h-[36px]"
-                        >
-                          {active ? 'Editing' : 'Open'}
-                        </button>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <button
+                            type="button"
+                            onClick={() => openSavedTimesheet(ts)}
+                            className="btn-sm min-h-[36px]"
+                          >
+                            {active ? 'Editing' : 'Open'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={syncingId === ts.id}
+                            onClick={() => handleSyncSavedTimesheet(ts)}
+                            className="btn-sm min-h-[36px] inline-flex items-center gap-1"
+                            style={{ borderColor: '#C5A059', color: '#C5A059' }}
+                          >
+                            <RefreshCw size={12} className={syncingId === ts.id ? 'animate-spin' : ''} />
+                            <span>{syncingId === ts.id ? 'Syncing...' : 'Sync to Property History'}</span>
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -927,6 +983,18 @@ export function LegacyWeeklyTimesheet({ customer, properties = [] }) {
             >
               <CheckCircle2 size={14} /> Mark Paid
             </button>
+            {editingId && (
+              <button
+                type="button"
+                disabled={syncingId === editingId}
+                onClick={() => handleSyncSavedTimesheet({ ...currentSheetObject, id: editingId })}
+                className="btn-sm min-h-[44px] flex items-center gap-1.5"
+                style={{ borderColor: '#C5A059', color: '#C5A059' }}
+              >
+                <RefreshCw size={14} className={syncingId === editingId ? 'animate-spin' : ''} />
+                <span>{syncingId === editingId ? 'Syncing...' : 'Sync to Property History'}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={handlePrint}
@@ -937,6 +1005,21 @@ export function LegacyWeeklyTimesheet({ customer, properties = [] }) {
             </button>
           </div>
         </div>
+
+        {syncFeedback && (
+          <div
+            role="status"
+            className={`p-3 rounded-lg border text-xs font-semibold ${
+              syncFeedback.type === 'error'
+                ? 'bg-red-950/50 border-red-500/50 text-red-200'
+                : syncFeedback.type === 'warning'
+                  ? 'bg-amber-950/50 border-amber-500/50 text-amber-200'
+                  : 'bg-emerald-950/50 border-emerald-500/50 text-emerald-200'
+            }`}
+          >
+            {syncFeedback.text}
+          </div>
+        )}
 
         {/* Metadata Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -1024,16 +1107,57 @@ export function LegacyWeeklyTimesheet({ customer, properties = [] }) {
                     className="w-full min-h-[44px] bg-[#0A0A0A] border border-white/15 rounded-lg px-3 py-2 text-base sm:text-xs text-white"
                   />
                 </div>
-                <div className="md:col-span-4">
-                  <label className="block text-[10px] font-bold uppercase text-[#9CA3AF] mb-1">Job Address</label>
-                  <input
-                    type="text"
-                    list="ts-prop-addresses"
-                    placeholder="Pick saved property or type address..."
-                    value={row.address}
-                    onChange={(e) => updateEntry(idx, 'address', e.target.value)}
+                <div className="md:col-span-4 space-y-1.5">
+                  <label className="block text-[10px] font-bold uppercase text-[#9CA3AF] mb-1">Job Address (Property / Unit)</label>
+                  <select
+                    value={
+                      row.property_id
+                        ? row.property_id
+                        : row.address && !properties.some((p) => formatPropertyAddress(p) === row.address)
+                          ? '__custom__'
+                          : ''
+                    }
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === '__custom__') {
+                        setEntries((prev) =>
+                          prev.map((r, i) => (i === idx ? { ...r, property_id: '', address: r.address || '' } : r))
+                        );
+                        return;
+                      }
+                      const matched = properties.find((p) => p.id === val);
+                      setEntries((prev) =>
+                        prev.map((r, i) =>
+                          i === idx
+                            ? {
+                                ...r,
+                                property_id: matched ? matched.id : '',
+                                address: matched ? formatPropertyAddress(matched) : '',
+                              }
+                            : r
+                        )
+                      );
+                    }}
                     className="w-full min-h-[44px] bg-[#0A0A0A] border border-white/15 rounded-lg px-3 py-2 text-base sm:text-xs text-white"
-                  />
+                  >
+                    <option value="">Select Saved Property...</option>
+                    {properties.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {formatPropertyAddress(p)}
+                      </option>
+                    ))}
+                    <option value="__custom__">Custom Address...</option>
+                  </select>
+                  {(!row.property_id && (row.address !== '' || properties.length === 0)) && (
+                    <input
+                      type="text"
+                      list="ts-prop-addresses"
+                      placeholder="Type custom job address..."
+                      value={row.address}
+                      onChange={(e) => updateEntry(idx, 'address', e.target.value)}
+                      className="w-full min-h-[44px] bg-[#0A0A0A] border border-white/15 rounded-lg px-3 py-2 text-base sm:text-xs text-white"
+                    />
+                  )}
                 </div>
                 <div className="grid grid-cols-3 md:col-span-5 gap-2">
                   <div>
