@@ -10,6 +10,7 @@ import { triggerPortalPrint } from '../../utils/print';
 import { useBusinessAddress } from '../../hooks/useBusinessAddress';
 import { getEffectiveHourlyRate, STANDARD_HOURLY_RATE } from '../../utils/pricing';
 import { syncInvoiceToVerifiedHistory } from '../../utils/verifiedHistorySync';
+import { syncInvoicePayment } from '../../utils/paymentSync';
 
 const CATEGORY_LABELS = {
   materials: 'Materials — Billed Separately',
@@ -38,6 +39,7 @@ function formatUSD(val) {
 
 export function CustomerInvoicesTab({ customer, properties = [], triggerCreateKey = 0 }) {
   const [invoices, setInvoices] = useState([]);
+  const [paymentRecords, setPaymentRecords] = useState([]);
   const [loading, setLoading] = useState(true);
   const [mode, setMode] = useState('list'); // 'list' | 'create' | 'print'
   const [activeInvoice, setActiveInvoice] = useState(null);
@@ -66,35 +68,35 @@ export function CustomerInvoicesTab({ customer, properties = [], triggerCreateKe
   const fetchInvoices = useCallback(async () => {
     if (!customerId) return;
     setLoading(true);
-    const { data, error } = await supabase
-      .from('invoices')
-      .select('*, invoice_line_items(*)')
-      .eq('customer_id', customerId)
-      .order('created_at', { ascending: false });
+    const [{ data, error }, { data: payRows }] = await Promise.all([
+      supabase
+        .from('invoices')
+        .select('*, invoice_line_items(*)')
+        .eq('customer_id', customerId)
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('payment_records')
+        .select('*')
+        .eq('customer_id', customerId)
+        .eq('status', 'paid')
+        .order('paid_at', { ascending: false }),
+    ]);
     if (error) {
       toast.error(`Error loading invoices: ${error.message}`);
     } else {
       setInvoices(data || []);
     }
+    setPaymentRecords(payRows || []);
     setLoading(false);
   }, [customerId]);
 
   useEffect(() => {
     let active = true;
-    if (!customerId) return;
-    supabase
-      .from('invoices')
-      .select('*, invoice_line_items(*)')
-      .eq('customer_id', customerId)
-      .order('created_at', { ascending: false })
-      .then(({ data, error }) => {
-        if (!active) return;
-        if (error) toast.error(`Error loading invoices: ${error.message}`);
-        else setInvoices(data || []);
-        setLoading(false);
-      });
+    Promise.resolve().then(() => {
+      if (active) fetchInvoices();
+    });
     return () => { active = false; };
-  }, [customerId]);
+  }, [fetchInvoices]);
 
   function addLine() {
     setLines((prev) => [
@@ -205,6 +207,9 @@ export function CustomerInvoicesTab({ customer, properties = [], triggerCreateKe
         lineItems: lineRows,
       });
     }
+    if (inv.status === 'paid') {
+      await syncInvoicePayment({ customer, invoice: inv });
+    }
 
     setLines([{ category: 'materials', description: '', quantity: '1', unit_price: '0' }]);
     setForm({
@@ -222,13 +227,16 @@ export function CustomerInvoicesTab({ customer, properties = [], triggerCreateKe
   }
 
   async function updateInvoiceStatus(id, nextStatus) {
-    const { error } = await supabase
+    const { data: updatedInv, error } = await supabase
       .from('invoices')
       .update({ status: nextStatus, updated_at: new Date().toISOString() })
-      .eq('id', id);
+      .eq('id', id)
+      .select('*')
+      .single();
     if (error) {
       toast.error(error.message);
     } else {
+      await syncInvoicePayment({ customer, invoice: updatedInv });
       toast.success(`Invoice marked as ${nextStatus}.`);
       fetchInvoices();
     }
@@ -615,6 +623,42 @@ export function CustomerInvoicesTab({ customer, properties = [], triggerCreateKe
               })}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {paymentRecords.length > 0 && (
+        <div style={{ marginTop: '24px' }}>
+          <h4 style={{ margin: '0 0 10px 0' }}>Recorded Offline &amp; Direct Payments ({paymentRecords.length})</h4>
+          <div style={{ overflowX: 'auto' }}>
+            <table className="admin-table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Reference</th>
+                  <th>Description</th>
+                  <th>Method</th>
+                  <th>Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                {paymentRecords.map((pr) => (
+                  <tr key={pr.id}>
+                    <td>{new Date(pr.paid_at || pr.created_at).toLocaleDateString()}</td>
+                    <td><code>{pr.reference_label || '—'}</code></td>
+                    <td>{pr.description}</td>
+                    <td>
+                      <span className="customer-badge" style={{ background: '#10b981', color: '#0A0A0A' }}>
+                        {pr.payment_method}
+                      </span>
+                    </td>
+                    <td style={{ fontWeight: 700, color: '#10b981' }}>
+                      {formatUSD((pr.amount_cents || 0) / 100)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
     </div>

@@ -21,7 +21,7 @@ const TECH_STATUSES = [
 
 const ZONES = SERVICE_ZONES.map((z) => z.name);
 
-const REVENUE_EVENT_TYPES = new Set(['subscription_paid', 'labor_pack_purchased', 'diagnostic_paid']);
+const REVENUE_EVENT_TYPES = new Set(['subscription_paid', 'labor_pack_purchased', 'diagnostic_paid', 'offline_payment']);
 
 function formatRelativeTime(iso) {
   if (!iso) return '—';
@@ -43,6 +43,7 @@ export function LiveOpsPanel({ adminProfile, onNavigate }) {
   const [techs, setTechs] = useState([]);
   const [openOrders, setOpenOrders] = useState([]);
   const [paidInvoices, setPaidInvoices] = useState([]);
+  const [offlinePayments, setOfflinePayments] = useState([]);
   const [mtdLaborHours, setMtdLaborHours] = useState(0);
   const [mtdLaborPackCents, setMtdLaborPackCents] = useState(0);
   const [activeSubMrrCents, setActiveSubMrrCents] = useState(0);
@@ -68,13 +69,15 @@ export function LiveOpsPanel({ adminProfile, onNavigate }) {
       { data: woData },
       { data: blockData },
       { data: invData },
+      { data: offlinePayData },
       { data: subCustData },
     ] = await Promise.all([
       supabase.from('admin_activity_feed').select('*').order('created_at', { ascending: false }).limit(60),
       supabase.from('tech_presence').select('*').order('updated_at', { ascending: false }),
       supabase.from('work_orders').select('id, title, status, priority').not('status', 'in', '("completed","cancelled")').order('created_at', { ascending: false }),
       supabase.from('labor_block_purchases').select('total_hours, price_cents, created_at').gte('created_at', startOfMonth.toISOString()),
-      supabase.from('billing_invoices').select('amount_cents, billed_at').eq('status', 'paid').gte('billed_at', startOfMonth.toISOString()),
+      supabase.from('billing_invoices').select('amount_cents, billed_at, stripe_invoice_id, invoice_number').eq('status', 'paid').gte('billed_at', startOfMonth.toISOString()),
+      supabase.from('payment_records').select('*, customers(first_name, last_name, account_number)').eq('status', 'paid').gte('paid_at', startOfMonth.toISOString()).order('paid_at', { ascending: false }),
       supabase.from('customers').select('subscription_tier, subscription_status').neq('subscription_tier', 'none'),
     ]);
 
@@ -82,6 +85,7 @@ export function LiveOpsPanel({ adminProfile, onNavigate }) {
     setTechs(techData || []);
     setOpenOrders(woData || []);
     setPaidInvoices(invData || []);
+    setOfflinePayments(offlinePayData || []);
     const hoursSum = (blockData || []).reduce((acc, row) => acc + (Number(row.total_hours) || 0), 0);
     setMtdLaborHours(hoursSum);
 
@@ -126,6 +130,9 @@ export function LiveOpsPanel({ adminProfile, onNavigate }) {
         supabase.from('tech_presence').select('*').order('updated_at', { ascending: false }).then(({ data }) => {
           if (data) setTechs(data);
         });
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'payment_records' }, () => {
+        if (active) loadAll();
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'work_orders' }, () => {
         supabase
@@ -205,28 +212,72 @@ export function LiveOpsPanel({ adminProfile, onNavigate }) {
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
 
-  const feedTodayRevenueCents = feed.reduce((sum, item) => {
-    if (!REVENUE_EVENT_TYPES.has(item.event_type) || !item.amount_cents) return sum;
-    return new Date(item.created_at).getTime() >= startOfToday ? sum + item.amount_cents : sum;
-  }, 0);
-
-  const feedMtdRevenueCents = feed.reduce((sum, item) => {
-    if (!REVENUE_EVENT_TYPES.has(item.event_type) || !item.amount_cents) return sum;
-    return new Date(item.created_at).getTime() >= startOfMonth ? sum + item.amount_cents : sum;
-  }, 0);
-
   const invoiceTodayCents = paidInvoices.reduce((sum, inv) => {
     return new Date(inv.billed_at).getTime() >= startOfToday ? sum + (inv.amount_cents || 0) : sum;
   }, 0);
   const invoiceMtdCents = paidInvoices.reduce((sum, inv) => sum + (inv.amount_cents || 0), 0);
 
-  const todayRevenueCents = feedTodayRevenueCents > 0 ? feedTodayRevenueCents : invoiceTodayCents;
-  const collectedMtdCents = Math.max(feedMtdRevenueCents, invoiceMtdCents);
+  // Deduplicate offlinePayments against billing_invoices so nothing is double-counted
+  const dedupedOffline = offlinePayments.filter(
+    (pr) =>
+      !paidInvoices.some(
+        (bi) =>
+          (pr.invoice_id && bi.stripe_invoice_id === `offline-${pr.invoice_id}`) ||
+          (pr.reference_label && bi.invoice_number === pr.reference_label)
+      )
+  );
+  const offlineTodayCents = dedupedOffline.reduce((sum, pr) => {
+    const ts = new Date(pr.paid_at || pr.created_at).getTime();
+    return ts >= startOfToday ? sum + (pr.amount_cents || 0) : sum;
+  }, 0);
+  const offlineMtdCents = dedupedOffline.reduce((sum, pr) => sum + (pr.amount_cents || 0), 0);
+
+  const feedOfflineIds = new Set(
+    feed
+      .filter((f) => f.event_type === 'offline_payment' && f.metadata?.source_id)
+      .map((f) => f.metadata.source_id)
+  );
+  const synthesizedOfflineFeed = dedupedOffline
+    .filter((pr) => !feedOfflineIds.has(pr.source_id))
+    .map((pr) => {
+      const custName = `${pr.customers?.first_name || ''} ${pr.customers?.last_name || ''}`.trim() || 'Client';
+      const acct = pr.client_account_number || pr.customers?.account_number;
+      return {
+        id: `offline-pr-${pr.id}`,
+        event_type: 'offline_payment',
+        title: `Offline Payment (${pr.payment_method}): ${custName}${acct ? ` (${acct})` : ''}`,
+        subtitle: pr.reference_label || pr.description,
+        amount_cents: pr.amount_cents || 0,
+        customer_id: pr.customer_id,
+        metadata: { payment_method: pr.payment_method, payment_source: pr.payment_source || 'offline' },
+        created_at: pr.paid_at || pr.created_at,
+      };
+    });
+
+  const unifiedFeed = [...feed, ...synthesizedOfflineFeed].sort(
+    (a, b) => new Date(b.created_at) - new Date(a.created_at)
+  );
+
+  const stripeTodayCents = Math.max(
+    feed
+      .filter((f) => f.event_type !== 'offline_payment' && REVENUE_EVENT_TYPES.has(f.event_type) && f.amount_cents && new Date(f.created_at).getTime() >= startOfToday)
+      .reduce((s, f) => s + f.amount_cents, 0),
+    invoiceTodayCents
+  );
+  const stripeMtdCents = Math.max(
+    feed
+      .filter((f) => f.event_type !== 'offline_payment' && REVENUE_EVENT_TYPES.has(f.event_type) && f.amount_cents && new Date(f.created_at).getTime() >= startOfMonth)
+      .reduce((s, f) => s + f.amount_cents, 0),
+    invoiceMtdCents
+  );
+
+  const todayRevenueCents = stripeTodayCents + offlineTodayCents;
+  const collectedMtdCents = stripeMtdCents + offlineMtdCents;
   const mtdRevenueCents = collectedMtdCents > 0 ? collectedMtdCents : (activeSubMrrCents + mtdLaborPackCents);
 
   const activeTechsCount = techs.filter((t) => ['available', 'en_route', 'on_site'].includes(t.status)).length;
 
-  const filteredFeed = feed.filter((item) => {
+  const filteredFeed = unifiedFeed.filter((item) => {
     if (feedFilter === 'all') return true;
     if (feedFilter === 'revenue') return REVENUE_EVENT_TYPES.has(item.event_type);
     if (feedFilter === 'labor_packs') return item.event_type === 'labor_pack_purchased';

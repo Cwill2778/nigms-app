@@ -40,23 +40,59 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId, 
     }
     async function loadBillingAndVault() {
       try {
-        const [invSettled, propsSettled, crmInvSettled, tsSettled] = await Promise.allSettled([
+        const [invSettled, propsSettled, crmInvSettled, tsSettled, payRecSettled] = await Promise.allSettled([
           supabase.from('billing_invoices').select('*').eq('customer_id', userId).order('billed_at', { ascending: false }),
           supabase.from('customer_properties').select('id').eq('customer_id', userId),
           supabase.from('invoices').select('*, invoice_line_items(*)').order('created_at', { ascending: false }),
           hasLegacyRate
             ? supabase.from('legacy_timesheets').select('*').in('status', ['finalized', 'paid']).order('week_ending', { ascending: false })
             : Promise.resolve({ data: [] }),
+          supabase.from('payment_records').select('*').eq('status', 'paid').order('paid_at', { ascending: false }),
         ]);
 
         const settledData = (res) => (res?.status === 'fulfilled' ? res.value?.data ?? [] : []);
-        const existingInvs = settledData(invSettled) ?? [];
+        const existingInvs = (settledData(invSettled) ?? []).map((bi) => ({
+          ...bi,
+          payment_method: bi.payment_method_label || (bi.stripe_invoice_id?.startsWith('offline-') ? 'Offline' : 'Stripe'),
+          payment_source: bi.stripe_invoice_id?.startsWith('offline-') ? 'offline' : 'stripe',
+        }));
         const propsData = settledData(propsSettled) ?? [];
         const crmInvData = settledData(crmInvSettled) ?? [];
+        const offlinePayData = settledData(payRecSettled) ?? [];
         if (active) setLegacyTimesheets(settledData(tsSettled) ?? []);
 
+        const offlineInvoiceIds = new Set(
+          offlinePayData.map((pr) => pr.invoice_id).filter(Boolean)
+        );
+
+        const offlineNormalized = offlinePayData
+          .filter(
+            (pr) =>
+              !existingInvs.some(
+                (bi) =>
+                  (pr.invoice_id && bi.stripe_invoice_id === `offline-${pr.invoice_id}`) ||
+                  (pr.reference_label && bi.invoice_number === pr.reference_label)
+              )
+          )
+          .map((pr) => ({
+            id: `pay-${pr.id}`,
+            payment_record_id: pr.id,
+            invoice_number: pr.reference_label || `PAY-${pr.id.slice(0, 6).toUpperCase()}`,
+            billed_at: pr.paid_at || pr.created_at,
+            description: pr.description,
+            diagnostic_credit_cents: 0,
+            amount_cents: pr.amount_cents || 0,
+            status: 'paid',
+            payment_method: pr.payment_method || 'Offline',
+            payment_source: pr.payment_source || 'offline',
+          }));
+
         const crmNormalized = crmInvData
-          .filter((ci) => !existingInvs.some((bi) => bi.invoice_number === ci.invoice_number))
+          .filter(
+            (ci) =>
+              !offlineInvoiceIds.has(ci.id) &&
+              !existingInvs.some((bi) => bi.invoice_number === ci.invoice_number)
+          )
           .map((ci) => {
             const lineSummary = (ci.invoice_line_items || []).map((li) => li.description).filter(Boolean).join(', ');
             return {
@@ -68,6 +104,8 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId, 
               diagnostic_credit_cents: Math.round(Number(ci.credit_applied || 0) * 100),
               amount_cents: Math.round(Number(ci.total_due || 0) * 100),
               status: ci.status === 'paid' ? 'paid' : ci.status,
+              payment_method: ci.status === 'paid' ? (ci.payment_method || 'Offline') : 'Pending',
+              payment_source: ci.status === 'paid' ? 'offline' : 'invoice',
               hosted_invoice_url: ci.payment_url || null,
             };
           });
@@ -93,10 +131,12 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId, 
               diagnostic_credit_cents: 0,
               amount_cents: r.cost,
               status: 'paid',
+              payment_method: 'Verified Record',
+              payment_source: 'vault',
             }));
         }
 
-        const merged = [...crmNormalized, ...existingInvs, ...vaultReceipts].sort(
+        const merged = [...offlineNormalized, ...crmNormalized, ...existingInvs, ...vaultReceipts].sort(
           (a, b) => new Date(b.billed_at) - new Date(a.billed_at)
         );
         if (active) setInvoices(merged);
@@ -116,11 +156,13 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId, 
       toast.info('No billing records to export yet.');
       return;
     }
-    const headers = ['Invoice #', 'Date', 'Description', 'Diagnostic Credit ($)', 'Amount ($)', 'Status'];
+    const headers = ['Reference / Invoice #', 'Date', 'Description', 'Payment Method', 'Source', 'Diagnostic Credit ($)', 'Amount ($)', 'Status'];
     const rows = invoices.map((tx) => [
       tx.invoice_number || tx.id.slice(0, 8).toUpperCase(),
       new Date(tx.billed_at).toLocaleDateString('en-US'),
       `"${String(tx.description || '').replace(/"/g, '""')}"`,
+      tx.payment_method || (tx.status === 'paid' ? 'Stripe' : 'Pending'),
+      tx.payment_source || (tx.status === 'paid' ? 'stripe' : 'invoice'),
       ((tx.diagnostic_credit_cents || 0) / 100).toFixed(2),
       ((tx.amount_cents || 0) / 100).toFixed(2),
       tx.status,
@@ -394,9 +436,10 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId, 
               <table className="w-full text-left text-sm">
                 <thead className="bg-[#111111] text-xs uppercase tracking-wider text-[#CBD5E1] border-b border-white/10">
                   <tr>
-                    <th className="py-3 px-6">Invoice #</th>
+                    <th className="py-3 px-6">Reference</th>
                     <th className="py-3 px-6">Date</th>
                     <th className="py-3 px-6">Description</th>
+                    <th className="py-3 px-6">Method</th>
                     <th className="py-3 px-6 text-right">Diagnostic Credit</th>
                     <th className="py-3 px-6 text-right">Amount</th>
                     <th className="py-3 px-6 text-center">Status</th>
@@ -414,6 +457,15 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId, 
                       </td>
                       <td className="py-4 px-6 text-white text-xs font-medium max-w-xs truncate">
                         {tx.description}
+                      </td>
+                      <td className="py-4 px-6">
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${
+                          tx.payment_source === 'offline'
+                            ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                            : 'bg-sky-500/15 text-sky-300 border border-sky-500/30'
+                        }`}>
+                          {tx.payment_method || (tx.status === 'paid' ? 'Stripe' : 'Pending')}
+                        </span>
                       </td>
                       <td className="py-4 px-6 text-right font-number text-xs text-emerald-400">
                         {tx.diagnostic_credit_cents > 0 ? `-$${(tx.diagnostic_credit_cents / 100).toFixed(2)}` : '—'}
@@ -458,15 +510,20 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId, 
             <div className="md:hidden divide-y divide-white/10">
               {filteredInvoices.map((tx) => (
                 <div key={tx.id} className="p-4 space-y-2">
-                  <div className="flex justify-between items-center">
-                    <span className="font-mono text-xs font-bold text-brand-gold">
+                  <div className="flex justify-between items-center gap-2">
+                    <span className="font-mono text-xs font-bold text-brand-gold truncate">
                       {tx.invoice_number || tx.id.slice(0, 8).toUpperCase()}
                     </span>
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                      tx.status === 'paid' ? 'bg-green-950/40 text-green-400' : 'bg-red-950/40 text-red-400'
-                    }`}>
-                      {tx.status}
-                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-white/10 text-[#CBD5E1]">
+                        {tx.payment_method || (tx.status === 'paid' ? 'Stripe' : 'Pending')}
+                      </span>
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                        tx.status === 'paid' ? 'bg-green-950/40 text-green-400' : 'bg-red-950/40 text-red-400'
+                      }`}>
+                        {tx.status}
+                      </span>
+                    </div>
                   </div>
                   <p className="text-sm text-white font-medium">{tx.description}</p>
                   <div className="flex justify-between items-center text-xs text-[#CBD5E1] font-number">

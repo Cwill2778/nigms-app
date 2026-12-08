@@ -18,6 +18,7 @@ import { getEasternDateISO } from '../../utils/date';
 import { getEffectiveHourlyRate } from '../../utils/pricing';
 import { formatPropertyAddress } from '../../utils/propertyLabel';
 import { syncTimesheetToVerifiedHistory } from '../../utils/verifiedHistorySync';
+import { syncTimesheetPayment } from '../../utils/paymentSync';
 import { PrintPortal } from '../print/PrintPortal';
 import { triggerPortalPrint } from '../../utils/print';
 import { DEFAULT_BUSINESS_ADDRESS } from '../../hooks/useBusinessAddress';
@@ -713,7 +714,13 @@ export function LegacyWeeklyTimesheet({ customer, properties = [] }) {
           .single();
         if (error) throw error;
         setStatus(data.status);
-        const syncRes = await syncTimesheetToVerifiedHistory({ customer, properties, timesheet: data });
+        const [syncRes, payRes] = await Promise.all([
+          syncTimesheetToVerifiedHistory({ customer, properties, timesheet: data }),
+          syncTimesheetPayment({ customer, timesheet: data }),
+        ]);
+        if (!payRes?.ok && payRes?.error) {
+          toast.error(`Payment ledger sync warning: ${payRes.error}`);
+        }
         reportSyncOutcome(syncRes, `Saved timesheet (${data.status})`);
       } else {
         const { data, error } = await supabase
@@ -724,7 +731,13 @@ export function LegacyWeeklyTimesheet({ customer, properties = [] }) {
         if (error) throw error;
         setEditingId(data.id);
         setStatus(data.status);
-        const syncRes = await syncTimesheetToVerifiedHistory({ customer, properties, timesheet: data });
+        const [syncRes, payRes] = await Promise.all([
+          syncTimesheetToVerifiedHistory({ customer, properties, timesheet: data }),
+          syncTimesheetPayment({ customer, timesheet: data }),
+        ]);
+        if (!payRes?.ok && payRes?.error) {
+          toast.error(`Payment ledger sync warning: ${payRes.error}`);
+        }
         reportSyncOutcome(syncRes, `Created timesheet (${data.status})`);
       }
       await loadTimesheets();
