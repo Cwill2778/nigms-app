@@ -361,6 +361,136 @@ Deno.serve(async (req) => {
       return jsonResponse({ ok: true, member: updated });
     }
 
+    if (action === "update_member") {
+      const targetUserId = String(payload?.target_user_id || "").trim();
+      if (!targetUserId) {
+        return jsonResponse({ error: "target_user_id is required." }, 400);
+      }
+
+      const { data: targetProfile } = await supabaseAdmin
+        .from("admin_profiles")
+        .select("*")
+        .eq("user_id", targetUserId)
+        .maybeSingle();
+
+      if (!targetProfile) {
+        return jsonResponse({ error: "Team member not found." }, 404);
+      }
+
+      const rawFullName = String(payload?.full_name || "").trim();
+      let firstName = String(payload?.first_name || "").trim();
+      let lastName = String(payload?.last_name || "").trim();
+      if (!firstName && rawFullName) {
+        const parts = rawFullName.split(/\s+/);
+        firstName = parts[0] || "";
+        lastName = parts.slice(1).join(" ");
+      }
+      if (!firstName) {
+        return jsonResponse({ error: "Full name (or first name) is required." }, 400);
+      }
+      const fullName = [firstName, lastName].filter(Boolean).join(" ").trim();
+
+      const newEmail = String(payload?.email || targetProfile.email || "").trim().toLowerCase();
+      if (!newEmail || !newEmail.includes("@")) {
+        return jsonResponse({ error: "A valid email address is required." }, 400);
+      }
+
+      const requestedRole = String(payload?.role || targetProfile.role || "technician").trim().toLowerCase();
+      const nextRole = ALLOWED_ROLES.has(requestedRole) ? requestedRole : (targetProfile.role || "technician");
+
+      const currentIsAdmin = ADMIN_ROLES.has((targetProfile.role || "").toLowerCase());
+      const nextIsAdmin = ADMIN_ROLES.has(nextRole);
+
+      if (targetUserId === user.id && !nextIsAdmin) {
+        return jsonResponse({ error: "You cannot demote your own active admin account." }, 400);
+      }
+
+      if (currentIsAdmin && !nextIsAdmin && targetProfile.is_active !== false) {
+        const activeAdminCount = await countActiveAdmins(supabaseAdmin);
+        if (activeAdminCount <= 1) {
+          return jsonResponse({ error: "Cannot demote the last remaining active admin account." }, 400);
+        }
+      }
+
+      const phone = payload?.phone !== undefined ? (String(payload.phone || "").trim() || null) : targetProfile.phone;
+      const employeeId = payload?.employee_id !== undefined
+        ? (String(payload.employee_id || "").trim() || targetProfile.employee_id)
+        : targetProfile.employee_id;
+
+      const emailChanged = newEmail !== String(targetProfile.email || "").trim().toLowerCase();
+      if (emailChanged) {
+        const conflictUser = await findAuthUserByEmail(supabaseAdmin, newEmail);
+        if (conflictUser && conflictUser.id !== targetUserId) {
+          return jsonResponse({ error: "That email address is already registered to another user." }, 409);
+        }
+      }
+
+      const { data: existingAuth } = await supabaseAdmin.auth.admin.getUserById(targetUserId);
+      const authUpdatePayload: Record<string, unknown> = {
+        user_metadata: {
+          ...(existingAuth?.user?.user_metadata || {}),
+          full_name: fullName,
+          first_name: firstName,
+          last_name: lastName,
+          phone,
+          role: nextRole,
+          is_staff: true,
+        },
+      };
+      if (emailChanged) {
+        authUpdatePayload.email = newEmail;
+        authUpdatePayload.email_confirm = true;
+      }
+
+      const { error: authUpdateErr } = await supabaseAdmin.auth.admin.updateUserById(
+        targetUserId,
+        authUpdatePayload
+      );
+      if (authUpdateErr) {
+        const msg = authUpdateErr.message?.toLowerCase().includes("already")
+          ? "That email address is already registered to another user."
+          : authUpdateErr.message || "Failed to sync Auth profile.";
+        return jsonResponse({ error: msg }, 400);
+      }
+
+      const dbUpdate: Record<string, unknown> = {
+        first_name: firstName,
+        last_name: lastName,
+        email: newEmail,
+        role: nextRole,
+        employee_id: employeeId,
+        phone,
+        updated_at: new Date().toISOString(),
+      };
+      if (payload?.skills !== undefined) dbUpdate.skills = String(payload.skills || "").trim();
+      if (payload?.availability !== undefined) dbUpdate.availability = String(payload.availability || "").trim();
+
+      let { data: updated, error: dbErr } = await supabaseAdmin
+        .from("admin_profiles")
+        .update(dbUpdate)
+        .eq("user_id", targetUserId)
+        .select("*")
+        .single();
+
+      if (dbErr && dbErr.message?.includes("phone")) {
+        delete dbUpdate.phone;
+        const retry = await supabaseAdmin
+          .from("admin_profiles")
+          .update(dbUpdate)
+          .eq("user_id", targetUserId)
+          .select("*")
+          .single();
+        updated = retry.data;
+        dbErr = retry.error;
+      }
+
+      if (dbErr) {
+        return jsonResponse({ error: `Failed to update profile: ${dbErr.message}` }, 500);
+      }
+
+      return jsonResponse({ ok: true, member: updated });
+    }
+
     return jsonResponse({ error: `Unknown action: ${action}` }, 400);
   } catch (err) {
     console.error("admin-manage-team error:", err);

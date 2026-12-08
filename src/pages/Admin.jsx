@@ -658,7 +658,12 @@ function Admin() {
                 }}
               />
             )}
-            {tab === 'team' && <TeamPanel currentAdmin={adminProfile} />}
+            {tab === 'team' && (
+              <TeamPanel
+                currentAdmin={adminProfile}
+                onSelfProfileUpdated={(updated) => setAdminProfile(updated)}
+              />
+            )}
             {tab === 'content' && <ContentPanel subtab={subtab} onSubtab={(s) => goToTab('content', s)} />}
             {tab === 'settings' && <SettingsPanel />}
           </div>
@@ -1042,13 +1047,24 @@ function BillingPanel({ subtab, onSubtab, onOpenCustomer }) {
 }
 
 // Team Panel — Internal Operations & Role Management
-function TeamPanel({ currentAdmin }) {
+function TeamPanel({ currentAdmin, onSelfProfileUpdated }) {
   const [admins, setAdmins] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showAdd, setShowAdd] = useState(false);
   const [addingStaff, setAddingStaff] = useState(false);
   const [inviteResult, setInviteResult] = useState(null);
   const [revokeTarget, setRevokeTarget] = useState(null);
+  const [editingMember, setEditingMember] = useState(null);
+  const [memberEditForm, setMemberEditForm] = useState({
+    full_name: '',
+    email: '',
+    phone: '',
+    employee_id: '',
+    role: 'technician',
+    skills: '',
+    availability: '',
+  });
+  const [savingMemberEdit, setSavingMemberEdit] = useState(false);
   const [actingUserId, setActingUserId] = useState(null);
   const [staffForm, setStaffForm] = useState({ first_name: '', last_name: '', email: '', phone: '', employee_id: '', role: 'technician' });
 
@@ -1128,6 +1144,62 @@ function TeamPanel({ currentAdmin }) {
       toast.error(err?.message || 'Could not restore access.');
     } finally {
       setActingUserId(null);
+    }
+  }
+
+  function openEditMember(member) {
+    const fullName = `${member.first_name || ''} ${member.last_name || ''}`.trim();
+    setEditingMember(member);
+    setMemberEditForm({
+      full_name: fullName,
+      email: member.email || '',
+      phone: member.phone || '',
+      employee_id: member.employee_id || '',
+      role: (member.role || 'technician').toLowerCase(),
+      skills: member.skills || '',
+      availability: member.availability || 'Mon–Fri 8am–5pm',
+    });
+  }
+
+  async function handleSaveMemberEdit(e) {
+    e.preventDefault();
+    if (!editingMember?.user_id) return;
+    if (!memberEditForm.full_name.trim() || !memberEditForm.email.trim()) {
+      toast.error('Full Name and Email are required.');
+      return;
+    }
+    setSavingMemberEdit(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('admin-manage-team', {
+        body: {
+          action: 'update_member',
+          target_user_id: editingMember.user_id,
+          full_name: memberEditForm.full_name.trim(),
+          email: memberEditForm.email.trim(),
+          phone: memberEditForm.phone.trim() || null,
+          employee_id: memberEditForm.employee_id.trim() || null,
+          role: memberEditForm.role,
+          skills: memberEditForm.skills.trim(),
+          availability: memberEditForm.availability.trim(),
+        },
+      });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+
+      toast.success(`Updated profile for ${memberEditForm.full_name.trim()}.`);
+      if (
+        data?.member &&
+        currentAdmin?.user_id &&
+        editingMember.user_id === currentAdmin.user_id
+      ) {
+        onSelfProfileUpdated?.(data.member);
+      }
+      setEditingMember(null);
+      fetchAdmins();
+    } catch (err) {
+      toast.error(err?.message || 'Could not update team member profile.');
+    } finally {
+      setSavingMemberEdit(false);
     }
   }
 
@@ -1353,6 +1425,7 @@ function TeamPanel({ currentAdmin }) {
                       <option value="worker">Worker</option>
                     </select>
                     <div className="flex gap-2 flex-wrap">
+                      <button type="button" className="btn-sm min-h-[44px] flex-1" onClick={() => openEditMember(a)}>Edit</button>
                       <button type="button" className="btn-sm min-h-[44px] flex-1" onClick={() => openTechConfig(a)}>Configure</button>
                       {!isSelf && !isLastAdmin && (
                         isActive ? (
@@ -1443,7 +1516,8 @@ function TeamPanel({ currentAdmin }) {
                     <td>
                       {isCallerAdmin ? (
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <button type="button" className="btn-sm" onClick={() => openTechConfig(a)}>Configure</button>
+                          <button type="button" className="btn-sm min-h-[36px]" onClick={() => openEditMember(a)}>Edit</button>
+                          <button type="button" className="btn-sm min-h-[36px]" onClick={() => openTechConfig(a)}>Configure</button>
                           {!isSelf && !isLastAdmin && (
                             isActive ? (
                               <button
@@ -1479,6 +1553,157 @@ function TeamPanel({ currentAdmin }) {
         </div>
         </>
       )}
+
+      {editingMember && (() => {
+        const isEditingSelf = editingMember.user_id && currentAdmin?.user_id && editingMember.user_id === currentAdmin.user_id;
+        const isSoleActiveAdmin =
+          ADMIN_ROLES.has((editingMember.role || '').toLowerCase()) &&
+          editingMember.is_active !== false &&
+          adminCount <= 1;
+        const roleLocked = isEditingSelf || isSoleActiveAdmin;
+        return (
+          <div className="fixed inset-0 z-[320] bg-black/80 flex items-end sm:items-center justify-center sm:p-5">
+            <form
+              onSubmit={handleSaveMemberEdit}
+              className="bg-[#111111] border border-white/15 rounded-t-2xl sm:rounded-2xl w-full max-w-[580px] max-h-[90dvh] flex flex-col overflow-hidden shadow-2xl"
+              style={{ paddingBottom: 'calc(20px + env(safe-area-inset-bottom))' }}
+            >
+              <div className="flex items-center justify-between px-5 py-4 border-b border-white/10 shrink-0">
+                <div>
+                  <h3 className="text-base font-bold text-white">Edit Team Member</h3>
+                  <p className="text-xs text-neutral-400 mt-0.5">
+                    Update profile details, contact info, and staff role.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => !savingMemberEdit && setEditingMember(null)}
+                  className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg text-neutral-400 hover:text-white hover:bg-white/10"
+                  aria-label="Close"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div className="p-5 space-y-4 overflow-y-auto flex-1">
+                <div>
+                  <label className="block text-xs font-medium text-neutral-300 mb-1.5">Full Name</label>
+                  <input
+                    type="text"
+                    required
+                    value={memberEditForm.full_name}
+                    onChange={(e) => setMemberEditForm((prev) => ({ ...prev, full_name: e.target.value }))}
+                    placeholder="Jane Doe"
+                    className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#0A0A0A] border border-white/15 text-base text-white placeholder-neutral-500 focus:outline-none focus:border-white/40"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-medium text-neutral-300 mb-1.5">Email</label>
+                    <input
+                      type="email"
+                      required
+                      value={memberEditForm.email}
+                      onChange={(e) => setMemberEditForm((prev) => ({ ...prev, email: e.target.value }))}
+                      placeholder="name@company.com"
+                      className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#0A0A0A] border border-white/15 text-base text-white placeholder-neutral-500 focus:outline-none focus:border-white/40"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-neutral-300 mb-1.5">Phone</label>
+                    <input
+                      type="tel"
+                      value={memberEditForm.phone}
+                      onChange={(e) => setMemberEditForm((prev) => ({ ...prev, phone: e.target.value }))}
+                      placeholder="(555) 123-4567"
+                      className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#0A0A0A] border border-white/15 text-base text-white placeholder-neutral-500 focus:outline-none focus:border-white/40"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-medium text-neutral-300 mb-1.5">Role</label>
+                    <select
+                      value={memberEditForm.role}
+                      disabled={roleLocked}
+                      onChange={(e) => setMemberEditForm((prev) => ({ ...prev, role: e.target.value }))}
+                      className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#0A0A0A] border border-white/15 text-base text-white focus:outline-none focus:border-white/40 disabled:opacity-60 disabled:cursor-not-allowed"
+                    >
+                      <option value="technician" className="bg-[#0A0A0A] text-white">Technician</option>
+                      <option value="worker" className="bg-[#0A0A0A] text-white">Worker</option>
+                      <option value="admin" className="bg-[#0A0A0A] text-white">Admin</option>
+                    </select>
+                    {roleLocked && (
+                      <p className="text-[11px] text-amber-300/90 mt-1.5">
+                        {isEditingSelf
+                          ? 'Your own role is locked here to prevent accidental lockout.'
+                          : 'Locked: at least one active admin must remain.'}
+                      </p>
+                    )}
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-neutral-300 mb-1.5">Employee ID</label>
+                    <input
+                      type="text"
+                      value={memberEditForm.employee_id}
+                      onChange={(e) => setMemberEditForm((prev) => ({ ...prev, employee_id: e.target.value }))}
+                      placeholder="EMP-001"
+                      className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#0A0A0A] border border-white/15 text-base text-white placeholder-neutral-500 focus:outline-none focus:border-white/40"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-medium text-neutral-300 mb-1.5">Availability</label>
+                    <select
+                      value={memberEditForm.availability}
+                      onChange={(e) => setMemberEditForm((prev) => ({ ...prev, availability: e.target.value }))}
+                      className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#0A0A0A] border border-white/15 text-base text-white focus:outline-none focus:border-white/40"
+                    >
+                      <option value="available" className="bg-[#0A0A0A] text-white">Available</option>
+                      <option value="on_job" className="bg-[#0A0A0A] text-white">On Job</option>
+                      <option value="off_duty" className="bg-[#0A0A0A] text-white">Off Duty</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-neutral-300 mb-1.5">
+                      Skills / Specialties <span className="text-neutral-500">(comma-separated)</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={memberEditForm.skills}
+                      onChange={(e) => setMemberEditForm((prev) => ({ ...prev, skills: e.target.value }))}
+                      placeholder="HVAC, Plumbing, Electrical"
+                      className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#0A0A0A] border border-white/15 text-base text-white placeholder-neutral-500 focus:outline-none focus:border-white/40"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="px-5 pt-3 flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 border-t border-white/10 shrink-0">
+                <button
+                  type="button"
+                  disabled={savingMemberEdit}
+                  onClick={() => setEditingMember(null)}
+                  className="min-h-[44px] px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-sm font-medium text-white disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingMemberEdit}
+                  className="min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-sm font-semibold text-white disabled:opacity-50"
+                >
+                  {savingMemberEdit ? 'Saving...' : 'Save Changes'}
+                </button>
+              </div>
+            </form>
+          </div>
+        );
+      })()}
 
       {revokeTarget && (
         <div className="fixed inset-0 z-[320] bg-black/80 flex items-center justify-center p-4">
