@@ -11,6 +11,7 @@ import {
   CheckCheck,
   X,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
 
 function formatRelativeTime(iso) {
@@ -54,6 +55,7 @@ export function NotificationsPanel({ userId, onNavigateNotification, open: contr
   };
   const [loading, setLoading] = useState(true);
   const containerRef = useRef(null);
+  const mobileSheetRef = useRef(null);
   const instanceId = useId();
 
   useEffect(() => {
@@ -99,7 +101,6 @@ export function NotificationsPanel({ userId, onNavigateNotification, open: contr
             event: '*',
             schema: 'public',
             table: 'client_notifications',
-            filter: `auth_user_id=eq.${userId}`,
           },
           (payload) => {
             if (!active) return;
@@ -132,7 +133,9 @@ export function NotificationsPanel({ userId, onNavigateNotification, open: contr
   useEffect(() => {
     if (!open) return;
     function handleOutside(e) {
-      if (containerRef.current && !containerRef.current.contains(e.target)) {
+      const inContainer = containerRef.current && containerRef.current.contains(e.target);
+      const inMobileSheet = mobileSheetRef.current && mobileSheetRef.current.contains(e.target);
+      if (!inContainer && !inMobileSheet) {
         if (controlledOpen === undefined) setInternalOpen(false);
         onOpenChange?.(false);
       }
@@ -157,22 +160,34 @@ export function NotificationsPanel({ userId, onNavigateNotification, open: contr
   async function handleMarkAllRead() {
     const unreadIds = notifications.filter((n) => !n.read_at).map((n) => n.id);
     if (unreadIds.length === 0) return;
+    const prevSnapshot = notifications;
     const nowIso = new Date().toISOString();
     setNotifications((prev) => prev.map((n) => (n.read_at ? n : { ...n, read_at: nowIso })));
-    await supabase
+    const { error } = await supabase
       .from('client_notifications')
       .update({ read_at: nowIso })
       .in('id', unreadIds);
+    if (error) {
+      console.error('Failed to mark all notifications read:', error);
+      setNotifications(prevSnapshot);
+      toast.error(error.message || 'Could not mark notifications as read.');
+    }
   }
 
   async function handleTapNotification(item) {
     if (!item.read_at) {
+      const prevSnapshot = notifications;
       const nowIso = new Date().toISOString();
       setNotifications((prev) => prev.map((n) => (n.id === item.id ? { ...n, read_at: nowIso } : n)));
-      await supabase
+      const { error } = await supabase
         .from('client_notifications')
         .update({ read_at: nowIso })
         .eq('id', item.id);
+      if (error) {
+        console.error('Failed to mark notification read:', error);
+        setNotifications(prevSnapshot);
+        toast.error(error.message || 'Could not update notification status.');
+      }
     }
     setOpen(false);
     onNavigateNotification?.(item);
@@ -296,6 +311,7 @@ export function NotificationsPanel({ userId, onNavigateNotification, open: contr
                 onClick={() => setOpen(false)}
               >
                 <div
+                  ref={mobileSheetRef}
                   className="w-full bg-[#111111] border-t border-white/15 rounded-t-2xl max-h-[85dvh] flex flex-col overflow-hidden shadow-2xl"
                   style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
                   onClick={(e) => e.stopPropagation()}

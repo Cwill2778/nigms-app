@@ -244,12 +244,27 @@ function Dashboard() {
     : (session.user.email?.[0] || 'C').toUpperCase();
 
   function handleNotificationNav(item) {
-    const mapped =
-      item.target_tab === 'home'
-        ? 'welcome'
-        : item.target_tab === 'request'
-          ? (item.type === 'chat_message' ? 'support' : 'tracker')
-          : item.target_tab || 'welcome';
+    setNotificationsOpen(false);
+    if (item.type === 'chat_message' || item.target_tab === 'support') {
+      handleSelectTab('support');
+      setNavMenuOpen(false);
+      setAccountMenuOpen(false);
+      setChatOpen(true);
+      return;
+    }
+    if (item.type === 'vault_record' || item.target_tab === 'vault') {
+      handleSelectTab('vault');
+      return;
+    }
+    if (item.type === 'invoice_due' || item.type === 'labor_hours' || item.target_tab === 'billing') {
+      handleSelectTab('billing');
+      return;
+    }
+    if (item.type === 'work_order_update' || item.target_tab === 'request') {
+      handleSelectTab('tracker');
+      return;
+    }
+    const mapped = item.target_tab === 'home' ? 'welcome' : (item.target_tab || 'welcome');
     handleSelectTab(mapped);
   }
 

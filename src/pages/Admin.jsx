@@ -594,7 +594,10 @@ function Admin() {
               onEnablePush={enableDispatchAlerts}
               onNewLeadCountChange={setNewLeadCount}
               onNavigateAlert={(item) => {
-                if (item.work_order_id || item.kind === 'work_order_updated') {
+                if (item.kind === 'chat_message' || item.metadata?.conversation_id) {
+                  setSelectedChatConvoId(item.metadata?.conversation_id || null);
+                  goToTab('inbox', 'chat');
+                } else if (item.work_order_id || item.kind === 'work_order_updated') {
                   goToTab('dispatch');
                 } else if (item.customer_id) {
                   setFocusCustomerId(item.customer_id);

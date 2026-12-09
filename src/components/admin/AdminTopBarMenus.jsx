@@ -12,6 +12,7 @@ import {
   ArrowRight,
   Clock,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
 import { ADMIN_CHAT_SEEN_PREFIX, markAdminChatSeen } from '../../utils/adminChatSync';
 
@@ -418,11 +419,13 @@ export function AdminNotificationsMenu({
 
       const feedAlerts = (feedRows || []).map((row) => ({
         id: `feed-${row.id}`,
+        raw_id: row.id,
         kind: row.event_type || 'activity',
         title: row.title || 'Admin Activity',
         subtitle: row.subtitle || '',
         amount_cents: row.amount_cents || 0,
         created_at: row.created_at,
+        read_at: row.read_at || null,
         customer_id: row.customer_id || null,
         work_order_id: row.work_order_id || null,
         metadata: row.metadata || null,
@@ -447,7 +450,7 @@ export function AdminNotificationsMenu({
 
     const channel = supabase
       .channel('admin-topbar-notifications')
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'admin_activity_feed' }, () => {
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'admin_activity_feed' }, () => {
         if (active) loadAlerts();
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'customers' }, () => {
@@ -493,6 +496,7 @@ export function AdminNotificationsMenu({
 
   const isItemUnread = useCallback(
     (item) => {
+      if (item.read_at) return false;
       if (readIds.has(item.id)) return false;
       if (lastSeenIso && item.created_at && item.created_at <= lastSeenIso) return false;
       return true;
@@ -507,7 +511,7 @@ export function AdminNotificationsMenu({
     onNewLeadCountChange?.(unreadCount);
   }, [unreadCount, onNewLeadCountChange]);
 
-  function handleMarkAllRead() {
+  async function handleMarkAllRead() {
     const nowIso = new Date().toISOString();
     const nextRead = new Set(readIds);
     for (const item of items) nextRead.add(item.id);
@@ -515,15 +519,48 @@ export function AdminNotificationsMenu({
     writeAlertsReadIds(nextRead);
     setLastSeenIso(nowIso);
     setReadIds(nextRead);
+    setItems((prev) => prev.map((it) => (it.read_at ? it : { ...it, read_at: nowIso })));
+
+    const unreadFeedIds = items
+      .filter((it) => it.raw_id && !it.read_at)
+      .map((it) => it.raw_id);
+    if (unreadFeedIds.length > 0) {
+      const { error } = await supabase
+        .from('admin_activity_feed')
+        .update({ read_at: nowIso })
+        .in('id', unreadFeedIds);
+      if (error && !error.message?.includes('read_at')) {
+        console.error('Failed to persist admin mark-all-read:', error);
+        toast.error(error.message || 'Could not persist mark all read.');
+      }
+    }
   }
 
-  function handleTapItem(item) {
+  async function handleTapItem(item) {
+    const nowIso = new Date().toISOString();
     const nextRead = new Set(readIds);
     nextRead.add(item.id);
     writeAlertsReadIds(nextRead);
     setReadIds(nextRead);
+    setItems((prev) => prev.map((it) => (it.id === item.id ? { ...it, read_at: nowIso } : it)));
     onOpenChange?.(false);
     onNavigateAlert?.(item);
+
+    if (item.raw_id && !item.read_at) {
+      const { error } = await supabase
+        .from('admin_activity_feed')
+        .update({ read_at: nowIso })
+        .eq('id', item.raw_id);
+      if (error && !error.message?.includes('read_at')) {
+        console.error('Failed to mark admin alert read:', error);
+      }
+    } else if (item.kind === 'new_client' && item.customer_id) {
+      await supabase
+        .from('customers')
+        .update({ admin_first_viewed_at: nowIso })
+        .eq('id', item.customer_id)
+        .is('admin_first_viewed_at', null);
+    }
   }
 
   function renderAlertIcon(item) {
