@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation } from 'react-router-dom';
 import { MessageSquare, X } from 'lucide-react';
+import { toast } from 'sonner';
 import { supabase } from '../lib/supabase';
 
 const CHAT_ID_KEY = 'nips_chat_id';
@@ -65,12 +66,16 @@ function ChatBubble({
   const [input, setInput] = useState('');
   const [name, setName] = useState('');
   const [visitorEmail, setVisitorEmail] = useState('');
+  const [authEmail, setAuthEmail] = useState('');
   const [fetchedAccountNumber, setFetchedAccountNumber] = useState('');
   const accountNumber = propAccountNumber || fetchedAccountNumber;
   const [started, setStarted] = useState(() => Boolean(sessionState.id && sessionState.secret));
+  const [starting, setStarting] = useState(false);
+  const [sendingMsg, setSendingMsg] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const messagesEndRef = useRef(null);
   const containerRef = useRef(null);
+  const mobileSheetRef = useRef(null);
 
   const resetSession = useCallback(() => {
     const oldId = localStorage.getItem(CHAT_ID_KEY);
@@ -84,38 +89,73 @@ function ChatBubble({
   }, []);
 
   useEffect(() => {
+    let active = true;
     supabase.auth.getSession().then(async ({ data: { session } }) => {
       const u = session?.user;
-      if (u) {
+      if (u && active) {
         const fullName =
           u.user_metadata?.full_name ||
           [u.user_metadata?.first_name, u.user_metadata?.last_name].filter(Boolean).join(' ');
         setName(fullName || u.email || '');
         setVisitorEmail(u.email || '');
+        setAuthEmail(u.email || '');
         const { data: prof } = await supabase
           .from('customer_profiles')
           .select('account_number')
           .eq('id', u.id)
           .maybeSingle();
-        if (prof?.account_number) setFetchedAccountNumber(prof.account_number);
+        if (prof?.account_number && active) setFetchedAccountNumber(prof.account_number);
+
+        if (u.email) {
+          const { data: existingConv } = await supabase
+            .from('chat_conversations')
+            .select('id, visitor_secret, status')
+            .ilike('visitor_email', u.email)
+            .eq('status', 'active')
+            .order('updated_at', { ascending: false })
+            .limit(1)
+            .maybeSingle();
+
+          if (existingConv?.id && active) {
+            localStorage.setItem(CHAT_ID_KEY, existingConv.id);
+            if (existingConv.visitor_secret) {
+              localStorage.setItem(CHAT_SECRET_KEY, existingConv.visitor_secret);
+            }
+            setSessionState({ id: existingConv.id, secret: existingConv.visitor_secret || null });
+            setStarted(true);
+          }
+        }
       }
     });
+    return () => { active = false; };
   }, []);
 
   const fetchMessages = useCallback(
     async (targetId = conversationId, targetSecret = visitorSecret, isOpen = open) => {
-      if (!targetId || !targetSecret) return;
-      const { data, error } = await supabase.rpc('get_visitor_chat_messages', {
-        p_conversation_id: targetId,
-        p_secret: targetSecret,
-      });
-      if (error) {
-        if (error.message?.includes('Invalid or expired chat session')) {
-          resetSession();
+      if (!targetId) return;
+      let rows;
+      if (authEmail) {
+        const { data, error } = await supabase
+          .from('chat_messages')
+          .select('*')
+          .eq('conversation_id', targetId)
+          .order('created_at', { ascending: true });
+        if (error) return;
+        rows = data || [];
+      } else {
+        if (!targetSecret) return;
+        const { data, error } = await supabase.rpc('get_visitor_chat_messages', {
+          p_conversation_id: targetId,
+          p_secret: targetSecret,
+        });
+        if (error) {
+          if (error.message?.includes('Invalid or expired chat session')) {
+            resetSession();
+          }
+          return;
         }
-        return;
+        rows = data || [];
       }
-      const rows = data || [];
       setMessages(rows);
       if (isOpen) {
         markMessagesSeen(rows, targetId);
@@ -124,28 +164,40 @@ function ChatBubble({
         setUnreadCount(countUnreadAdminMessages(rows, targetId));
       }
     },
-    [conversationId, visitorSecret, open, resetSession]
+    [conversationId, visitorSecret, open, authEmail, resetSession]
   );
 
   // Poll every 4.5s while open; in topbar mode, lightly check every 20s when closed for unread badge
   useEffect(() => {
-    if (!conversationId || !visitorSecret) return undefined;
+    if (!conversationId) return undefined;
+    if (!authEmail && !visitorSecret) return undefined;
     if (!open && variant !== 'topbar') return undefined;
 
     let active = true;
     async function pollMessages() {
-      const { data, error } = await supabase.rpc('get_visitor_chat_messages', {
-        p_conversation_id: conversationId,
-        p_secret: visitorSecret,
-      });
-      if (!active) return;
-      if (error) {
-        if (error.message?.includes('Invalid or expired chat session')) {
-          resetSession();
+      let rows;
+      if (authEmail) {
+        const { data, error } = await supabase
+          .from('chat_messages')
+          .select('*')
+          .eq('conversation_id', conversationId)
+          .order('created_at', { ascending: true });
+        if (!active || error) return;
+        rows = data || [];
+      } else {
+        const { data, error } = await supabase.rpc('get_visitor_chat_messages', {
+          p_conversation_id: conversationId,
+          p_secret: visitorSecret,
+        });
+        if (!active) return;
+        if (error) {
+          if (error.message?.includes('Invalid or expired chat session')) {
+            resetSession();
+          }
+          return;
         }
-        return;
+        rows = data || [];
       }
-      const rows = data || [];
       setMessages(rows);
       if (open) {
         markMessagesSeen(rows, conversationId);
@@ -162,12 +214,14 @@ function ChatBubble({
       active = false;
       clearInterval(intervalId);
     };
-  }, [open, variant, conversationId, visitorSecret, resetSession]);
+  }, [open, variant, conversationId, visitorSecret, authEmail, resetSession]);
 
   useEffect(() => {
     if (!open || variant !== 'topbar') return undefined;
     function handleOutside(e) {
-      if (containerRef.current && !containerRef.current.contains(e.target)) {
+      const inContainer = containerRef.current && containerRef.current.contains(e.target);
+      const inMobileSheet = mobileSheetRef.current && mobileSheetRef.current.contains(e.target);
+      if (!inContainer && !inMobileSheet) {
         setOpenState(false);
       }
     }
@@ -192,50 +246,125 @@ function ChatBubble({
 
   async function startChat(e) {
     e.preventDefault();
-    const { data, error } = await supabase.rpc('start_visitor_chat', {
-      p_visitor_name: name || 'Visitor',
-      p_visitor_email: visitorEmail || null,
-    });
+    if (starting) return;
+    setStarting(true);
+    try {
+      if (authEmail) {
+        const { data: existingConv, error: lookupErr } = await supabase
+          .from('chat_conversations')
+          .select('id, visitor_secret')
+          .ilike('visitor_email', authEmail)
+          .eq('status', 'active')
+          .order('updated_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
 
-    if (!error && data?.id && data?.visitor_secret) {
+        if (lookupErr) throw lookupErr;
+
+        let conv = existingConv;
+        if (!conv?.id) {
+          const { data: newConv, error: insertErr } = await supabase
+            .from('chat_conversations')
+            .insert({
+              visitor_name: name || authEmail,
+              visitor_email: authEmail,
+              status: 'active',
+              updated_at: new Date().toISOString(),
+            })
+            .select('id, visitor_secret')
+            .single();
+          if (insertErr) throw insertErr;
+          conv = newConv;
+        }
+
+        localStorage.setItem(CHAT_ID_KEY, conv.id);
+        if (conv.visitor_secret) {
+          localStorage.setItem(CHAT_SECRET_KEY, conv.visitor_secret);
+        }
+        setSessionState({ id: conv.id, secret: conv.visitor_secret || null });
+        setStarted(true);
+        await fetchMessages(conv.id, conv.visitor_secret || null, true);
+        return;
+      }
+
+      const { data, error } = await supabase.rpc('start_visitor_chat', {
+        p_visitor_name: name || 'Visitor',
+        p_visitor_email: visitorEmail || null,
+      });
+
+      if (error) throw error;
+      if (!data?.id || !data?.visitor_secret) {
+        throw new Error('Could not start chat session.');
+      }
+
       localStorage.setItem(CHAT_ID_KEY, data.id);
       localStorage.setItem(CHAT_SECRET_KEY, data.visitor_secret);
       setSessionState({ id: data.id, secret: data.visitor_secret });
       setStarted(true);
       await fetchMessages(data.id, data.visitor_secret, true);
+    } catch (err) {
+      toast.error(err?.message || 'Unable to start chat right now.');
+    } finally {
+      setStarting(false);
     }
   }
 
   async function sendMessage(e) {
     e.preventDefault();
     const trimmed = input.trim();
-    if (!trimmed) return;
-    if (!conversationId || !visitorSecret) {
+    if (!trimmed || sendingMsg) return;
+    if (!conversationId || (!authEmail && !visitorSecret)) {
       resetSession();
       return;
     }
 
-    const { data, error } = await supabase.rpc('send_visitor_chat_message', {
-      p_conversation_id: conversationId,
-      p_secret: visitorSecret,
-      p_message: trimmed,
-    });
-
-    if (error) {
-      if (error.message?.includes('Invalid or expired chat session')) {
-        resetSession();
+    setSendingMsg(true);
+    try {
+      let inserted = null;
+      if (authEmail) {
+        const { data, error } = await supabase
+          .from('chat_messages')
+          .insert({
+            conversation_id: conversationId,
+            sender: 'visitor',
+            message: trimmed,
+          })
+          .select('*')
+          .single();
+        if (error) throw error;
+        inserted = data;
+        await supabase
+          .from('chat_conversations')
+          .update({ updated_at: new Date().toISOString(), status: 'active' })
+          .eq('id', conversationId);
+      } else {
+        const { data, error } = await supabase.rpc('send_visitor_chat_message', {
+          p_conversation_id: conversationId,
+          p_secret: visitorSecret,
+          p_message: trimmed,
+        });
+        if (error) {
+          if (error.message?.includes('Invalid or expired chat session')) {
+            resetSession();
+          }
+          throw error;
+        }
+        inserted = data;
       }
-      return;
-    }
 
-    if (data) {
-      setMessages((prev) => {
-        const next = prev.some((m) => m.id === data.id) ? prev : [...prev, data];
-        markMessagesSeen(next, conversationId);
-        return next;
-      });
+      if (inserted) {
+        setMessages((prev) => {
+          const next = prev.some((m) => m.id === inserted.id) ? prev : [...prev, inserted];
+          markMessagesSeen(next, conversationId);
+          return next;
+        });
+      }
+      setInput('');
+    } catch (err) {
+      toast.error(err?.message || 'Unable to send message.');
+    } finally {
+      setSendingMsg(false);
     }
-    setInput('');
   }
 
   if (
@@ -292,9 +421,10 @@ function ChatBubble({
           )}
           <button
             type="submit"
-            className="min-h-[44px] w-full bg-brand-gold text-[#0A0A0A] hover:opacity-90 font-heading font-bold uppercase tracking-wider py-3 rounded-lg transition-colors mt-1 cursor-pointer"
+            disabled={starting}
+            className="min-h-[44px] w-full bg-brand-gold text-[#0A0A0A] hover:opacity-90 font-heading font-bold uppercase tracking-wider py-3 rounded-lg transition-colors mt-1 cursor-pointer disabled:opacity-60"
           >
-            Start Chat
+            {starting ? 'Connecting...' : 'Start Chat'}
           </button>
         </form>
       ) : (
@@ -392,6 +522,7 @@ function ChatBubble({
                   onClick={() => setOpenState(false)}
                 >
                   <div
+                    ref={mobileSheetRef}
                     role="dialog"
                     aria-label="Nailed It Support Chat"
                     className="w-full bg-[#111111] border-t border-white/15 rounded-t-2xl max-h-[85dvh] flex flex-col overflow-hidden shadow-2xl"

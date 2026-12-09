@@ -1103,7 +1103,7 @@ function SupportTab({ userEmail, profile }) {
         const { data: conv } = await supabase
           .from('chat_conversations')
           .select('id')
-          .eq('visitor_email', userEmail)
+          .ilike('visitor_email', userEmail)
           .order('updated_at', { ascending: false })
           .limit(1)
           .maybeSingle();
@@ -1125,7 +1125,11 @@ function SupportTab({ userEmail, profile }) {
       }
     }
     loadThread();
-    return () => { active = false; };
+    const intervalId = setInterval(loadThread, 5000);
+    return () => {
+      active = false;
+      clearInterval(intervalId);
+    };
   }, [userEmail]);
 
   async function handleSendThreadMessage(e) {
@@ -1142,7 +1146,7 @@ function SupportTab({ userEmail, profile }) {
           .insert({
             visitor_name: displayName,
             visitor_email: userEmail,
-            status: 'open',
+            status: 'active',
             updated_at: new Date().toISOString(),
           })
           .select('id')
@@ -1166,7 +1170,7 @@ function SupportTab({ userEmail, profile }) {
 
       await supabase
         .from('chat_conversations')
-        .update({ updated_at: new Date().toISOString(), status: 'open' })
+        .update({ updated_at: new Date().toISOString(), status: 'active' })
         .eq('id', convId);
 
       setMessages((prev) => [...prev, inserted]);
