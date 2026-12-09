@@ -267,7 +267,10 @@ function Dashboard() {
               <img src={logo} alt="Nailed It Property Solutions" className="h-8 sm:h-9 w-auto" />
             </Link>
             <div className="flex items-center gap-2 min-w-0">
-              <span className="text-sm sm:text-base font-heading font-bold uppercase tracking-wider text-white truncate">
+              <span className="sm:hidden text-xs font-heading font-bold uppercase tracking-wider text-white shrink-0">
+                Portal
+              </span>
+              <span className="hidden sm:inline text-base font-heading font-bold uppercase tracking-wider text-white whitespace-nowrap shrink-0">
                 Client Portal
               </span>
               {profile?.account_number && (
@@ -314,11 +317,17 @@ function Dashboard() {
               </button>
 
               {navMenuOpen && (
-                <div
-                  role="menu"
-                  aria-label="Client Portal Sections"
-                  className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-24px)] bg-[#111111] border border-white/15 rounded-2xl shadow-2xl z-50 overflow-hidden print:hidden"
-                >
+                <>
+                  <div
+                    className="fixed inset-0 z-40 bg-black/60 sm:hidden print:hidden"
+                    onClick={() => setNavMenuOpen(false)}
+                    aria-hidden="true"
+                  />
+                  <div
+                    role="menu"
+                    aria-label="Client Portal Sections"
+                    className="fixed left-3 right-3 top-[68px] z-50 max-h-[75vh] overflow-y-auto sm:overflow-hidden sm:max-h-none sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-72 bg-[#111111] border border-white/15 rounded-2xl shadow-2xl print:hidden"
+                  >
                   <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-white/10">
                     <div className="flex items-center gap-2">
                       <ActiveTabIcon className="w-4 h-4 text-brand-gold" />
@@ -383,6 +392,7 @@ function Dashboard() {
                     })}
                   </div>
                 </div>
+                </>
               )}
             </div>
 
@@ -492,7 +502,7 @@ function Dashboard() {
                   </span>
                 )}
               </div>
-              <h1 className="text-2xl sm:text-3xl md:text-4xl text-white font-heading font-bold uppercase tracking-wider truncate">
+              <h1 className="text-xl sm:text-3xl md:text-4xl text-white font-heading font-bold uppercase tracking-wider leading-tight break-words">
                 Welcome back{profile?.first_name ? `, ${profile.first_name}` : ''}
               </h1>
               <p className="text-[#CBD5E1] text-xs sm:text-sm mt-1 truncate">{session.user.email}</p>
@@ -854,7 +864,7 @@ function WelcomeTab({ profile, properties, subscriptions, submissions, pendingIn
                 </button>
               )}
             </div>
-            <h2 className="text-3xl md:text-4xl text-white font-heading font-bold uppercase tracking-wider">
+            <h2 className="text-xl sm:text-3xl md:text-4xl text-white font-heading font-bold uppercase tracking-wider leading-tight break-words">
               Welcome back{profile?.first_name ? `, ${profile.first_name}` : ''}!
             </h2>
             <p className="text-[#CBD5E1] text-sm mt-1 max-w-2xl leading-relaxed">

@@ -376,7 +376,10 @@ function Admin() {
         {/* Slim Sticky Top Utility Bar */}
         <div className="admin-top-bar print:hidden" style={{ gap: '10px', flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
-            <span style={{ fontFamily: 'var(--heading)', fontSize: '0.95rem', fontWeight: 700, color: 'var(--admin-accent)', textTransform: 'uppercase', letterSpacing: '0.08em', whiteSpace: 'nowrap' }}>
+            <span className="sm:hidden shrink-0" style={{ fontFamily: 'var(--heading)', fontSize: '0.85rem', fontWeight: 700, color: 'var(--admin-accent)', textTransform: 'uppercase', letterSpacing: '0.08em', whiteSpace: 'nowrap' }}>
+              Admin
+            </span>
+            <span className="hidden sm:inline shrink-0" style={{ fontFamily: 'var(--heading)', fontSize: '0.95rem', fontWeight: 700, color: 'var(--admin-accent)', textTransform: 'uppercase', letterSpacing: '0.08em', whiteSpace: 'nowrap' }}>
               Command Center
             </span>
             <span className="hidden sm:inline text-xs text-[#A0A0A0] font-mono">
@@ -473,11 +476,17 @@ function Admin() {
               </button>
 
               {navMenuOpen && (
-                <div
-                  role="menu"
-                  aria-label="Admin Modules"
-                  className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-24px)] bg-[#111111] border border-white/15 rounded-2xl shadow-2xl z-50 overflow-hidden"
-                >
+                <>
+                  <div
+                    className="fixed inset-0 z-40 bg-black/60 sm:hidden"
+                    onClick={() => setNavMenuOpen(false)}
+                    aria-hidden="true"
+                  />
+                  <div
+                    role="menu"
+                    aria-label="Admin Modules"
+                    className="fixed left-3 right-3 top-[68px] z-50 max-h-[75vh] overflow-y-auto sm:overflow-hidden sm:max-h-none sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-72 bg-[#111111] border border-white/15 rounded-2xl shadow-2xl"
+                  >
                   <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-white/10">
                     <div className="flex items-center gap-2">
                       <ActiveNavIcon className="w-4 h-4 text-[#C5A059]" />
@@ -544,6 +553,7 @@ function Admin() {
                     ))}
                   </div>
                 </div>
+                </>
               )}
             </div>
 

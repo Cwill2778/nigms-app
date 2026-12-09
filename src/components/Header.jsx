@@ -120,6 +120,19 @@ function Header({ onMenuOpenChange }) {
                 </Link>
               )}
 
+              <a
+                href="tel:7062378184"
+                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/15 hover:border-brand-gold/50 text-xs font-number font-semibold text-white transition-colors whitespace-nowrap"
+                title="Call or Text 24/7"
+              >
+                <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+                </span>
+                <span className="text-emerald-400 font-bold uppercase tracking-wider text-[10px]">24/7</span>
+                <span>(706) 237-8184</span>
+              </a>
+
               <Link
                 to="/contact#estimate-form"
                 className="gold-gradient text-[#0A0A0A] px-5 py-2.5 font-body font-bold tracking-widest text-xs rounded-sm hover:opacity-90 transition-opacity shadow-lg whitespace-nowrap"

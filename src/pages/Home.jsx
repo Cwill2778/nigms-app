@@ -124,6 +124,13 @@ function Home() {
               Rome &amp; Floyd County, GA
             </span>
           </div>
+
+          <p className="mt-4 text-xs sm:text-sm text-[#CBD5E1] font-body">
+            Own rentals or investment properties?{' '}
+            <Link to="/landlords" className="text-brand-gold hover:underline font-semibold whitespace-nowrap">
+              View Landlord &amp; Portfolio Solutions &rarr;
+            </Link>
+          </p>
         </div>
       </section>
 
@@ -234,6 +241,99 @@ function Home() {
 
           {/* SEE INSIDE THE VAULT */}
           <VaultShowcase />
+
+          {/* WHY NAILED IT VS. TYPICAL LOCAL HANDYMEN */}
+          <section aria-label="Why Nailed It Comparison" className="bg-[#111111] border border-brand-gold/30 rounded-2xl p-6 sm:p-8 md:p-10 shadow-xl">
+            <div className="text-center max-w-2xl mx-auto mb-7">
+              <span className="text-xs font-bold uppercase tracking-widest text-brand-gold bg-brand-gold/10 px-3 py-1 rounded-full border border-brand-gold/30">
+                The Difference
+              </span>
+              <h2 className="font-heading font-bold text-2xl md:text-3xl text-white uppercase tracking-wider mt-3">
+                Why Nailed It vs. Typical Local Handymen
+              </h2>
+            </div>
+
+            {/* Mobile Stacked Cards (< md) */}
+            <div className="md:hidden space-y-3">
+              {[
+                {
+                  label: 'Pricing',
+                  typical: 'Guesswork quotes & surprise add-ons',
+                  ours: 'Upfront rates, $100 diagnostic credited 100% to work & Name Your Price estimator.',
+                },
+                {
+                  label: 'Quality & Proof',
+                  typical: 'Verbal promises, no documentation',
+                  ours: '90-Day Workmanship Warranty & photo-verified logs in The Vault.',
+                },
+                {
+                  label: 'Communication',
+                  typical: 'Missed calls, late arrivals & ghosting',
+                  ours: 'Direct line (706) 237-8184, SMS arrival alerts & live Client Portal updates.',
+                },
+                {
+                  label: 'Protection',
+                  typical: 'Often uninsured or cash-only',
+                  ours: 'Registered Georgia LLC with $3M Liability + E&O (COI available on request).',
+                },
+              ].map((row) => (
+                <div key={row.label} className="bg-[#0A0A0A] border border-white/10 rounded-xl p-4 space-y-2">
+                  <div className="text-xs font-heading font-bold uppercase tracking-wider text-brand-gold">
+                    {row.label}
+                  </div>
+                  <div className="text-xs text-[#94A3B8]">
+                    <span className="font-semibold text-red-400/90">Typical Handyman:</span> {row.typical}
+                  </div>
+                  <div className="text-xs text-white font-medium pt-1 border-t border-white/10">
+                    <span className="font-bold text-brand-gold">Nailed It:</span> {row.ours}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop 2-Column Comparison Table (>= md) */}
+            <div className="hidden md:block overflow-hidden rounded-xl border border-white/10 bg-[#0A0A0A]">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-white/10 bg-[#141414]">
+                    <th className="py-3.5 px-5 text-xs font-heading font-bold uppercase tracking-wider text-[#94A3B8] w-44">Category</th>
+                    <th className="py-3.5 px-5 text-xs font-heading font-bold uppercase tracking-wider text-[#94A3B8]">Typical Local Handyman</th>
+                    <th className="py-3.5 px-5 text-xs font-heading font-bold uppercase tracking-wider text-brand-gold bg-brand-gold/[0.06] border-l border-brand-gold/25">Nailed It Property Solutions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/10 text-sm">
+                  <tr>
+                    <td className="py-4 px-5 font-heading font-bold text-white uppercase tracking-wide text-xs">Pricing</td>
+                    <td className="py-4 px-5 text-[#94A3B8]">Guesswork quotes &amp; surprise add-ons</td>
+                    <td className="py-4 px-5 text-white bg-brand-gold/[0.04] border-l border-brand-gold/25">
+                      Upfront rates, <strong className="text-brand-gold">$100</strong> diagnostic credited 100% to work &amp; Name Your Price estimator.
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="py-4 px-5 font-heading font-bold text-white uppercase tracking-wide text-xs">Quality &amp; Proof</td>
+                    <td className="py-4 px-5 text-[#94A3B8]">Verbal promises, no documentation</td>
+                    <td className="py-4 px-5 text-white bg-brand-gold/[0.04] border-l border-brand-gold/25">
+                      <strong className="text-brand-gold">90-Day Workmanship Warranty</strong> &amp; photo-verified logs in <strong className="text-brand-gold">The Vault</strong>.
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="py-4 px-5 font-heading font-bold text-white uppercase tracking-wide text-xs">Communication</td>
+                    <td className="py-4 px-5 text-[#94A3B8]">Missed calls, late arrivals &amp; ghosting</td>
+                    <td className="py-4 px-5 text-white bg-brand-gold/[0.04] border-l border-brand-gold/25">
+                      Direct line <span className="font-number text-brand-gold font-semibold">(706) 237-8184</span>, SMS arrival alerts &amp; live Client Portal updates.
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="py-4 px-5 font-heading font-bold text-white uppercase tracking-wide text-xs">Protection</td>
+                    <td className="py-4 px-5 text-[#94A3B8]">Often uninsured or cash-only</td>
+                    <td className="py-4 px-5 text-white bg-brand-gold/[0.04] border-l border-brand-gold/25">
+                      <strong className="text-brand-gold">Registered Georgia LLC</strong> with <strong className="text-brand-gold">$3M Liability + E&amp;O</strong> (COI available on request).
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
 
           {/* BEFORE & AFTER PROJECT GALLERY */}
           <BeforeAfterGallery showLinkToResidential />

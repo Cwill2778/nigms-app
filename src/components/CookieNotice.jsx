@@ -28,7 +28,7 @@ function CookieNotice() {
     <div
       role="region"
       aria-label="Cookie notice"
-      className="fixed bottom-16 md:bottom-4 left-3 right-3 md:left-6 md:right-auto md:max-w-md z-30 bg-[#111111]/95 backdrop-blur-md border border-white/15 rounded-xl px-4 py-3 shadow-2xl flex items-center justify-between gap-3 print:hidden"
+      className="fixed bottom-16 md:bottom-4 left-3 right-20 md:left-6 md:right-auto md:max-w-md z-30 bg-[#111111]/95 backdrop-blur-md border border-white/15 rounded-xl px-4 py-3 shadow-2xl flex items-center justify-between gap-3 print:hidden"
     >
       <p className="text-[11px] sm:text-xs text-[#CBD5E1] m-0 leading-snug">
         We use essential cookies and storage for authentication, Stripe payments, and site functionality.{' '}
