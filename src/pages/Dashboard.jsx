@@ -65,6 +65,7 @@ function Dashboard() {
   const [subscriptions, setSubscriptions] = useState([]);
   const [submissions, setSubmissions] = useState([]);
   const [laborBlocks, setLaborBlocks] = useState([]);
+  const [laborLedgerBalance, setLaborLedgerBalance] = useState(null);
   const [pendingInvoices, setPendingInvoices] = useState([]);
   const [hasLegacyRate, setHasLegacyRate] = useState(false);
   const [globalPropertyId, setGlobalPropertyId] = useState('all');
@@ -160,7 +161,7 @@ function Dashboard() {
         localStorage.removeItem('nips_pending_claim_token');
       }
 
-      const [profileRes, propsRes, subsRes, nypsRes, blocksRes, invRes, legacyRateRes] = await Promise.allSettled([
+      const [profileRes, propsRes, subsRes, nypsRes, blocksRes, invRes, legacyRateRes, ledgerRes] = await Promise.allSettled([
         supabase.from('customer_profiles').select('*').eq('id', userId).maybeSingle(),
         supabase.from('customer_properties').select('*').eq('customer_id', userId).order('created_at', { ascending: false }),
         supabase.from('customer_subscriptions').select('*, subscription_tiers(*)').eq('customer_id', userId),
@@ -168,6 +169,7 @@ function Dashboard() {
         supabase.from('labor_block_purchases').select('*').eq('customer_id', userId).eq('status', 'active'),
         supabase.from('invoices').select('id, invoice_number, total_due, status, issue_date, payment_url, notes').in('status', ['draft', 'sent']).order('created_at', { ascending: false }),
         supabase.rpc('get_my_legacy_rate_status'),
+        supabase.from('labor_hour_transactions').select('running_balance').order('created_at', { ascending: false }).limit(1),
       ]);
 
       const settledData = (res) => (res?.status === 'fulfilled' ? res.value?.data ?? null : null);
@@ -201,6 +203,12 @@ function Dashboard() {
       setSubscriptions(settledData(subsRes) ?? []);
       setSubmissions(settledData(nypsRes) ?? []);
       setLaborBlocks(settledData(blocksRes) ?? []);
+      const ledgerRows = settledData(ledgerRes);
+      setLaborLedgerBalance(
+        Array.isArray(ledgerRows) && ledgerRows.length > 0
+          ? Number(ledgerRows[0].running_balance ?? 0)
+          : null
+      );
       setPendingInvoices(settledData(invRes) ?? []);
       setHasLegacyRate(Boolean(settledData(legacyRateRes)));
     } catch (err) {
@@ -504,9 +512,11 @@ function Dashboard() {
 
       <div className="max-w-7xl mx-auto px-4 pt-4 sm:pt-6 pb-24 md:pb-8">
         {/* TOP WELCOME BAR */}
-        <div className="bg-[#111111] border border-white/10 p-4 sm:p-6 md:p-8 rounded-2xl shadow-2xl mb-6">
-          <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 lg:gap-6">
-            <div className="w-full lg:w-auto min-w-0">
+        <div className={`bg-[#111111] border border-white/10 rounded-2xl shadow-2xl ${
+          tab === 'welcome' ? 'p-4 sm:p-6 md:p-8 mb-6' : 'p-3 sm:p-5 md:p-8 mb-4 sm:mb-6'
+        }`}>
+          <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3 lg:gap-6">
+            <div className={`w-full lg:w-auto min-w-0 ${tab === 'welcome' ? '' : 'hidden md:block'}`}>
               <div className="flex flex-wrap items-center gap-3 mb-1">
                 <span className="text-xs px-2.5 py-0.5 rounded-full font-bold uppercase tracking-wider bg-brand-gold/20 text-brand-gold border border-brand-gold/40">
                   {profile?.role === 'staff' || profile?.role === 'admin' ? 'Staff Portal' : 'Customer Command Portal'}
@@ -523,13 +533,13 @@ function Dashboard() {
               <p className="text-[#CBD5E1] text-xs sm:text-sm mt-1 truncate">{session.user.email}</p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full lg:w-auto">
               {properties.length > 0 && (
                 <select
                   value={globalPropertyId}
                   onChange={(e) => setGlobalPropertyId(e.target.value)}
                   aria-label="Filter dashboard by property"
-                  className="bg-[#0A0A0A] border border-brand-gold/40 text-white text-xs font-semibold rounded-lg px-3 py-2.5 focus:outline-none focus:border-brand-gold"
+                  className="bg-[#0A0A0A] border border-brand-gold/40 text-white text-xs font-semibold rounded-lg px-3 py-2.5 focus:outline-none focus:border-brand-gold min-w-0 flex-1 sm:flex-none"
                 >
                   <option value="all">All Properties ({properties.length})</option>
                   {properties.map((p) => (
@@ -543,16 +553,17 @@ function Dashboard() {
               <button
                 type="button"
                 onClick={() => setShowRequestModal(true)}
-                className="bg-brand-gold hover:opacity-90 text-[#0A0A0A] font-heading font-bold uppercase tracking-wider px-5 py-2.5 rounded-lg transition-all text-xs shadow-md cursor-pointer inline-flex items-center gap-1.5"
+                className="bg-brand-gold hover:opacity-90 text-[#0A0A0A] font-heading font-bold uppercase tracking-wider px-3.5 sm:px-5 py-2.5 rounded-lg transition-all text-xs shadow-md cursor-pointer inline-flex items-center gap-1.5 shrink-0"
               >
                 <Plus className="w-4 h-4" />
-                <span>Request Repair</span>
+                <span className="sm:hidden">Request</span>
+                <span className="hidden sm:inline">Request Repair</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => handleSelectTab('support')}
-                className="bg-[#1a1a1a] hover:bg-[#0A0A0A] border border-white/15 text-white hover:text-brand-gold font-heading font-bold uppercase tracking-wider px-4 py-2.5 rounded-lg transition-colors text-xs cursor-pointer inline-flex items-center gap-1.5"
+                className="bg-[#1a1a1a] hover:bg-[#0A0A0A] border border-white/15 text-white hover:text-brand-gold font-heading font-bold uppercase tracking-wider px-3.5 sm:px-4 py-2.5 rounded-lg transition-colors text-xs cursor-pointer inline-flex items-center gap-1.5 shrink-0"
               >
                 <Phone className="w-3.5 h-3.5 text-brand-gold" />
                 <span>Support</span>
@@ -624,6 +635,7 @@ function Dashboard() {
               submissions={submissions}
               pendingInvoices={pendingInvoices}
               laborBlocks={laborBlocks}
+              laborLedgerBalance={laborLedgerBalance}
               onSelectTab={handleSelectTab}
               onRequestRepair={() => setShowRequestModal(true)}
               onOpenMessages={() => {
@@ -720,7 +732,7 @@ function Dashboard() {
 // ----------------------------------------------------------------------------
 // WELCOME DASHBOARD TAB
 // ----------------------------------------------------------------------------
-function WelcomeTab({ profile, properties, subscriptions, submissions, pendingInvoices = [], laborBlocks = [], onSelectTab, onRequestRepair, onOpenMessages }) {
+function WelcomeTab({ properties, subscriptions, submissions, pendingInvoices = [], laborBlocks = [], laborLedgerBalance = null, onSelectTab, onRequestRepair, onOpenMessages }) {
   const [payingId, setPayingId] = useState(null);
 
   async function handlePayInvoice(inv) {
@@ -745,10 +757,11 @@ function WelcomeTab({ profile, properties, subscriptions, submissions, pendingIn
   const activeSubscriptions = subscriptions.filter((s) => s.status === 'active');
   const primarySub = activeSubscriptions[0];
   const pendingRequests = submissions.filter((s) => s.status === 'new' || s.status === 'viewed');
-  const bankedLaborHours = laborBlocks.reduce(
+  const blockHoursRemaining = laborBlocks.reduce(
     (sum, b) => sum + Math.max(0, Number(b.total_hours || 0) - Number(b.used_hours || 0)),
     0
   );
+  const bankedLaborHours = laborLedgerBalance !== null ? laborLedgerBalance : blockHoursRemaining;
   const totalBalanceDue = pendingInvoices.reduce((sum, inv) => sum + Number(inv.total_due || 0), 0);
   const pendingApprovalsCount = submissions.filter((s) => s.status === 'countered').length;
 
@@ -818,7 +831,7 @@ function WelcomeTab({ profile, properties, subscriptions, submissions, pendingIn
         >
           <span className="text-[10px] font-bold uppercase tracking-wider text-[#CBD5E1] block">Banked Labor Hours</span>
           <p className="text-base sm:text-xl font-number font-bold text-white mt-1">
-            {bankedLaborHours.toFixed(1)} hrs
+            {bankedLaborHours.toFixed(2)} hrs
           </p>
         </button>
       </div>
@@ -856,56 +869,6 @@ function WelcomeTab({ profile, properties, subscriptions, submissions, pendingIn
           <Phone className="w-4 h-4 text-brand-gold shrink-0" />
           <span>Call</span>
         </a>
-      </div>
-      <div className="bg-gradient-to-r from-[#18140e] via-[#121212] to-[#0d0d0d] border border-brand-gold/30 p-6 md:p-8 rounded-2xl shadow-xl relative overflow-hidden">
-        <div className="relative z-10 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
-          <div>
-            <div className="flex flex-wrap items-center gap-2 mb-2">
-              <span className="px-3 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-brand-gold/20 text-brand-gold border border-brand-gold/40">
-                Verified Client Portal
-              </span>
-              {activeSubscriptions.length > 0 ? (
-                <span className="text-xs text-green-400 font-mono font-medium flex items-center gap-1.5 bg-green-950/40 px-2.5 py-0.5 rounded-full border border-green-800/40">
-                  <span className="w-2 h-2 rounded-full bg-green-400 animate-pulse"></span>
-                  Active Service Coverage
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => onSelectTab('subscription')}
-                  className="text-xs text-[#CBD5E1] hover:text-brand-gold font-mono font-medium bg-white/5 px-2.5 py-0.5 rounded-full border border-white/15 cursor-pointer transition-colors"
-                >
-                  No Active Plan &mdash; Explore Plans
-                </button>
-              )}
-            </div>
-            <h2 className="text-xl sm:text-3xl md:text-4xl text-white font-heading font-bold uppercase tracking-wider leading-tight break-words">
-              Welcome back{profile?.first_name ? `, ${profile.first_name}` : ''}!
-            </h2>
-            <p className="text-[#CBD5E1] text-sm mt-1 max-w-2xl leading-relaxed">
-              Your home upkeep headquarters for active repairs, certified property records, and priority dispatch in Rome &amp; Floyd County.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={onRequestRepair}
-              className="bg-brand-gold hover:opacity-90 text-[#0A0A0A] font-heading font-bold uppercase tracking-wider px-5 py-3 rounded-lg transition-all text-xs shadow-md flex items-center gap-2 cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Request a Repair</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onSelectTab('tracker')}
-              className="bg-[#1a1a1a] hover:bg-[#252525] border border-white/15 text-white hover:text-brand-gold font-heading font-bold uppercase tracking-wider px-5 py-3 rounded-lg transition-all text-xs flex items-center gap-2 cursor-pointer"
-            >
-              <Wrench className="w-4 h-4" />
-              <span>Command Center</span>
-            </button>
-          </div>
-        </div>
       </div>
 
       {/* RECENT ACTIVITY & STATS PILLARS */}
@@ -1054,8 +1017,8 @@ function WelcomeTab({ profile, properties, subscriptions, submissions, pendingIn
             <div className="w-14 h-14 rounded-xl bg-brand-gold/10 border border-brand-gold/30 flex items-center justify-center text-brand-gold flex-shrink-0">
               <HardHat className="w-7 h-7" />
             </div>
-            <div>
-              <div className="flex items-center gap-2 mb-1">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 mb-1 flex-wrap">
                 <h3 className="text-xl font-heading font-bold uppercase tracking-wider text-white">
                   Customer Service &amp; Direct Dispatch
                 </h3>
@@ -1069,7 +1032,7 @@ function WelcomeTab({ profile, properties, subscriptions, submissions, pendingIn
               <div className="flex flex-wrap gap-3 mt-3 text-xs font-number">
                 <span className="text-[#CBD5E1]">Direct Dispatch: <strong className="text-white">{SITE_CONFIG.phoneDisplay}</strong></span>
                 <span className="text-[#9CA3AF]">&bull;</span>
-                <span className="text-[#CBD5E1]">Email: <strong className="text-white">{SITE_CONFIG.email}</strong></span>
+                <span className="text-[#CBD5E1] break-words">Email: <strong className="text-white break-all text-xs sm:text-sm">{SITE_CONFIG.email}</strong></span>
                 <span className="text-[#9CA3AF]">&bull;</span>
                 <span className="text-[#CBD5E1]">Hours: <strong className="text-brand-gold">{SITE_CONFIG.hoursDisplay}</strong></span>
               </div>
@@ -1342,7 +1305,7 @@ function SupportTab({ userEmail, profile }) {
             type="text"
             value={replyText}
             onChange={(e) => setReplyText(e.target.value)}
-            placeholder="Write a message to our dispatch team..."
+            placeholder="Write a message to dispatch..."
             className="flex-1 bg-[#111111] border border-white/15 rounded-lg px-4 py-2.5 text-sm text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold"
           />
           <button
@@ -1925,18 +1888,18 @@ function SettingsTab({ profile, userEmail, userId, onRefresh }) {
             <label className="block text-xs font-bold text-[#CBD5E1] uppercase tracking-wider">
               Change Login Email
             </label>
-            <div className="flex gap-2">
+            <div className="flex flex-col sm:flex-row gap-2.5">
               <input
                 type="email"
                 value={newEmail}
                 onChange={(e) => setNewEmail(e.target.value)}
                 required
-                className="flex-1 bg-[#111111] border border-white/15 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-brand-gold"
+                className="flex-1 min-h-[44px] bg-[#111111] border border-white/15 rounded-lg px-3 py-2 text-base sm:text-xs text-white focus:outline-none focus:border-brand-gold"
               />
               <button
                 type="submit"
                 disabled={updatingEmail || !newEmail.trim() || newEmail.trim() === userEmail}
-                className="bg-brand-gold text-[#0A0A0A] font-heading font-bold uppercase tracking-wider px-4 py-2 rounded-lg text-xs disabled:opacity-50 cursor-pointer"
+                className="w-full sm:w-auto shrink-0 min-h-[44px] bg-brand-gold text-[#0A0A0A] font-heading font-bold uppercase tracking-wider px-4 py-2 rounded-lg text-xs disabled:opacity-50 cursor-pointer"
               >
                 {updatingEmail ? 'Sending...' : 'Update Email'}
               </button>

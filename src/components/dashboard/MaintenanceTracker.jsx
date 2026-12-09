@@ -146,17 +146,10 @@ export function MaintenanceTracker({ submissions = [], onRefresh, onRequestRepai
           </div>
         </div>
       ) : (
-        <div className="bg-[#0A0A0A] border border-white/10 rounded-xl p-8 text-center space-y-3">
+        <div className="bg-[#0A0A0A] border border-white/10 rounded-xl p-8 text-center">
           <p className="text-sm text-[#CBD5E1] m-0">
-            Need a repair, inspection, or maintenance visit? Submit a service request and our team will follow up shortly.
+            Need a repair, inspection, or maintenance visit? Use the <strong className="text-brand-gold">+ Submit Service Request</strong> button above and our team will follow up shortly.
           </p>
-          <button
-            type="button"
-            onClick={onRequestRepair}
-            className="gold-gradient text-[#0A0A0A] font-heading font-bold uppercase tracking-wider text-xs px-5 py-3 rounded-lg hover:opacity-90 transition-opacity shadow-md cursor-pointer min-h-[44px]"
-          >
-            + Submit Service Request
-          </button>
         </div>
       )}
 
