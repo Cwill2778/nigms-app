@@ -1,8 +1,53 @@
-import { useState, useRef } from 'react';
-import { Wrench, Upload, X, AlertTriangle } from 'lucide-react';
+import { useState, useRef, useEffect, useMemo } from 'react';
+import { Wrench, Upload, X, AlertTriangle, Image as ImageIcon } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 import { formatPropertyAddress } from '../../utils/propertyLabel';
+import {
+  formatFileSize,
+  processPickedAttachments,
+  resolveUploadContentType,
+} from '../../utils/photoAttachments';
+
+function PhotoPreviewCard({ file, onRemove }) {
+  const previewUrl = useMemo(() => URL.createObjectURL(file), [file]);
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
+
+  return (
+    <div className="relative bg-[#0A0A0A] border border-white/15 rounded-xl p-2 flex items-center gap-2.5 overflow-hidden">
+      <div className="w-12 h-12 rounded-lg bg-[#161616] border border-white/10 flex items-center justify-center overflow-hidden shrink-0">
+        {previewUrl && !imgFailed ? (
+          <img
+            src={previewUrl}
+            alt={file.name || 'Attached photo'}
+            onError={() => setImgFailed(true)}
+            className="w-full h-full object-cover"
+          />
+        ) : (
+          <ImageIcon className="w-5 h-5 text-brand-gold" />
+        )}
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="text-xs font-medium text-white truncate m-0">{file.name || 'photo'}</p>
+        <p className="text-[11px] text-[#9CA3AF] m-0 mt-0.5">{formatFileSize(file.size)}</p>
+      </div>
+      <button
+        type="button"
+        onClick={onRemove}
+        aria-label={`Remove ${file.name || 'photo'}`}
+        className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg text-red-400 hover:text-red-300 hover:bg-white/5 shrink-0 cursor-pointer"
+      >
+        <X className="w-4 h-4" />
+      </button>
+    </div>
+  );
+}
 
 export function RequestRepairModal({ open, onClose, properties = [], userId, defaultPropertyId = '', onCreated }) {
   const [propertyId, setPropertyId] = useState(
@@ -15,18 +60,29 @@ export function RequestRepairModal({ open, onClose, properties = [], userId, def
   const [accessNotes, setAccessNotes] = useState('');
   const [description, setDescription] = useState('');
   const [files, setFiles] = useState([]);
+  const [fileError, setFileError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const fileRef = useRef(null);
 
   if (!open) return null;
 
   function handleFileChange(e) {
-    const selected = Array.from(e.target.files || []).filter((f) => f.size <= 25 * 1024 * 1024);
-    setFiles((prev) => [...prev, ...selected].slice(0, 5));
+    const picked = Array.from(e.target.files || []);
+    e.target.value = '';
+    const { nextFiles, errorMessage } = processPickedAttachments(picked, files, {
+      maxCount: 5,
+      allowVideo: false,
+    });
+    setFiles(nextFiles);
+    setFileError(errorMessage);
+    if (errorMessage) {
+      toast.warning(errorMessage);
+    }
   }
 
   function removeFile(idx) {
     setFiles((prev) => prev.filter((_, i) => i !== idx));
+    setFileError('');
   }
 
   async function handleSubmit(e) {
@@ -40,14 +96,16 @@ export function RequestRepairModal({ open, onClose, properties = [], userId, def
     try {
       const uploadedPaths = [];
       for (const file of files) {
-        const ext = file.name.split('.').pop() || 'jpg';
+        const ext = (file.name?.split('.').pop() || 'jpg').toLowerCase();
         const storagePath = `work-orders/${userId}/${crypto.randomUUID()}.${ext}`;
+        const contentType = resolveUploadContentType(file);
         const { error: uploadErr } = await supabase.storage
           .from('property-records')
-          .upload(storagePath, file);
-        if (!uploadErr) {
-          uploadedPaths.push(storagePath);
+          .upload(storagePath, file, { contentType });
+        if (uploadErr) {
+          throw new Error(`Could not upload "${file.name || 'photo'}": ${uploadErr.message}`);
         }
+        uploadedPaths.push(storagePath);
       }
 
       const extraMeta = [
@@ -221,27 +279,42 @@ export function RequestRepairModal({ open, onClose, properties = [], userId, def
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
-              className="inline-flex items-center gap-2 bg-[#0A0A0A] border border-dashed border-brand-gold/50 hover:border-brand-gold rounded-lg px-4 py-2 text-xs font-semibold text-[#CBD5E1] hover:text-white cursor-pointer"
+              className="min-h-[44px] inline-flex items-center gap-2 bg-[#0A0A0A] border border-dashed border-brand-gold/50 hover:border-brand-gold rounded-lg px-4 py-2 text-xs font-semibold text-[#CBD5E1] hover:text-white cursor-pointer"
             >
               <Upload className="w-4 h-4 text-brand-gold" />
-              <span>Attach Diagnostic Photos (Max 5)</span>
+              <span>
+                {files.length > 0
+                  ? `Attach Diagnostic Photos (${files.length}/5)`
+                  : 'Attach Diagnostic Photos (Max 5)'}
+              </span>
             </button>
             <input
               ref={fileRef}
               type="file"
               multiple
-              accept="image/*"
+              accept="image/*,.heic,.heif"
               onChange={handleFileChange}
               className="hidden"
             />
+            {fileError && (
+              <p className="text-xs text-red-400 mt-1.5" role="alert">
+                {fileError}
+              </p>
+            )}
             {files.length > 0 && (
-              <div className="flex flex-wrap gap-2 mt-2">
-                {files.map((f, i) => (
-                  <span key={i} className="inline-flex items-center gap-1.5 bg-[#0A0A0A] border border-white/15 px-2.5 py-1 rounded-full text-[11px] text-[#CBD5E1]">
-                    <span>{f.name.slice(0, 18)}</span>
-                    <button type="button" onClick={() => removeFile(i)} className="text-red-400 hover:text-red-300 cursor-pointer">&times;</button>
-                  </span>
-                ))}
+              <div className="mt-3 space-y-2">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-brand-gold m-0">
+                  Attached Photos ({files.length}/5)
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {files.map((f, i) => (
+                    <PhotoPreviewCard
+                      key={`${f.name}-${f.size}-${f.lastModified}-${i}`}
+                      file={f}
+                      onRemove={() => removeFile(i)}
+                    />
+                  ))}
+                </div>
               </div>
             )}
           </div>

@@ -21,10 +21,9 @@ import useScrollToTop from '../hooks/useScrollToTop';
 import usePageMeta from '../hooks/usePageMeta';
 import { SITE_CONFIG } from '../config/site';
 import { supabase } from '../lib/supabase';
+import { processPickedAttachments, resolveUploadContentType } from '../utils/photoAttachments';
 import portrait from '../assets/charlesImg.jpg';
 import storeFront from '../assets/storeFront.webp';
-
-const MAX_FILE_SIZE = 25 * 1024 * 1024;
 
 const contactSchema = z
   .object({
@@ -94,19 +93,16 @@ function Contact() {
   }, [searchParams, setValue]);
 
   function handleFileChange(e) {
-    const selected = Array.from(e.target.files || []);
-    const valid = selected.filter((f) => f.size <= MAX_FILE_SIZE);
-    if (valid.length !== selected.length) {
-      toast.warning('Some files exceeded 25MB and were skipped.');
-    }
-    setFiles((prev) => {
-      const combined = [...prev, ...valid];
-      if (combined.length > 5) {
-        toast.warning('Maximum 5 files allowed. Extra files were skipped.');
-      }
-      return combined.slice(0, 5);
-    });
+    const picked = Array.from(e.target.files || []);
     e.target.value = '';
+    const { nextFiles, errorMessage } = processPickedAttachments(picked, files, {
+      maxCount: 5,
+      allowVideo: true,
+    });
+    if (errorMessage) {
+      toast.warning(errorMessage);
+    }
+    setFiles(nextFiles);
   }
 
   function removeFile(index) {
@@ -119,9 +115,11 @@ function Contact() {
       const attachmentPaths = [];
       let failedUploads = 0;
       for (const file of files) {
-        const ext = file.name.split('.').pop() || 'jpg';
+        const ext = (file.name?.split('.').pop() || 'jpg').toLowerCase();
         const path = `contact/${crypto.randomUUID()}.${ext}`;
-        const { error: uploadErr } = await supabase.storage.from('nyp-attachments').upload(path, file);
+        const { error: uploadErr } = await supabase.storage
+          .from('nyp-attachments')
+          .upload(path, file, { contentType: resolveUploadContentType(file) });
         if (!uploadErr) {
           attachmentPaths.push(path);
         } else {
@@ -497,7 +495,7 @@ function Contact() {
                     ref={fileInputRef}
                     type="file"
                     multiple
-                    accept="image/*,video/*"
+                    accept="image/*,.heic,.heif,video/*"
                     onChange={handleFileChange}
                     className="hidden"
                   />

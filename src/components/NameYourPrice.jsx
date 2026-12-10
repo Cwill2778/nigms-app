@@ -6,11 +6,11 @@ import { z } from 'zod';
 import { toast } from 'sonner';
 import { Paperclip, Check } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { processPickedAttachments, resolveUploadContentType } from '../utils/photoAttachments';
 import './NameYourPrice.css';
 
 const MIN_PRICE = 55;
 const MAX_PRICE = 2499;
-const MAX_FILE_SIZE = 25 * 1024 * 1024;
 
 const nypSchema = z.object({
   description: z.string().min(5, 'Please describe what you need done.'),
@@ -56,12 +56,16 @@ function NameYourPrice({ hideTitle = false }) {
   const watchPrice = watch('price');
 
   function handleFileChange(e) {
-    const selected = Array.from(e.target.files || []);
-    const valid = selected.filter((f) => f.size <= MAX_FILE_SIZE);
-    if (valid.length !== selected.length) {
-      toast.warning('Some files were too large and were ignored (Max 25MB).');
+    const picked = Array.from(e.target.files || []);
+    e.target.value = '';
+    const { nextFiles, errorMessage } = processPickedAttachments(picked, files, {
+      maxCount: 5,
+      allowVideo: true,
+    });
+    if (errorMessage) {
+      toast.warning(errorMessage);
     }
-    setFiles((prev) => [...prev, ...valid].slice(0, 5));
+    setFiles(nextFiles);
   }
 
   function removeFile(index) {
@@ -73,9 +77,11 @@ function NameYourPrice({ hideTitle = false }) {
     try {
       const attachmentPaths = [];
       for (const file of files) {
-        const ext = file.name.split('.').pop();
+        const ext = (file.name?.split('.').pop() || 'jpg').toLowerCase();
         const path = `${crypto.randomUUID()}.${ext}`;
-        const { error: uploadError } = await supabase.storage.from('nyp-attachments').upload(path, file);
+        const { error: uploadError } = await supabase.storage
+          .from('nyp-attachments')
+          .upload(path, file, { contentType: resolveUploadContentType(file) });
         if (!uploadError) attachmentPaths.push(path);
       }
 
@@ -210,7 +216,7 @@ function NameYourPrice({ hideTitle = false }) {
               <Paperclip className="w-4 h-4 text-brand-gold" />
               <span>Add Photo/Video</span>
             </button>
-            <input ref={fileInputRef} type="file" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime" onChange={handleFileChange} style={{ display: 'none' }} />
+            <input ref={fileInputRef} type="file" multiple accept="image/*,.heic,.heif,video/*" onChange={handleFileChange} style={{ display: 'none' }} />
             {files.length > 0 && <span className="nyp-file-count">{files.length} file{files.length > 1 ? 's' : ''} attached</span>}
           </div>
 
