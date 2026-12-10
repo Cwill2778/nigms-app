@@ -20,6 +20,7 @@ import { CustomerWorkOrdersTab } from '../components/admin/CustomerWorkOrdersTab
 import { CustomerPropertyHistoryTab } from '../components/admin/CustomerPropertyHistoryTab';
 import { ChargeClientModal } from '../components/admin/ChargeClientModal';
 import { LegacyWeeklyTimesheet } from '../components/admin/LegacyWeeklyTimesheet';
+import { WelcomeOnboardingModal } from '../components/WelcomeOnboardingModal';
 import { AdminMessagesMenu, AdminNotificationsMenu } from '../components/admin/AdminTopBarMenus';
 import { markAdminChatSeen } from '../utils/adminChatSync';
 import { SERVICE_ZONES, getZoneId } from '../config/serviceZones';
@@ -89,6 +90,8 @@ function Admin() {
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [selectedChatConvoId, setSelectedChatConvoId] = useState(null);
   const [focusCustomerId, setFocusCustomerId] = useState(null);
+  const [staffOnboardingDismissed, setStaffOnboardingDismissed] = useState(false);
+  const [savingStaffOnboarding, setSavingStaffOnboarding] = useState(false);
   const navMenuRef = useRef(null);
 
   const pathSegments = location.pathname.replace(/^\/admin\/?/, '').split('/').filter(Boolean);
@@ -100,6 +103,27 @@ function Admin() {
 
   function goToTab(nextTab, nextSubtab = '') {
     navigate(nextSubtab ? `/admin/${nextTab}/${nextSubtab}` : `/admin/${nextTab}`);
+  }
+
+  async function handleCompleteStaffOnboarding() {
+    const nowIso = new Date().toISOString();
+    setSavingStaffOnboarding(true);
+    setStaffOnboardingDismissed(true);
+    setAdminProfile((prev) => (prev ? { ...prev, onboarding_completed_at: nowIso } : prev));
+    try {
+      if (session?.user?.id) {
+        localStorage.setItem(`nips_staff_onboarding_${session.user.id}`, '1');
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    try {
+      await supabase.rpc('complete_staff_onboarding');
+    } catch (err) {
+      console.warn('complete_staff_onboarding warning:', err);
+    } finally {
+      setSavingStaffOnboarding(false);
+    }
   }
 
   async function fetchAdminProfile(user) {
@@ -121,6 +145,13 @@ function Admin() {
     }
 
     if (data && allowedRoles.includes((data.role || '').toLowerCase())) {
+      if (user?.user_metadata?.needs_password_setup === true && !data.password_set_at) {
+        setAdminProfile(data);
+        setIsAdminUser(false);
+        setAuthChecked(true);
+        navigate('/set-password', { replace: true });
+        return;
+      }
       setAdminProfile(data);
       setIsAdminUser(true);
       setAuthChecked(true);
@@ -682,6 +713,24 @@ function Admin() {
           </div>
         </div>
       </div>
+
+      <WelcomeOnboardingModal
+        open={(() => {
+          if (!isAdminUser || !adminProfile || adminProfile.onboarding_completed_at !== null || staffOnboardingDismissed) {
+            return false;
+          }
+          try {
+            return localStorage.getItem(`nips_staff_onboarding_${session?.user?.id}`) !== '1';
+          } catch {
+            return true;
+          }
+        })()}
+        variant="staff"
+        firstName={adminProfile?.first_name || ''}
+        role={adminProfile?.role || 'technician'}
+        saving={savingStaffOnboarding}
+        onComplete={handleCompleteStaffOnboarding}
+      />
     </div>
 
   );

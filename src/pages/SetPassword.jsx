@@ -196,14 +196,19 @@ export default function SetPassword() {
     try {
       const { data, error: updateError } = await supabase.auth.updateUser({
         password: newPassword,
+        data: { needs_password_setup: false },
       });
       if (updateError) throw updateError;
 
-      // Mark invite as active in admin_profiles (best-effort)
+      // Stamp password_set_at and mark invite active in admin_profiles (best-effort)
       try {
-        await supabase.rpc('complete_staff_invite');
+        await supabase.rpc('complete_staff_password_setup');
       } catch {
-        // Non-blocking if migration hasn't been applied yet
+        try {
+          await supabase.rpc('complete_staff_invite');
+        } catch {
+          // Non-blocking if migration hasn't been applied yet
+        }
       }
 
       setCompleted(true);
@@ -269,7 +274,7 @@ export default function SetPassword() {
                 </span>
               </div>
               <h1 className="text-2xl md:text-3xl text-brand-gold font-heading font-bold uppercase tracking-wider mb-2 text-center">
-                Welcome to Nailed It Property Solutions
+                Welcome to the Nailed It Team &mdash; Set Your Password
               </h1>
               <p className="text-[#CBD5E1] text-center mb-6 font-body text-sm">
                 Verify your email (<span className="text-white font-medium">{sessionUser.email}</span>) and set your password to get started.

@@ -29,6 +29,7 @@ import { toast } from 'sonner';
 import { SITE_CONFIG } from '../config/site';
 import logo from '../assets/logo.png';
 import { SkeletonCard, SkeletonText } from '../components/LoadingSkeleton';
+import { WelcomeOnboardingModal } from '../components/WelcomeOnboardingModal';
 import { MaintenanceTracker } from '../components/dashboard/MaintenanceTracker';
 import { MaintenanceVault } from '../components/dashboard/MaintenanceVault';
 import { SubscriptionManager } from '../components/dashboard/SubscriptionManager';
@@ -74,6 +75,8 @@ function Dashboard() {
   const [navMenuOpen, setNavMenuOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
+  const [onboardingDismissed, setOnboardingDismissed] = useState(false);
+  const [savingOnboarding, setSavingOnboarding] = useState(false);
   const accountMenuRef = useRef(null);
   const navMenuRef = useRef(null);
 
@@ -221,6 +224,27 @@ function Dashboard() {
   async function handleLogout() {
     await supabase.auth.signOut();
     navigate('/');
+  }
+
+  async function handleCompleteClientOnboarding() {
+    const nowIso = new Date().toISOString();
+    setSavingOnboarding(true);
+    setOnboardingDismissed(true);
+    setProfile((prev) => (prev ? { ...prev, onboarding_completed_at: nowIso } : prev));
+    try {
+      if (session?.user?.id) {
+        localStorage.setItem(`nips_client_onboarding_${session.user.id}`, '1');
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    try {
+      await supabase.rpc('complete_client_onboarding');
+    } catch (err) {
+      console.warn('complete_client_onboarding warning:', err);
+    } finally {
+      setSavingOnboarding(false);
+    }
   }
 
   if (loading) {
@@ -684,6 +708,24 @@ function Dashboard() {
         userId={session.user.id}
         defaultPropertyId={globalPropertyId}
         onCreated={() => loadData(session.user.id, session)}
+      />
+
+      <WelcomeOnboardingModal
+        open={(() => {
+          if (!session?.user?.id || !profile || profile.onboarding_completed_at !== null || onboardingDismissed) {
+            return false;
+          }
+          try {
+            return localStorage.getItem(`nips_client_onboarding_${session.user.id}`) !== '1';
+          } catch {
+            return true;
+          }
+        })()}
+        variant="client"
+        firstName={profile?.first_name || session?.user?.user_metadata?.first_name || ''}
+        accountNumber={profile?.account_number || ''}
+        saving={savingOnboarding}
+        onComplete={handleCompleteClientOnboarding}
       />
 
       {/* MOBILE 4-TAB BOTTOM BAR (< md) — portaled to body to escape page-fade-in transform */}

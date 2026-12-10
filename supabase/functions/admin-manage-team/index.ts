@@ -30,12 +30,17 @@ async function dispatchStaffInvite(params: {
     targetUser && (targetUser.email_confirmed_at || targetUser.confirmed_at)
   );
 
+  const inviteUserMetadata = {
+    ...userMetadata,
+    needs_password_setup: !isExistingConfirmed,
+  };
+
   // Sync metadata if user already exists
   if (targetUser) {
     await supabaseAdmin.auth.admin.updateUserById(targetUser.id, {
       user_metadata: {
         ...(targetUser.user_metadata || {}),
-        ...userMetadata,
+        ...inviteUserMetadata,
       },
     });
   }
@@ -56,7 +61,7 @@ async function dispatchStaffInvite(params: {
       email,
       {
         redirectTo,
-        data: userMetadata,
+        data: inviteUserMetadata,
       }
     );
 
@@ -75,7 +80,7 @@ async function dispatchStaffInvite(params: {
       email,
       options: {
         redirectTo,
-        data: userMetadata,
+        data: inviteUserMetadata,
       },
     });
 
