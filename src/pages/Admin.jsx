@@ -1144,19 +1144,54 @@ function TeamPanel({ currentAdmin, onSelfProfileUpdated }) {
     setLoading(false);
   }
 
+  async function invokeManageTeam(body) {
+    let { data: { session: activeSession } } = await supabase.auth.getSession();
+    if (!activeSession?.access_token) {
+      const { data: refreshed } = await supabase.auth.refreshSession();
+      activeSession = refreshed?.session || null;
+    }
+    const headers = activeSession?.access_token
+      ? { Authorization: `Bearer ${activeSession.access_token}` }
+      : undefined;
+
+    const { data, error } = await supabase.functions.invoke('admin-manage-team', {
+      body,
+      headers,
+    });
+
+    if (error) {
+      let detail = error.message || 'Edge Function error';
+      try {
+        const ctx = error.context;
+        if (ctx) {
+          const clone = typeof ctx.clone === 'function' ? ctx.clone() : ctx;
+          const parsed = typeof clone.json === 'function' ? await clone.json().catch(() => null) : null;
+          if (parsed?.error || parsed?.message) {
+            detail = parsed.error || parsed.message;
+          } else if (typeof ctx.text === 'function') {
+            const rawText = await ctx.text().catch(() => '');
+            if (rawText) detail = rawText;
+          }
+        }
+      } catch {
+        // Fallback to error.message
+      }
+      throw new Error(detail);
+    }
+
+    if (data?.error) throw new Error(data.error);
+    return data;
+  }
+
   async function updateRole(member, nextRole) {
     if (!isCallerAdmin || !member?.user_id) return;
     setActingUserId(member.user_id);
     try {
-      const { data, error } = await supabase.functions.invoke('admin-manage-team', {
-        body: {
-          action: 'update_role',
-          target_user_id: member.user_id,
-          role: nextRole,
-        },
+      await invokeManageTeam({
+        action: 'update_role',
+        target_user_id: member.user_id,
+        role: nextRole,
       });
-      if (error) throw error;
-      if (data?.error) throw new Error(data.error);
       toast.success(`Updated ${member.first_name || member.email} role to ${nextRole}.`);
       fetchAdmins();
     } catch (err) {
@@ -1170,14 +1205,10 @@ function TeamPanel({ currentAdmin, onSelfProfileUpdated }) {
     if (!isCallerAdmin || !member?.user_id) return;
     setActingUserId(member.user_id);
     try {
-      const { data, error } = await supabase.functions.invoke('admin-manage-team', {
-        body: {
-          action: 'revoke_member',
-          target_user_id: member.user_id,
-        },
+      await invokeManageTeam({
+        action: 'revoke_member',
+        target_user_id: member.user_id,
       });
-      if (error) throw error;
-      if (data?.error) throw new Error(data.error);
       toast.success(`Revoked access for ${member.first_name || member.email}.`);
       setRevokeTarget(null);
       fetchAdmins();
@@ -1192,14 +1223,10 @@ function TeamPanel({ currentAdmin, onSelfProfileUpdated }) {
     if (!isCallerAdmin || !member?.user_id) return;
     setActingUserId(member.user_id);
     try {
-      const { data, error } = await supabase.functions.invoke('admin-manage-team', {
-        body: {
-          action: 'restore_member',
-          target_user_id: member.user_id,
-        },
+      await invokeManageTeam({
+        action: 'restore_member',
+        target_user_id: member.user_id,
       });
-      if (error) throw error;
-      if (data?.error) throw new Error(data.error);
       toast.success(`Restored access for ${member.first_name || member.email}.`);
       fetchAdmins();
     } catch (err) {
@@ -1232,21 +1259,17 @@ function TeamPanel({ currentAdmin, onSelfProfileUpdated }) {
     }
     setSavingMemberEdit(true);
     try {
-      const { data, error } = await supabase.functions.invoke('admin-manage-team', {
-        body: {
-          action: 'update_member',
-          target_user_id: editingMember.user_id,
-          full_name: memberEditForm.full_name.trim(),
-          email: memberEditForm.email.trim(),
-          phone: memberEditForm.phone.trim() || null,
-          employee_id: memberEditForm.employee_id.trim() || null,
-          role: memberEditForm.role,
-          skills: memberEditForm.skills.trim(),
-          availability: memberEditForm.availability.trim(),
-        },
+      const data = await invokeManageTeam({
+        action: 'update_member',
+        target_user_id: editingMember.user_id,
+        full_name: memberEditForm.full_name.trim(),
+        email: memberEditForm.email.trim(),
+        phone: memberEditForm.phone.trim() || null,
+        employee_id: memberEditForm.employee_id.trim() || null,
+        role: memberEditForm.role,
+        skills: memberEditForm.skills.trim(),
+        availability: memberEditForm.availability.trim(),
       });
-      if (error) throw error;
-      if (data?.error) throw new Error(data.error);
 
       toast.success(`Updated profile for ${memberEditForm.full_name.trim()}.`);
       if (
@@ -1319,20 +1342,16 @@ function TeamPanel({ currentAdmin, onSelfProfileUpdated }) {
     setAddingStaff(true);
     setInviteResult(null);
     try {
-      const { data, error } = await supabase.functions.invoke('admin-manage-team', {
-        body: {
-          action: 'add_member',
-          first_name: staffForm.first_name.trim(),
-          last_name: staffForm.last_name.trim(),
-          full_name: `${staffForm.first_name.trim()} ${staffForm.last_name.trim()}`.trim(),
-          email: staffForm.email.trim(),
-          phone: staffForm.phone.trim() || null,
-          employee_id: staffForm.employee_id.trim() || null,
-          role: staffForm.role,
-        },
+      const data = await invokeManageTeam({
+        action: 'add_member',
+        first_name: staffForm.first_name.trim(),
+        last_name: staffForm.last_name.trim(),
+        full_name: `${staffForm.first_name.trim()} ${staffForm.last_name.trim()}`.trim(),
+        email: staffForm.email.trim(),
+        phone: staffForm.phone.trim() || null,
+        employee_id: staffForm.employee_id.trim() || null,
+        role: staffForm.role,
       });
-      if (error) throw error;
-      if (data?.error) throw new Error(data.error);
 
       const fullName = `${staffForm.first_name.trim()} ${staffForm.last_name.trim()}`.trim();
       const msg =
@@ -1362,14 +1381,10 @@ function TeamPanel({ currentAdmin, onSelfProfileUpdated }) {
     setActingUserId(member.user_id);
     setInviteResult(null);
     try {
-      const { data, error } = await supabase.functions.invoke('admin-manage-team', {
-        body: {
-          action: 'resend_invite',
-          target_user_id: member.user_id,
-        },
+      const data = await invokeManageTeam({
+        action: 'resend_invite',
+        target_user_id: member.user_id,
       });
-      if (error) throw error;
-      if (data?.error) throw new Error(data.error);
 
       const msg =
         data?.mode === 'invite_link_fallback'

@@ -75,6 +75,43 @@ async function dispatchStaffInvite(params: {
     }
 
     console.warn("inviteUserByEmail fallback to generateLink:", inviteErr?.message);
+
+    // Re-check if user already exists (e.g., race or beyond first page) before generateLink
+    const lateExisting = await findAuthUserByEmail(supabaseAdmin, email);
+    if (lateExisting) {
+      await supabaseAdmin.auth.admin.updateUserById(lateExisting.id, {
+        user_metadata: {
+          ...(lateExisting.user_metadata || {}),
+          ...inviteUserMetadata,
+        },
+      });
+      const lateConfirmed = Boolean(lateExisting.email_confirmed_at || lateExisting.confirmed_at);
+      if (lateConfirmed && !forceResend) {
+        return {
+          targetUser: lateExisting,
+          mode: "existing_user" as const,
+          inviteLink: null,
+          inviteStatus: "active" as const,
+        };
+      }
+      const { data: recoveryLink, error: recErr } = await supabaseAdmin.auth.admin.generateLink({
+        type: lateConfirmed ? "recovery" : "invite",
+        email,
+        options: {
+          redirectTo,
+          ...(lateConfirmed ? {} : { data: inviteUserMetadata }),
+        },
+      });
+      if (!recErr && recoveryLink?.user) {
+        return {
+          targetUser: recoveryLink.user,
+          mode: "invite_link_fallback" as const,
+          inviteLink: recoveryLink.properties?.action_link || null,
+          inviteStatus: lateConfirmed ? ("active" as const) : ("pending" as const),
+        };
+      }
+    }
+
     const { data: linkData, error: linkErr } = await supabaseAdmin.auth.admin.generateLink({
       type: "invite",
       email,
@@ -177,24 +214,31 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: "Missing authorization header" }, 401);
     }
 
-    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
-    const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
+    const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY") || "";
+    const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+    if (!supabaseUrl || !supabaseAnonKey || !supabaseServiceKey) {
+      return jsonResponse({ error: "Server configuration missing Supabase environment variables." }, 500);
+    }
 
     const supabaseUser = createClient(supabaseUrl, supabaseAnonKey, {
       global: { headers: { Authorization: authHeader } },
     });
     const { data: { user }, error: authErr } = await supabaseUser.auth.getUser();
     if (authErr || !user) {
-      return jsonResponse({ error: "Unauthorized" }, 401);
+      return jsonResponse({ error: authErr?.message || "Unauthorized: invalid or expired session." }, 401);
     }
 
     const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey);
-    const { data: callerProfile } = await supabaseAdmin
+    const { data: callerProfile, error: callerErr } = await supabaseAdmin
       .from("admin_profiles")
-      .select("id, user_id, role, is_active")
+      .select("*")
       .eq("user_id", user.id)
       .maybeSingle();
+
+    if (callerErr) {
+      return jsonResponse({ error: `Failed to verify admin profile: ${callerErr.message}` }, 500);
+    }
 
     if (
       !callerProfile ||
@@ -275,10 +319,24 @@ Deno.serve(async (req) => {
         .select("*")
         .single();
 
-      if (upsertErr && (upsertErr.message?.includes("phone") || upsertErr.message?.includes("invite_status") || upsertErr.message?.includes("invited_at"))) {
-        if (upsertErr.message?.includes("phone")) delete upsertPayload.phone;
-        if (upsertErr.message?.includes("invite_status")) delete upsertPayload.invite_status;
-        if (upsertErr.message?.includes("invited_at")) delete upsertPayload.invited_at;
+      const optionalCols = [
+        "phone",
+        "invite_status",
+        "invited_at",
+        "is_active",
+        "revoked_at",
+        "revoked_by",
+        "password_set_at",
+        "onboarding_completed_at",
+      ];
+      let attempts = 0;
+      while (upsertErr && attempts < optionalCols.length) {
+        const missingCol = optionalCols.find(
+          (col) => col in upsertPayload && upsertErr?.message?.includes(col)
+        );
+        if (!missingCol) break;
+        delete upsertPayload[missingCol];
+        attempts += 1;
         const retry = await supabaseAdmin
           .from("admin_profiles")
           .upsert(upsertPayload, { onConflict: "user_id" })
