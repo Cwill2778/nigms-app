@@ -430,15 +430,15 @@ export default function WinterFreezePrep() {
 
           {/* Call or Text Bar */}
           <div className="lg:col-span-4 space-y-5">
-            <div className="bg-white text-[#0A0A0A] rounded-2xl p-6 border-2 border-brand-gold shadow-2xl space-y-4">
+            <div className="bg-[#141414] text-white rounded-2xl p-6 border-2 border-brand-gold shadow-2xl space-y-4">
               <div>
-                <div className="text-xs font-extrabold uppercase tracking-[0.14em] text-[#8B6A2B]">
+                <div className="text-xs font-extrabold uppercase tracking-[0.14em] text-brand-gold">
                   Prefer to Book Directly?
                 </div>
-                <h3 className="font-heading text-xl sm:text-2xl font-black uppercase tracking-tight mt-1">
+                <h3 className="font-heading text-xl sm:text-2xl font-black uppercase tracking-tight mt-1 text-white">
                   CALL OR TEXT (706) 237-8184
                 </h3>
-                <p className="text-sm text-[#475569] font-medium mt-1">
+                <p className="text-sm text-[#CBD5E1] font-medium mt-1">
                   naileditpropertysolutions.com &bull; Rome &amp; Floyd County, GA
                 </p>
               </div>
@@ -446,13 +446,13 @@ export default function WinterFreezePrep() {
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2.5">
                 <a
                   href="tel:7062378184"
-                  className="min-h-[46px] inline-flex items-center justify-center gap-2 rounded-lg bg-[#0A0A0A] text-brand-gold font-bold text-sm uppercase tracking-wider px-4 py-3 hover:bg-[#1E293B] transition-colors"
+                  className="min-h-[46px] inline-flex items-center justify-center gap-2 rounded-lg gold-gradient text-[#0A0A0A] font-bold text-sm uppercase tracking-wider px-4 py-3 hover:opacity-90 transition-opacity"
                 >
                   <Phone className="w-4 h-4" /> Call (706) 237-8184
                 </a>
                 <a
                   href="sms:7062378184"
-                  className="min-h-[46px] inline-flex items-center justify-center gap-2 rounded-lg bg-brand-gold text-[#0A0A0A] font-bold text-sm uppercase tracking-wider px-4 py-3 hover:opacity-90 transition-opacity"
+                  className="min-h-[46px] inline-flex items-center justify-center gap-2 rounded-lg bg-[#0A0A0A] border border-brand-gold text-brand-gold font-bold text-sm uppercase tracking-wider px-4 py-3 hover:bg-brand-gold/10 transition-colors"
                 >
                   <MessageSquare className="w-4 h-4" /> Text (706) 237-8184
                 </a>

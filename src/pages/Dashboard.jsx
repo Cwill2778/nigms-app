@@ -29,6 +29,7 @@ import { toast } from 'sonner';
 import { SITE_CONFIG } from '../config/site';
 import logo from '../assets/logo.png';
 import { SkeletonCard, SkeletonText } from '../components/LoadingSkeleton';
+import { validateStrongPassword, PASSWORD_POLICY_HINT } from '../utils/passwordPolicy';
 import { WelcomeOnboardingModal } from '../components/WelcomeOnboardingModal';
 import { MaintenanceTracker } from '../components/dashboard/MaintenanceTracker';
 import { MaintenanceVault } from '../components/dashboard/MaintenanceVault';
@@ -1746,8 +1747,9 @@ function SettingsTab({ profile, userEmail, userId, onRefresh }) {
       toast.error('Please enter your current password.');
       return;
     }
-    if (newPassword.length < 8) {
-      toast.error('Password must be at least 8 characters long.');
+    const pwError = validateStrongPassword(newPassword);
+    if (pwError) {
+      toast.error(pwError);
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -1835,9 +1837,9 @@ function SettingsTab({ profile, userEmail, userId, onRefresh }) {
             <label className="block text-xs font-bold text-[#CBD5E1] uppercase tracking-wider mb-1">New Password</label>
             <input
               type="password"
-              minLength={8}
+              minLength={10}
               required
-              placeholder="At least 8 characters"
+              placeholder={PASSWORD_POLICY_HINT}
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
               className="w-full bg-[#111111] border border-white/15 rounded-lg p-2.5 text-sm text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold"
@@ -1847,7 +1849,7 @@ function SettingsTab({ profile, userEmail, userId, onRefresh }) {
             <label className="block text-xs font-bold text-[#CBD5E1] uppercase tracking-wider mb-1">Confirm New Password</label>
             <input
               type="password"
-              minLength={8}
+              minLength={10}
               required
               placeholder="Re-enter new password"
               value={confirmPassword}

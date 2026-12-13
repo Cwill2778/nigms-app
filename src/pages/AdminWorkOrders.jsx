@@ -6,6 +6,7 @@ import { DispatchCalendar } from '../components/admin/DispatchCalendar';
 import { WorkOrderFieldSheet } from '../components/admin/WorkOrderFieldSheet';
 import { UpcomingPmDuePanel } from '../components/admin/UpcomingPmDuePanel';
 import { formatPropertyAddress } from '../utils/propertyLabel';
+import { maskCompletedAccessNotes } from '../utils/accessMasking';
 
 const STATUS_COLORS = { pending: '#ff8a00', scheduled: '#2196f3', in_progress: '#9c27b0', completed: '#4caf50', cancelled: '#999', on_hold: '#ff9800' };
 const PRIORITY_COLORS = { routine: '#4caf50', important: '#2196f3', urgent: '#ff9800', emergency: '#f44336' };
@@ -92,10 +93,23 @@ export function WorkOrdersPanel() {
   }
 
   async function updateField(id, updates) {
-    await supabase.from('work_orders').update(updates).eq('id', id);
+    const nextUpdates = { ...updates };
+    if (String(nextUpdates.status || '').toLowerCase() === 'completed') {
+      const targetOrder = (selected?.id === id ? selected : orders.find((o) => o.id === id));
+      if (targetOrder?.description) {
+        nextUpdates.description = maskCompletedAccessNotes(targetOrder.description, 'completed');
+      }
+      if (targetOrder?.technician_notes) {
+        nextUpdates.technician_notes = maskCompletedAccessNotes(targetOrder.technician_notes, 'completed');
+      }
+    }
+    await supabase.from('work_orders').update(nextUpdates).eq('id', id);
     fetchOrders();
     if (selected && selected.id === id) {
-      setSelected((prev) => ({ ...prev, ...updates }));
+      setSelected((prev) => ({ ...prev, ...nextUpdates }));
+      if (nextUpdates.description !== undefined) {
+        setDetailDescription(nextUpdates.description);
+      }
     }
   }
 
@@ -112,7 +126,7 @@ export function WorkOrdersPanel() {
   function openDetail(wo) {
     setSelected(wo);
     setDetailTitle(wo.title || '');
-    setDetailDescription(wo.description || '');
+    setDetailDescription(maskCompletedAccessNotes(wo.description || '', wo.status));
     setView('detail');
   }
 

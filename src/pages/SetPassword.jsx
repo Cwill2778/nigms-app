@@ -4,6 +4,7 @@ import { Eye, EyeOff, CheckCircle2, AlertTriangle, ShieldCheck } from 'lucide-re
 import { toast } from 'sonner';
 import { supabase } from '../lib/supabase';
 import usePageMeta from '../hooks/usePageMeta';
+import { validateStrongPassword, PASSWORD_POLICY_HINT } from '../utils/passwordPolicy';
 
 export default function SetPassword() {
   usePageMeta(
@@ -183,8 +184,9 @@ export default function SetPassword() {
     e.preventDefault();
     setFormError('');
 
-    if (newPassword.length < 8) {
-      setFormError('Password must be at least 8 characters long.');
+    const pwError = validateStrongPassword(newPassword);
+    if (pwError) {
+      setFormError(pwError);
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -294,9 +296,9 @@ export default function SetPassword() {
                       type={showNewPassword ? 'text' : 'password'}
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
-                      placeholder="Minimum 8 characters"
+                      placeholder="Minimum 10 characters"
                       required
-                      minLength={8}
+                      minLength={10}
                       className="w-full bg-[#0A0A0A] border border-white/20 rounded-md px-4 py-3 pr-11 text-base text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold font-body"
                     />
                     <button
@@ -308,6 +310,7 @@ export default function SetPassword() {
                       {showNewPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                     </button>
                   </div>
+                  <p className="text-[11px] text-[#94A3B8] mt-1.5">{PASSWORD_POLICY_HINT}.</p>
                 </div>
 
                 <div>
@@ -325,7 +328,7 @@ export default function SetPassword() {
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       placeholder="Re-enter your password"
                       required
-                      minLength={8}
+                      minLength={10}
                       className="w-full bg-[#0A0A0A] border border-white/20 rounded-md px-4 py-3 pr-11 text-base text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold font-body"
                     />
                     <button

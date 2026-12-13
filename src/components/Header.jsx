@@ -93,7 +93,7 @@ function Header({ onMenuOpenChange }) {
             </nav>
 
             {/* Desktop Utility + Unified Primary CTA */}
-            <div className="hidden lg:flex items-center gap-4">
+            <div className="hidden lg:flex items-center gap-4 ml-6 xl:ml-8 pl-6 xl:pl-8 border-l border-white/15">
               {session ? (
                 <>
                   <Link
