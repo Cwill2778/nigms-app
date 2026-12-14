@@ -26,6 +26,9 @@ function AboutUs() {
             About Nailed It Property Solutions
           </h1>
           <div className="h-1 w-24 bg-brand-gold mx-auto mb-8"></div>
+          <p className="text-base sm:text-lg text-brand-gold font-heading font-bold uppercase tracking-wider mb-3">
+            Repairs You Don&apos;t Have to Babysit&mdash;and Proof You Can Keep.
+          </p>
           <p className="text-lg text-[#CBD5E1] max-w-3xl mx-auto leading-relaxed">
             Founded by Charles Willis, Nailed It Property Solutions LLC delivers dependable craftsmanship, upfront flat-rate pricing, and audit-grade service documentation for homeowners and landlords across Northwest Georgia.
           </p>

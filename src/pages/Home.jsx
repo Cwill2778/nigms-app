@@ -22,6 +22,7 @@ import NameYourPrice from '../components/NameYourPrice';
 import TestimonialCarousel from '../components/TestimonialCarousel';
 import QuickReviewForm from '../components/QuickReviewForm';
 import VaultShowcase from '../components/VaultShowcase';
+import HeroDealsCarousel from '../components/HeroDealsCarousel';
 import BeforeAfterGallery from '../components/BeforeAfterGallery';
 
 function Home() {
@@ -88,11 +89,17 @@ function Home() {
         <div className="absolute inset-0 bg-black/65"></div>
 
         <div className="relative z-10 max-w-5xl mx-auto flex flex-col items-center w-full">
+          <span className="inline-block text-[11px] sm:text-xs font-bold uppercase tracking-[0.22em] text-brand-gold bg-black/65 border border-brand-gold/40 px-4 py-1.5 rounded-full mb-3 sm:mb-4 backdrop-blur-sm">
+            Rome &amp; Floyd County, GA
+          </span>
           <h1 className="text-[1.65rem] sm:text-3xl md:text-4xl lg:text-[3.25rem] text-brand-gold font-heading font-bold uppercase tracking-wide leading-tight mb-3 md:mb-4 drop-shadow-2xl">
-            PREMIUM PROPERTY SOLUTIONS IN<br className="hidden sm:inline" /> ROME &amp; FLOYD COUNTY, GA
+            The Last Repair Number You&apos;ll Ever Save.
           </h1>
           <p className="text-sm sm:text-base md:text-lg text-white font-body font-medium mb-5 md:mb-8 tracking-wide drop-shadow-md max-w-2xl">
-            Keeping homes ready, repairs reliable, and property history protected.
+            Repairs You Don&apos;t Have to Babysit&mdash;and Proof You Can Keep.
+            <span className="block text-xs sm:text-sm text-[#CBD5E1] mt-1 font-normal">
+              Rome &amp; Floyd County home repairs, 90-day workmanship warranty &amp; verified Vault logs.
+            </span>
           </p>
 
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 sm:gap-4 w-full sm:w-auto">
@@ -131,6 +138,8 @@ function Home() {
               View Landlord &amp; Portfolio Solutions &rarr;
             </Link>
           </p>
+
+          <HeroDealsCarousel />
         </div>
       </section>
 
@@ -140,9 +149,14 @@ function Home() {
 
           {/* 4 CORE SERVICE CARDS */}
           <div>
-            <h2 className="text-center font-body font-bold text-sm uppercase tracking-[0.3em] mb-14 text-white">
-              COMPREHENSIVE PROPERTY CARE
-            </h2>
+            <div className="text-center mb-12">
+              <h2 className="font-body font-bold text-sm uppercase tracking-[0.3em] text-white">
+                COMPREHENSIVE PROPERTY CARE
+              </h2>
+              <p className="text-sm sm:text-base text-brand-gold font-heading font-bold uppercase tracking-wider mt-2">
+                Too Small for a General Contractor. Too Important to Cut Corners.
+              </p>
+            </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
               <Link to="/maintenance-plans" className="bg-[#111111] rounded-lg p-10 flex flex-col items-center text-center shadow-2xl relative overflow-hidden group border border-white/10 hover:border-brand-gold/50 transition-colors">

@@ -82,10 +82,18 @@ function Contact() {
   useEffect(() => {
     const plan = searchParams.get('plan');
     const interest = searchParams.get('interest');
+    const deal = searchParams.get('deal');
     if (interest === 'landlord') {
       setValue('message', "I'm a landlord interested in Portfolio Management. Please reach out with details.");
     } else if (interest === 'diagnostic') {
       setValue('message', 'I would like to schedule a $100 onsite diagnostic evaluation by Charles (100% credited toward completed work).');
+    }
+    if (deal === 'honey-do-149') {
+      setValue('message', 'I would like to book the 2-Hour "Honey-Do Knockout" — $149 Flat deal.');
+    } else if (deal === 'rescue-50') {
+      setValue('message', 'I would like to claim the $50 "Ghosted Contractor" Rescue Credit on my repair.');
+    } else if (deal === 'split-trip-25') {
+      setValue('message', 'I would like to book the "Split the Trip" Street Deal (Save $25 Each) with a neighbor.');
     }
     if (plan) {
       setValue('message', `I am interested in enrolling in ${plan}. Please contact me with next steps.`);
@@ -210,7 +218,7 @@ function Contact() {
                 Urgent leak, broken lock, or hazard? Call <span className="font-number text-brand-gold">{SITE_CONFIG.phoneDisplay}</span> now
               </h2>
               <p className="text-xs text-[#e2e8f0] mt-0.5">
-                Direct emergency callback within <span className="font-number font-bold">15 minutes</span> &mdash; please call instead of using the contact form for active emergencies.
+                The Last Repair Number You&apos;ll Ever Save &mdash; direct emergency callback within <span className="font-number font-bold">15 minutes</span>.
               </p>
             </div>
           </div>

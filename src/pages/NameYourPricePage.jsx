@@ -16,6 +16,9 @@ function NameYourPricePage() {
         <h1 className="text-4xl md:text-5xl font-heading font-bold uppercase tracking-wider text-white mt-4 mb-3">
           Name Your Price Tool
         </h1>
+        <p className="text-xs sm:text-sm font-heading font-bold uppercase tracking-wider text-brand-gold mb-2">
+          Too Small for a General Contractor. Too Important to Cut Corners.
+        </p>
         <p className="text-[#CBD5E1] max-w-xl mx-auto text-sm">
           No pushy sales calls, no surprise fees. Tell us what you need fixed and what fits your budget. We will review and respond with an honest confirmation or counter-offer.
         </p>

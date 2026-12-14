@@ -47,6 +47,9 @@ function Services() {
           Our Services
         </h1>
         <div className="h-1 w-24 bg-brand-gold mx-auto mb-6 md:mb-10"></div>
+        <p className="text-sm sm:text-base text-brand-gold font-heading font-bold uppercase tracking-wider mb-3">
+          Too Small for a General Contractor. Too Important to Cut Corners.
+        </p>
         <p className="text-base sm:text-xl text-[#CBD5E1] leading-relaxed max-w-3xl mx-auto mb-10 md:mb-16">
           Whether you need a quick fix, a major repair, or proactive maintenance, we&apos;ve got you covered. Select a service category below to learn more about how we can help protect your investment.
         </p>

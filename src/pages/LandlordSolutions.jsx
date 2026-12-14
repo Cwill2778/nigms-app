@@ -43,7 +43,7 @@ function LandlordSolutions() {
           </h1>
           <div className="h-1 w-24 bg-brand-gold mx-auto mb-6"></div>
           <p className="text-lg md:text-xl text-[#e2e8f0] max-w-2xl mx-auto">
-            Flat-rate rental make-ready turnovers, direct tenant repair dispatch, and audit-grade condition logs across Rome &amp; Floyd County.
+            Repairs You Don&apos;t Have to Babysit&mdash;and Proof You Can Keep. Flat-rate rental make-ready turnovers, direct tenant repair dispatch, and audit-grade condition logs across Rome &amp; Floyd County.
           </p>
         </div>
       </section>
