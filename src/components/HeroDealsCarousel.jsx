@@ -94,7 +94,7 @@ export default function HeroDealsCarousel() {
     if (paused || reducedMotion || deals.length <= 1) return undefined;
     const timer = setInterval(() => {
       setIndex((prev) => (prev + 1) % deals.length);
-    }, 7000);
+    }, 10000);
     return () => clearInterval(timer);
   }, [paused, reducedMotion, deals.length]);
 
@@ -125,7 +125,7 @@ export default function HeroDealsCarousel() {
       aria-roledescription="carousel"
       aria-label="Featured Property Care Deals"
     >
-      <div className="relative overflow-hidden bg-[#141414] border border-[#D4AF37]/30 rounded-xl px-4 py-3.5 sm:px-5 sm:py-4 shadow-xl text-left">
+      <div className="relative overflow-hidden bg-[#141414] rounded-xl px-4 py-3.5 sm:px-5 sm:py-4 shadow-xl text-left">
         {/* Card-Only Background Image Stack */}
         <div className="absolute inset-0 z-0 pointer-events-none" aria-hidden="true">
           {deals.map((deal, i) => {
