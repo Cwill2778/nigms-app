@@ -83,19 +83,19 @@ function Home() {
 
       {/* FULL-BLEED HERO SECTION */}
       <section
-        className="relative w-full min-h-[52vh] md:min-h-[64vh] flex flex-col items-center justify-center bg-cover bg-center text-center px-4 py-8 md:py-12"
+        className="relative w-full flex flex-col items-center justify-center bg-cover bg-center text-center px-4 pt-10 pb-8 md:pt-12 md:pb-10"
         style={{ backgroundImage: `url(${heroImage})` }}
       >
         <div className="absolute inset-0 bg-black/65"></div>
 
         <div className="relative z-10 max-w-5xl mx-auto flex flex-col items-center w-full">
-          <span className="inline-block text-[11px] sm:text-xs font-bold uppercase tracking-[0.22em] text-brand-gold bg-black/65 border border-brand-gold/40 px-4 py-1.5 rounded-full mb-3 sm:mb-4 backdrop-blur-sm">
+          <span className="inline-block text-[11px] sm:text-xs font-bold uppercase tracking-[0.22em] text-brand-gold bg-black/65 border border-brand-gold/40 px-4 py-1 rounded-full mb-2.5 sm:mb-3 backdrop-blur-sm">
             Rome &amp; Floyd County, GA
           </span>
-          <h1 className="text-[1.65rem] sm:text-3xl md:text-4xl lg:text-[3.25rem] text-brand-gold font-heading font-bold uppercase tracking-wide leading-tight mb-3 md:mb-4 drop-shadow-2xl">
+          <h1 className="text-[1.65rem] sm:text-3xl md:text-4xl lg:text-[3.1rem] text-brand-gold font-heading font-bold uppercase tracking-wide leading-tight mb-2.5 md:mb-3 drop-shadow-2xl">
             The Last Repair Number You&apos;ll Ever Save.
           </h1>
-          <p className="text-sm sm:text-base md:text-lg text-white font-body font-medium mb-5 md:mb-8 tracking-wide drop-shadow-md max-w-2xl">
+          <p className="text-sm sm:text-base md:text-lg text-white font-body font-medium mb-4 md:mb-6 tracking-wide drop-shadow-md max-w-2xl">
             Repairs You Don&apos;t Have to Babysit&mdash;and Proof You Can Keep.
             <span className="block text-xs sm:text-sm text-[#CBD5E1] mt-1 font-normal">
               Rome &amp; Floyd County home repairs, 90-day workmanship warranty &amp; verified Vault logs.
@@ -120,7 +120,7 @@ function Home() {
             </Link>
           </div>
 
-          <div className="mt-4 sm:mt-5 flex flex-wrap items-center justify-center gap-2 text-[11px] sm:text-xs text-[#e2e8f0] font-body font-number">
+          <div className="mt-3.5 sm:mt-4 flex flex-wrap items-center justify-center gap-2 text-[11px] sm:text-xs text-[#e2e8f0] font-body font-number">
             <span className="bg-black/60 border border-white/15 px-3 py-1 rounded-full backdrop-blur-sm">
               $100 Diagnostic Credited Within 30 Days
             </span>
@@ -132,19 +132,24 @@ function Home() {
             </span>
           </div>
 
-          <p className="mt-4 text-xs sm:text-sm text-[#CBD5E1] font-body">
+          <p className="mt-3 text-xs sm:text-sm text-[#CBD5E1] font-body">
             Own rentals or investment properties?{' '}
             <Link to="/landlords" className="text-brand-gold hover:underline font-semibold whitespace-nowrap">
               View Landlord &amp; Portfolio Solutions &rarr;
             </Link>
           </p>
+        </div>
+      </section>
 
+      {/* STANDOUT DEALS CAROUSEL BAND */}
+      <section aria-label="Featured Property Care Deals" className="relative z-20 bg-[#0A0A0A] pt-1 pb-6 md:pt-2 md:pb-8 px-4 border-b border-white/5">
+        <div className="max-w-[1400px] mx-auto flex justify-center">
           <HeroDealsCarousel />
         </div>
       </section>
 
       {/* MAIN BODY SECTION */}
-      <section className="relative z-20 py-12 md:py-20 px-4 bg-[#0A0A0A]">
+      <section className="relative z-20 pt-8 pb-12 md:pt-12 md:pb-20 px-4 bg-[#0A0A0A]">
         <div className="max-w-[1400px] mx-auto space-y-16 md:space-y-24">
 
           {/* 4 CORE SERVICE CARDS */}
