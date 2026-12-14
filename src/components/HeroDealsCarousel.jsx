@@ -13,6 +13,7 @@ export const HERO_DEALS = [
       'Knock out nagging punch-list fixes in one visit (hardware, doors, caulking, fixtures; materials separate).',
     ctaLabel: 'Book Your 2-Hour Slot',
     to: '/contact?deal=honey-do-149#estimate-form',
+    bgImage: '/images/hero-deals/honey-do-149.jpg',
   },
   {
     id: 'rescue-50',
@@ -23,9 +24,10 @@ export const HERO_DEALS = [
       'Previous contractor no-showed or left a job unfinished? Take $50 off your first repair with Nailed It.',
     ctaLabel: 'Claim Rescue Credit',
     to: '/contact?deal=rescue-50#estimate-form',
+    bgImage: '/images/hero-deals/rescue-50.jpg',
   },
   {
-    id: 'vault-registry-bonus',
+    id: 'vault-bonus-200',
     active: true,
     badge: 'THE VAULT BONUS',
     title: 'Free 5-Appliance Vault Registry',
@@ -33,6 +35,7 @@ export const HERO_DEALS = [
       "Spend $200+ on any repair and we'll log 5 major appliances (model, serial & warranty info) into your Property Vault free.",
     ctaLabel: 'Request Free Photo Estimate',
     to: '/name-your-price',
+    bgImage: '/images/hero-deals/vault-bonus-200.jpg',
   },
   {
     id: 'split-trip-25',
@@ -43,6 +46,7 @@ export const HERO_DEALS = [
       'Book the same day as a neighbor on your street or subdivision and both homes save $25.',
     ctaLabel: 'Book With a Neighbor',
     to: '/contact?deal=split-trip-25#estimate-form',
+    bgImage: '/images/hero-deals/split-trip-25.jpg',
   },
   {
     id: 'labor-pack-bonus',
@@ -53,9 +57,10 @@ export const HERO_DEALS = [
       'Lock in discounted skilled labor rates—banked hours never expire and track live in your Client Portal.',
     ctaLabel: 'View Labor Packs & Plans',
     to: '/plans',
+    bgImage: '/images/hero-deals/labor-pack-bonus.jpg',
   },
   {
-    id: 'landlord-turnover-48h',
+    id: 'turnover-48hr',
     active: true,
     badge: 'FOR LANDLORDS',
     title: '48-Hour Turnover Guarantee',
@@ -63,10 +68,11 @@ export const HERO_DEALS = [
       'If a scheduled make-ready misses its agreed handoff window, get a $100 credit toward your next turnover.',
     ctaLabel: 'Explore Landlord Solutions',
     to: '/landlords',
+    bgImage: '/images/hero-deals/turnover-48hr.jpg',
   },
 ];
 
-export default function HeroDealsCarousel() {
+export default function HeroDealsCarousel({ onActiveDealChange }) {
   const deals = HERO_DEALS.filter((d) => d.active !== false);
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -91,9 +97,16 @@ export default function HeroDealsCarousel() {
     return () => clearInterval(timer);
   }, [paused, reducedMotion, deals.length]);
 
-  if (deals.length === 0) return null;
+  const currentIndex = deals.length > 0 ? index % deals.length : 0;
+  const current = deals[currentIndex] || null;
 
-  const current = deals[index % deals.length];
+  useEffect(() => {
+    if (current) {
+      onActiveDealChange?.(current, currentIndex);
+    }
+  }, [current, currentIndex, onActiveDealChange]);
+
+  if (deals.length === 0 || !current) return null;
 
   function handlePrev() {
     setIndex((prev) => (prev - 1 + deals.length) % deals.length);

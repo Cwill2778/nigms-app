@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import {
   CalendarCheck,
@@ -22,7 +22,7 @@ import NameYourPrice from '../components/NameYourPrice';
 import TestimonialCarousel from '../components/TestimonialCarousel';
 import QuickReviewForm from '../components/QuickReviewForm';
 import VaultShowcase from '../components/VaultShowcase';
-import HeroDealsCarousel from '../components/HeroDealsCarousel';
+import HeroDealsCarousel, { HERO_DEALS } from '../components/HeroDealsCarousel';
 import BeforeAfterGallery from '../components/BeforeAfterGallery';
 
 function Home() {
@@ -34,6 +34,26 @@ function Home() {
 
   const reviewsSectionRef = useRef(null);
   const [showReviewPrompt, setShowReviewPrompt] = useState(false);
+  const [activeDealIndex, setActiveDealIndex] = useState(0);
+  const [brokenBgIds, setBrokenBgIds] = useState({});
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return false;
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return undefined;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = (e) => setPrefersReducedMotion(e.matches);
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
+
+  const handleActiveDealChange = useCallback((_deal, idx) => {
+    setActiveDealIndex(idx);
+  }, []);
+
+  const activeHeroDeals = HERO_DEALS.filter((d) => d.active !== false);
 
   useEffect(() => {
     try {
@@ -83,12 +103,37 @@ function Home() {
 
       {/* FULL-BLEED HERO SECTION */}
       <section
-        className="relative w-full min-h-[52vh] md:min-h-[64vh] flex flex-col items-center justify-center bg-cover bg-center text-center px-4 py-8 md:py-12"
-        style={{ backgroundImage: `url(${heroImage})` }}
+        className="relative overflow-hidden w-full min-h-[52vh] md:min-h-[64vh] flex flex-col items-center justify-center bg-[#0A0A0A] text-center px-4 py-8 md:py-12"
+        style={{ backgroundImage: `url(${heroImage})`, backgroundSize: 'cover', backgroundPosition: 'center' }}
       >
-        <div className="absolute inset-0 bg-black/65"></div>
+        {/* Crossfading Deal Background Image Stack */}
+        <div className="absolute inset-0 z-0 pointer-events-none" aria-hidden="true">
+          {activeHeroDeals.map((deal, idx) => {
+            if (!deal.bgImage || brokenBgIds[deal.id]) return null;
+            const isActive = idx === (activeDealIndex % activeHeroDeals.length);
+            return (
+              <img
+                key={deal.id}
+                src={deal.bgImage}
+                alt=""
+                loading={idx === 0 ? 'eager' : 'lazy'}
+                fetchPriority={idx === 0 ? 'high' : undefined}
+                onError={() => setBrokenBgIds((prev) => ({ ...prev, [deal.id]: true }))}
+                className={`absolute inset-0 w-full h-full object-cover object-center ${
+                  prefersReducedMotion ? '' : 'transition-opacity duration-1000 ease-in-out'
+                } ${isActive ? 'opacity-100' : 'opacity-0'}`}
+              />
+            );
+          })}
+        </div>
 
-        <div className="relative z-10 max-w-5xl mx-auto flex flex-col items-center w-full">
+        {/* Dark Charcoal Readability Scrim */}
+        <div
+          className="absolute inset-0 z-10 pointer-events-none bg-gradient-to-b from-[#0A0A0A]/80 via-[#0A0A0A]/65 to-[#0A0A0A]/90"
+          aria-hidden="true"
+        />
+
+        <div className="relative z-20 max-w-5xl mx-auto flex flex-col items-center w-full">
           <span className="inline-block text-[11px] sm:text-xs font-bold uppercase tracking-[0.22em] text-brand-gold bg-black/65 border border-brand-gold/40 px-4 py-1.5 rounded-full mb-3 sm:mb-4 backdrop-blur-sm">
             Rome &amp; Floyd County, GA
           </span>
@@ -139,7 +184,7 @@ function Home() {
             </Link>
           </p>
 
-          <HeroDealsCarousel />
+          <HeroDealsCarousel onActiveDealChange={handleActiveDealChange} />
         </div>
       </section>
 
