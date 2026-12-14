@@ -8,6 +8,7 @@ export const HERO_DEALS = [
     id: 'honey-do-149',
     active: true,
     badge: 'POPULAR PICK',
+    code: 'KNOCKOUT',
     title: '2-Hour "Honey-Do Knockout" — $149 Flat',
     description:
       'Knock out nagging punch-list fixes in one visit (hardware, doors, caulking, fixtures; materials separate).',
@@ -19,6 +20,7 @@ export const HERO_DEALS = [
     id: 'rescue-50',
     active: true,
     badge: 'NO-GHOSTING GUARANTEE',
+    code: 'RESCUE50',
     title: '$50 "Ghosted Contractor" Rescue Credit',
     description:
       'Previous contractor no-showed or left a job unfinished? Take $50 off your first repair with Nailed It.',
@@ -30,6 +32,7 @@ export const HERO_DEALS = [
     id: 'vault-bonus-200',
     active: true,
     badge: 'THE VAULT BONUS',
+    code: 'VAULT5',
     title: 'Free 5-Appliance Vault Registry',
     description:
       "Spend $200+ on any repair and we'll log 5 major appliances (model, serial & warranty info) into your Property Vault free.",
@@ -41,6 +44,7 @@ export const HERO_DEALS = [
     id: 'split-trip-25',
     active: true,
     badge: 'NEIGHBORHOOD SPECIAL',
+    code: 'SPLIT25',
     title: '"Split the Trip" Street Deal — Save $25 Each',
     description:
       'Book the same day as a neighbor on your street or subdivision and both homes save $25.',
@@ -52,6 +56,7 @@ export const HERO_DEALS = [
     id: 'labor-pack-bonus',
     active: true,
     badge: 'PREPAID LABOR BONUS',
+    code: 'BONUSHR',
     title: 'Get 1 Free Bonus Hour on 5-Hr & 10-Hr Labor Packs',
     description:
       'Lock in discounted skilled labor rates—banked hours never expire and track live in your Client Portal.',
@@ -63,6 +68,7 @@ export const HERO_DEALS = [
     id: 'turnover-48hr',
     active: true,
     badge: 'FOR LANDLORDS',
+    code: '48HR',
     title: '48-Hour Turnover Guarantee',
     description:
       'If a scheduled make-ready misses its agreed handoff window, get a $100 credit toward your next turnover.',
@@ -113,7 +119,7 @@ export default function HeroDealsCarousel() {
 
   return (
     <div
-      className="w-full max-w-2xl mt-5 sm:mt-6"
+      className="w-full max-w-4xl mt-3 sm:mt-4"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
@@ -125,7 +131,7 @@ export default function HeroDealsCarousel() {
       aria-roledescription="carousel"
       aria-label="Featured Property Care Deals"
     >
-      <div className="relative overflow-hidden bg-[#141414] rounded-xl px-4 py-3.5 sm:px-5 sm:py-4 shadow-xl text-left">
+      <div className="relative overflow-hidden bg-[#141414] rounded-2xl border border-[#D4AF37]/40 shadow-[0_12px_36px_rgba(0,0,0,0.65)] px-5 py-5 sm:px-7 sm:py-6 text-left min-h-[230px] md:min-h-[215px] flex flex-col justify-between">
         {/* Card-Only Background Image Stack */}
         <div className="absolute inset-0 z-0 pointer-events-none" aria-hidden="true">
           {deals.map((deal, i) => {
@@ -146,45 +152,48 @@ export default function HeroDealsCarousel() {
           })}
         </div>
 
-        {/* Card-Only Dark Readability Scrim */}
+        {/* Directional Dark Readability Scrim */}
         <div
-          className="absolute inset-0 z-10 pointer-events-none bg-[#0A0A0A]/80 sm:bg-gradient-to-r sm:from-[#0A0A0A]/90 sm:via-[#0A0A0A]/75 sm:to-[#0A0A0A]/65"
+          className="absolute inset-0 z-10 pointer-events-none bg-gradient-to-t from-[#0A0A0A]/92 via-[#0A0A0A]/70 to-[#0A0A0A]/35 md:bg-gradient-to-r md:from-[#0A0A0A]/92 md:via-[#0A0A0A]/60 md:to-[#0A0A0A]/20"
           aria-hidden="true"
         />
 
-        <div className="relative z-20">
+        <div className="relative z-20 flex-1 flex flex-col justify-between">
           <div
             key={current.id}
-            className="min-h-[84px] sm:min-h-[76px] flex flex-col justify-between transition-opacity duration-500"
+            className="flex flex-col md:flex-row md:items-center md:justify-between gap-5 transition-opacity duration-500"
           >
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-              <div className="space-y-1 min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/40">
-                    {current.badge}
+            <div className="max-w-xl min-w-0">
+              <div className="flex flex-wrap items-center gap-2.5 mb-2.5">
+                <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/45">
+                  {current.badge}
+                </span>
+                {current.code && (
+                  <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-[#0A0A0A]/75 text-neutral-200 border border-white/15">
+                    Code: {current.code}
                   </span>
-                  <h2 className="text-sm sm:text-base font-heading font-bold text-white tracking-wide m-0">
-                    {current.title}
-                  </h2>
-                </div>
-                <p className="text-xs text-[#CBD5E1] leading-snug m-0 line-clamp-2 sm:line-clamp-1">
-                  {current.description}
-                </p>
+                )}
               </div>
-
-              <Link
-                to={current.to}
-                className="shrink-0 inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-[#D4AF37] hover:text-white transition-colors whitespace-nowrap pt-1 sm:pt-0"
-              >
-                <span>{current.ctaLabel}</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
+              <h2 className="font-serif font-heading text-xl md:text-2xl font-semibold text-white leading-snug mb-1.5">
+                {current.title}
+              </h2>
+              <p className="text-sm md:text-[15px] text-neutral-200 leading-relaxed m-0">
+                {current.description}
+              </p>
             </div>
+
+            <Link
+              to={current.to}
+              className="inline-flex items-center justify-center gap-2 rounded-full border border-[#D4AF37]/75 bg-[#0A0A0A]/75 backdrop-blur-sm px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-[#D4AF37] hover:bg-[#D4AF37] hover:text-[#0A0A0A] transition shrink-0 self-start md:self-center whitespace-nowrap"
+            >
+              <span>{current.ctaLabel}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
           </div>
 
-          {/* Controls: Prev/Next + Dots */}
+          {/* Bottom Controls Bar */}
           {deals.length > 1 && (
-            <div className="flex items-center justify-between gap-2 mt-2.5 pt-2 border-t border-white/15">
+            <div className="pt-3.5 mt-4 border-t border-white/10 flex items-center justify-between">
               <div className="flex items-center gap-1.5" role="tablist" aria-label="Select deal">
                 {deals.map((d, i) => {
                   const isActive = i === currentIndex;
@@ -203,22 +212,22 @@ export default function HeroDealsCarousel() {
                   );
                 })}
               </div>
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={handlePrev}
                   aria-label="Previous deal"
-                  className="w-7 h-7 inline-flex items-center justify-center rounded-md bg-white/10 hover:bg-white/15 text-[#CBD5E1] hover:text-[#D4AF37] transition-colors cursor-pointer"
+                  className="w-8 h-8 inline-flex items-center justify-center bg-[#0A0A0A]/70 border border-white/15 hover:border-[#D4AF37]/60 text-white rounded-lg transition-colors cursor-pointer"
                 >
-                  <ChevronLeft className="w-3.5 h-3.5" />
+                  <ChevronLeft className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
                   onClick={handleNext}
                   aria-label="Next deal"
-                  className="w-7 h-7 inline-flex items-center justify-center rounded-md bg-white/10 hover:bg-white/15 text-[#CBD5E1] hover:text-[#D4AF37] transition-colors cursor-pointer"
+                  className="w-8 h-8 inline-flex items-center justify-center bg-[#0A0A0A]/70 border border-white/15 hover:border-[#D4AF37]/60 text-white rounded-lg transition-colors cursor-pointer"
                 >
-                  <ChevronRight className="w-3.5 h-3.5" />
+                  <ChevronRight className="w-4 h-4" />
                 </button>
               </div>
             </div>
