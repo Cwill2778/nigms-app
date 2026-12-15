@@ -4,7 +4,7 @@ import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { toast } from 'sonner';
-import { Paperclip, Check } from 'lucide-react';
+import { Paperclip, Check, Lock } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { processPickedAttachments, resolveUploadContentType } from '../utils/photoAttachments';
 import { sanitizeAndWatermarkImage } from '../utils/imageSanitizer';
@@ -226,6 +226,10 @@ function NameYourPrice({ hideTitle = false }) {
             <input ref={fileInputRef} type="file" multiple accept="image/*,.heic,.heif,video/*" onChange={handleFileChange} style={{ display: 'none' }} />
             {files.length > 0 && <span className="nyp-file-count">{files.length} file{files.length > 1 ? 's' : ''} attached</span>}
           </div>
+          <p className="flex items-center gap-1.5 text-[11px] text-[#94A3B8] -mt-1 mb-2 leading-snug">
+            <Lock className="w-3.5 h-3.5 text-brand-gold shrink-0" />
+            <span>Privacy protected: hidden GPS location and camera metadata are automatically stripped from your photos before upload.</span>
+          </p>
 
           {files.length > 0 && (
             <div className="nyp-file-list">

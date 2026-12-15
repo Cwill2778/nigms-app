@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
-import { Wrench, Upload, X, AlertTriangle, Image as ImageIcon } from 'lucide-react';
+import { Wrench, Upload, X, AlertTriangle, Image as ImageIcon, Lock } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 import { formatPropertyAddress } from '../../utils/propertyLabel';
@@ -233,6 +233,10 @@ export function RequestRepairModal({
                 placeholder="e.g. Lockbox 1234, dog inside"
                 className="w-full bg-[#0A0A0A] border border-white/15 rounded-lg p-2.5 text-sm text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold"
               />
+              <p className="mt-1 flex items-center gap-1.5 text-[11px] text-[#94A3B8] leading-snug">
+                <Lock className="w-3 h-3 text-brand-gold shrink-0" />
+                <span>Restricted to active dispatch and automatically hidden once your job is completed.</span>
+              </p>
             </div>
           </div>
 
@@ -313,6 +317,10 @@ export function RequestRepairModal({
               onChange={handleFileChange}
               className="hidden"
             />
+            <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-[#94A3B8] leading-snug">
+              <Lock className="w-3.5 h-3.5 text-brand-gold shrink-0" />
+              <span>Privacy protected: hidden GPS location and camera metadata are automatically stripped from your photos before upload.</span>
+            </p>
             {fileError && (
               <p className="text-xs text-red-400 mt-1.5" role="alert">
                 {fileError}

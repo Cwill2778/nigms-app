@@ -87,8 +87,24 @@ function Privacy() {
           </p>
         </div>
 
+        <div id="security" className="scroll-mt-24 space-y-3">
+          <h2 className="text-xl font-heading font-bold uppercase text-brand-gold mb-3">8. Data Security, Photo Privacy &amp; Access Controls</h2>
+          <p>
+            <strong className="text-white">Automatic Photo Metadata Scrubbing:</strong> Every image uploaded through our public estimate forms, the Client Portal, or technician service logs is automatically stripped of hidden EXIF, GPS location coordinates, and camera/device metadata before storage. Private client-uploaded photos are tagged internally for account matching only and are never published publicly.
+          </p>
+          <p>
+            <strong className="text-white">Private Storage, Expiring Links &amp; Access Auditing:</strong> Client home photos, diagnostic uploads, and Vault records are stored in private, access-controlled storage, viewed only through temporary expiring links, and monitored with internal access logging to guard against unauthorized viewing.
+          </p>
+          <p>
+            <strong className="text-white">Gate &amp; Property Access Code Minimization:</strong> Gate codes, lockbox details, and entry instructions are restricted to active service dispatch and are automatically hidden once a work order is completed.
+          </p>
+          <p>
+            <strong className="text-white">Encryption, Passwords &amp; Payment Isolation:</strong> All traffic is protected by sitewide HTTPS encryption, strong password requirements, self-serve account and data deletion options in Settings, and Stripe-only payment processing—Nailed It Property Solutions LLC never sees or stores your payment card numbers.
+          </p>
+        </div>
+
         <div>
-          <h2 className="text-xl font-heading font-bold uppercase text-brand-gold mb-3">8. Contact Our Team</h2>
+          <h2 className="text-xl font-heading font-bold uppercase text-brand-gold mb-3">9. Contact Our Team</h2>
           <p className="text-xs text-[#CBD5E1] font-number">
             Nailed It Property Solutions LLC<br />
             {SITE_CONFIG.addressDisplay} &bull; {SITE_CONFIG.serviceArea}<br />

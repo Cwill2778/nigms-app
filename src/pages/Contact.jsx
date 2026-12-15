@@ -16,6 +16,7 @@ import {
   Award,
   SlidersHorizontal,
   X,
+  Lock,
 } from 'lucide-react';
 import useScrollToTop from '../hooks/useScrollToTop';
 import usePageMeta from '../hooks/usePageMeta';
@@ -608,6 +609,10 @@ function Contact() {
                     onChange={handleFileChange}
                     className="hidden"
                   />
+                  <p className="mt-2 flex items-center gap-1.5 text-[11px] text-[#94A3B8]">
+                    <Lock className="w-3.5 h-3.5 text-brand-gold shrink-0" />
+                    <span>Privacy protected: hidden GPS location and camera metadata are automatically stripped from your photos before upload.</span>
+                  </p>
 
                   {files.length > 0 && (
                     <div className="flex flex-wrap gap-2 mt-3">

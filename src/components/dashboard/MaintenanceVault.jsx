@@ -143,6 +143,9 @@ export function MaintenanceVault({ properties = [], userProfile }) {
           <p className="text-sm text-[#a0a0a0] mt-1">
             Certified, unassailable property care history for home sales, refinancing, and insurance validation. Your Property Vault &amp; photos are private to your account.
           </p>
+          <p className="text-[11px] font-mono text-brand-gold/90 mt-2 tracking-wide">
+            Private Vault &bull; Expiring Access Links &bull; Timestamped Proof of Work
+          </p>
         </div>
 
         {/* EXPORT ACTION BUTTONS */}

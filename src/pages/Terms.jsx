@@ -177,6 +177,17 @@ function Terms() {
               The client (or listed Authorized Contact / Co-Owner) warrants that they have full legal authority to grant property entry and approve maintenance work, agrees to secure all pets during scheduled visits, and consents to before-and-after project photography for your private Property Vault dossier. Any public marketing use of project photos requires separate permission or may be opted out at any time by emailing{' '}
               <a href={`mailto:${SITE_CONFIG.email}`} className="text-brand-gold hover:underline">{SITE_CONFIG.email}</a>.
             </p>
+            <div className="pt-4 border-t border-white/10">
+              <h3 className="text-base md:text-lg font-heading font-bold uppercase tracking-wide text-brand-gold mb-2">
+                Verified Proof-of-Work &amp; Private Client Media
+              </h3>
+              <p className="mb-3">
+                Proof-of-work photos uploaded by Nailed It Property Solutions technicians to a client&apos;s Vault carry burned-in Eastern Time (<span className="font-number">MM/DD/YY @ HH:MM</span>) and Technician Employee ID verification stamps—with all hidden GPS and device metadata removed—to preserve record integrity for warranty claims, insurance documentation, and certified property dossiers.
+              </p>
+              <p>
+                Client-submitted repair and diagnostic photos remain strictly private to the client&apos;s account and internal dispatch, and are never used for public marketing without explicit client permission.
+              </p>
+            </div>
           </div>
         </section>
 
