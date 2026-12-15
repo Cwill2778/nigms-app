@@ -89,10 +89,6 @@ function Home() {
         <div className="absolute inset-0 bg-gradient-to-b from-black/75 via-black/65 to-[#0A0A0A]"></div>
 
         <div className="relative z-10 max-w-5xl mx-auto flex flex-col items-center w-full">
-          <span className="inline-block text-[11px] sm:text-xs font-bold uppercase tracking-[0.22em] text-brand-gold bg-black/70 border border-brand-gold/40 px-4 py-1.5 rounded-full mb-3.5 backdrop-blur-sm">
-            Rome &amp; Floyd County, GA &bull; $3M Insured
-          </span>
-
           <h1 className="max-w-4xl text-balance text-[1.65rem] sm:text-3xl md:text-4xl lg:text-[3.1rem] text-brand-gold font-heading font-bold uppercase tracking-wide leading-tight mb-3 md:mb-4 drop-shadow-2xl">
             The Last Repair Number <br className="hidden sm:inline" />You&apos;ll Ever Save.
           </h1>
@@ -280,7 +276,17 @@ function Home() {
                 {
                   label: 'Protection',
                   typical: 'Often uninsured or cash-only',
-                  ours: 'Registered Georgia LLC with $3M Liability + E&O (COI available on request).',
+                  ours: (
+                    <>
+                      $1M General Liability + Contractors E&amp;O Insured.{' '}
+                      <a
+                        href="mailto:info@naileditpropertysolutions.com?subject=Certificate%20of%20Insurance%20(COI)%20Request"
+                        className="text-brand-gold hover:underline font-semibold inline"
+                      >
+                        Request Instant COI &rarr;
+                      </a>
+                    </>
+                  ),
                 },
               ].map((row) => (
                 <div key={row.label} className="bg-[#0A0A0A] border border-white/10 rounded-xl p-4 space-y-2">
@@ -333,7 +339,13 @@ function Home() {
                     <td className="py-4 px-5 font-heading font-bold text-white uppercase tracking-wide text-xs">Protection</td>
                     <td className="py-4 px-5 text-[#94A3B8]">Often uninsured or cash-only</td>
                     <td className="py-4 px-5 text-white bg-brand-gold/[0.04] border-l border-brand-gold/25">
-                      <strong className="text-brand-gold">Registered Georgia LLC</strong> with <strong className="text-brand-gold">$3M Liability + E&amp;O</strong> (COI available on request).
+                      <strong className="text-brand-gold">$1M General Liability + Contractors E&amp;O Insured</strong>{' '}
+                      <a
+                        href="mailto:info@naileditpropertysolutions.com?subject=Certificate%20of%20Insurance%20(COI)%20Request"
+                        className="ml-1 text-xs font-bold text-brand-gold hover:underline inline"
+                      >
+                        Request Instant COI &rarr;
+                      </a>
                     </td>
                   </tr>
                 </tbody>

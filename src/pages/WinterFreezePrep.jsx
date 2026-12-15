@@ -26,7 +26,7 @@ const INCLUDED_ITEMS = [
 const TRUST_ITEMS = [
   { icon: MapPin, label: 'Rome & Floyd County, GA' },
   { icon: Award, label: '90-Day Workmanship Warranty' },
-  { icon: ShieldCheck, label: '$3M Liability + E&O Insured' },
+  { icon: ShieldCheck, label: '$1M Liability + E&O Insured' },
   { icon: FileCheck2, label: 'Verified Vault Log Included' },
 ];
 

@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { Paperclip, Check } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { processPickedAttachments, resolveUploadContentType } from '../utils/photoAttachments';
+import { sanitizeAndWatermarkImage } from '../utils/imageSanitizer';
 import './NameYourPrice.css';
 
 const MIN_PRICE = 55;
@@ -77,11 +78,17 @@ function NameYourPrice({ hideTitle = false }) {
     try {
       const attachmentPaths = [];
       for (const file of files) {
-        const ext = (file.name?.split('.').pop() || 'jpg').toLowerCase();
+        const sanitizedFile = await sanitizeAndWatermarkImage(file, {
+          mode: 'client_private',
+          accountNumber: null,
+          email: data.email?.trim() || '',
+          phone: data.phone?.trim() || '',
+        });
+        const ext = (sanitizedFile.name?.split('.').pop() || 'jpg').toLowerCase();
         const path = `${crypto.randomUUID()}.${ext}`;
         const { error: uploadError } = await supabase.storage
           .from('nyp-attachments')
-          .upload(path, file, { contentType: resolveUploadContentType(file) });
+          .upload(path, sanitizedFile, { contentType: resolveUploadContentType(sanitizedFile) });
         if (!uploadError) attachmentPaths.push(path);
       }
 

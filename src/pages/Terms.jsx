@@ -150,7 +150,7 @@ function Terms() {
           </h2>
           <div className="space-y-5 text-[#e2e8f0] leading-relaxed text-sm md:text-base">
             <p>
-              Nailed It Property Solutions LLC maintains an active <strong className="text-white font-number">$3,000,000 Commercial General Liability policy including Errors &amp; Omissions coverage</strong>, with Certificates of Insurance (COIs) available upon request for homeowners, landlords, and property managers.
+              Nailed It Property Solutions LLC maintains an active <strong className="text-white font-number">$1,000,000 Commercial General Liability + Contractors Errors &amp; Omissions policy</strong> (backed by Next Insurance), with Certificates of Insurance (COIs) available upon request for homeowners, landlords, and property managers.
             </p>
           </div>
         </section>

@@ -63,9 +63,9 @@ const TIERS_DATA = [
 ];
 
 const LABOR_BLOCKS = [
-  { id: 'labor_5', name: '5-Hour Punch-List Block', hours: 5, price: 350, rate: '$70/hr · Save $50', desc: 'Ideal for seasonal tune-ups and small repair punch lists.' },
-  { id: 'labor_10', name: '10-Hour Property Block', hours: 10, price: 700, rate: '$70/hr · Save $100', desc: 'Best for multi-room repairs or rental turnovers.' },
-  { id: 'labor_20', name: '20-Hour Portfolio Block', hours: 20, price: 1400, rate: '$70/hr · Save $200', desc: 'Built for landlords and investors across multiple properties.' },
+  { id: 'labor_5', name: '5-Hour Punch-List Block', hours: 5, price: 350, desc: 'Ideal for seasonal tune-ups and small repair punch lists.' },
+  { id: 'labor_10', name: '10-Hour Property Block', hours: 10, price: 700, desc: 'Best for multi-room repairs or rental turnovers.' },
+  { id: 'labor_20', name: '20-Hour Portfolio Block', hours: 20, price: 1400, desc: 'Built for landlords and investors across multiple properties.' },
 ];
 
 const SEASONAL_CHECKLIST = {
@@ -460,7 +460,6 @@ export function SubscriptionManager({
                 <h4 className="text-lg font-heading font-bold uppercase tracking-wider text-white mb-1">{block.name}</h4>
                 <div className="flex items-baseline gap-2 mb-3 font-number">
                   <span className="text-2xl font-bold text-brand-gold">${block.price.toLocaleString()}</span>
-                  <span className="text-xs text-emerald-400 font-bold">{block.rate}</span>
                 </div>
                 <p className="text-xs text-[#CBD5E1] mb-5">{block.desc}</p>
               </div>

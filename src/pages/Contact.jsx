@@ -22,6 +22,7 @@ import usePageMeta from '../hooks/usePageMeta';
 import { SITE_CONFIG } from '../config/site';
 import { supabase } from '../lib/supabase';
 import { processPickedAttachments, resolveUploadContentType } from '../utils/photoAttachments';
+import { sanitizeAndWatermarkImage } from '../utils/imageSanitizer';
 import { PROJECTS } from '../components/BeforeAfterGallery';
 import portrait from '../assets/charlesImg.jpg';
 import storeFront from '../assets/storeFront.webp';
@@ -141,11 +142,17 @@ function Contact() {
       const attachmentPaths = [];
       let failedUploads = 0;
       for (const file of files) {
-        const ext = (file.name?.split('.').pop() || 'jpg').toLowerCase();
+        const sanitizedFile = await sanitizeAndWatermarkImage(file, {
+          mode: 'client_private',
+          accountNumber: null,
+          email: data.email?.trim() || '',
+          phone: data.phone?.trim() || '',
+        });
+        const ext = (sanitizedFile.name?.split('.').pop() || 'jpg').toLowerCase();
         const path = `contact/${crypto.randomUUID()}.${ext}`;
         const { error: uploadErr } = await supabase.storage
           .from('nyp-attachments')
-          .upload(path, file, { contentType: resolveUploadContentType(file) });
+          .upload(path, sanitizedFile, { contentType: resolveUploadContentType(sanitizedFile) });
         if (!uploadErr) {
           attachmentPaths.push(path);
         } else {

@@ -6,6 +6,8 @@ import { resolveSignedUrl } from '../../lib/storageUrls';
 import { getEasternDateISO } from '../../utils/date';
 import { resolvePortalProfileId } from '../../utils/portalSync';
 import { formatPropertyAddress, formatPropertyOption } from '../../utils/propertyLabel';
+import { sanitizeAndWatermarkImage } from '../../utils/imageSanitizer';
+import { resolveUploadContentType } from '../../utils/photoAttachments';
 
 const SERVICE_CATEGORIES = [
   'Routine Maintenance',
@@ -17,7 +19,7 @@ const SERVICE_CATEGORIES = [
   'Preventive Care',
 ];
 
-export function CustomerPropertyHistoryTab({ customer, crmProperties = [], triggerAddKey = 0 }) {
+export function CustomerPropertyHistoryTab({ customer, crmProperties = [], triggerAddKey = 0, currentAdmin = null }) {
   const [portalCustomerId, setPortalCustomerId] = useState(null);
   const [portalProperties, setPortalProperties] = useState([]);
   const [records, setRecords] = useState([]);
@@ -205,11 +207,16 @@ export function CustomerPropertyHistoryTab({ customer, crmProperties = [], trigg
 
       if (files.length > 0) {
         for (const file of files) {
-          const safeName = file.name.replace(/[^A-Za-z0-9._-]/g, '_');
+          const sanitizedFile = await sanitizeAndWatermarkImage(file, {
+            mode: 'admin_proof_of_work',
+            employeeId: currentAdmin?.employee_id || 'STAFF',
+          });
+          const safeName = sanitizedFile.name.replace(/[^A-Za-z0-9._-]/g, '_');
           const storagePath = `${portalCustomerId}/${insertedRec.id}/${Date.now()}-${safeName}`;
+          const contentType = resolveUploadContentType(sanitizedFile);
           const { error: uploadErr } = await supabase.storage
             .from('property-records')
-            .upload(storagePath, file, { upsert: false });
+            .upload(storagePath, sanitizedFile, { contentType, upsert: false });
 
           if (uploadErr) {
             toast.error(`File upload failed (${file.name}): ${uploadErr.message}`);
@@ -219,8 +226,8 @@ export function CustomerPropertyHistoryTab({ customer, crmProperties = [], trigg
           await supabase.from('record_attachments').insert({
             record_id: insertedRec.id,
             file_path: storagePath,
-            file_type: file.type || 'application/octet-stream',
-            label: file.name,
+            file_type: contentType,
+            label: sanitizedFile.name,
           });
         }
       }

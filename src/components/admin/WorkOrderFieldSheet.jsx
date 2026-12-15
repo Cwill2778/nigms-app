@@ -9,6 +9,9 @@ import { SITE_CONFIG } from '../../config/site';
 import { useBusinessAddress } from '../../hooks/useBusinessAddress';
 import { getEffectiveHourlyRate, STANDARD_HOURLY_RATE } from '../../utils/pricing';
 import { syncInvoiceToVerifiedHistory } from '../../utils/verifiedHistorySync';
+import { sanitizeAndWatermarkImage } from '../../utils/imageSanitizer';
+import { resolveUploadContentType } from '../../utils/photoAttachments';
+import { resolveSignedUrl } from '../../lib/storageUrls';
 
 const FLOYD_COUNTY_TAX_RATE = 0.07;
 
@@ -19,7 +22,7 @@ function generateInvoiceNumber() {
   return `NIPS-INV-${ymd}-${rand}`;
 }
 
-export function WorkOrderFieldSheet({ order, onUpdateField }) {
+export function WorkOrderFieldSheet({ order, onUpdateField, currentAdmin = null }) {
   const storageKey = `nips_wo_field_${order.id}`;
 
   const [materials, setMaterials] = useState([]);
@@ -137,13 +140,18 @@ export function WorkOrderFieldSheet({ order, onUpdateField }) {
     if (!file) return;
     setUploadingPhoto(true);
     try {
-      const ext = file.name.split('.').pop() || 'jpg';
+      const sanitizedFile = await sanitizeAndWatermarkImage(file, {
+        mode: 'admin_proof_of_work',
+        employeeId: currentAdmin?.employee_id || 'STAFF',
+      });
+      const ext = sanitizedFile.name.split('.').pop() || 'jpg';
       const path = `work-orders/${order.id}/${stage}-${Date.now()}.${ext}`;
-      const { error: upErr } = await supabase.storage.from('property-records').upload(path, file);
+      const { error: upErr } = await supabase.storage
+        .from('property-records')
+        .upload(path, sanitizedFile, { contentType: resolveUploadContentType(sanitizedFile) });
       if (upErr) throw upErr;
 
-      const { data: signed } = await supabase.storage.from('property-records').createSignedUrl(path, 3600);
-      const url = signed?.signedUrl || '';
+      const url = await resolveSignedUrl(path, 'property-records', 600, order.customer_id || null);
 
       // Link to property's Vault service log if property exists
       if (order.property_id) {

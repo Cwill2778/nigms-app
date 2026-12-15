@@ -20,9 +20,9 @@ const PLAN_OPTIONS = [
 ];
 
 const LABOR_OPTIONS = [
-  { id: 'labor_5', label: '5-Hour Labor Pack — $350 ($70/hr)' },
-  { id: 'labor_10', label: '10-Hour Labor Pack — $700 ($70/hr)' },
-  { id: 'labor_20', label: '20-Hour Labor Pack — $1,400 ($70/hr)' },
+  { id: 'labor_5', label: '5-Hour Labor Pack — $350' },
+  { id: 'labor_10', label: '10-Hour Labor Pack — $700' },
+  { id: 'labor_20', label: '20-Hour Labor Pack — $1,400' },
 ];
 
 export function ChargeClientModal({ customer: initialCustomer, customersList = [], onClose, onCompleted }) {

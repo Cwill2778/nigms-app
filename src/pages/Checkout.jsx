@@ -10,9 +10,9 @@ const PLAN_DETAILS = {
   core: { id: 'core', name: 'Core Tier', price: '$49/mo', desc: 'Bi-Annual Safety & Baseline Audit (2 visits/yr)' },
   advanced: { id: 'advanced', name: 'Advanced Tier', price: '$129/mo', desc: 'Quarterly Seasonal Care (4 visits/yr, 5 annual hrs)' },
   premier: { id: 'premier', name: 'Premier Tier', price: '$199/mo', desc: 'Monthly White-Glove Care (12 visits/yr, 8 annual hrs)' },
-  labor_5: { id: 'labor_5', name: '5-Hour Labor Block', price: '$350', desc: 'Pre-purchased punch-list hours · $70/hr · Save $50' },
-  labor_10: { id: 'labor_10', name: '10-Hour Labor Block', price: '$700', desc: 'Property maintenance bundle · $70/hr · Save $100' },
-  labor_20: { id: 'labor_20', name: '20-Hour Labor Block', price: '$1,400', desc: 'Investor portfolio bundle · $70/hr · Save $200' },
+  labor_5: { id: 'labor_5', name: '5-Hour Labor Block', price: '$350', desc: 'Pre-purchased punch-list hours' },
+  labor_10: { id: 'labor_10', name: '10-Hour Labor Block', price: '$700', desc: 'Property maintenance bundle' },
+  labor_20: { id: 'labor_20', name: '20-Hour Labor Block', price: '$1,400', desc: 'Investor portfolio bundle' },
   diagnostic: { id: 'diagnostic', name: '$100 Onsite Diagnostic Evaluation', price: '$100', desc: 'In-person evaluation by Charles · 100% credited toward completed work if approved within 30 days' },
 };
 

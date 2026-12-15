@@ -19,9 +19,6 @@ function AboutUs() {
 
         {/* Intro & Credentials */}
         <div className="text-center mb-16">
-          <span className="text-xs font-bold uppercase tracking-widest text-brand-gold bg-brand-gold/10 px-4 py-1.5 rounded-full border border-brand-gold/30 inline-block mb-4">
-            Rome &amp; Floyd County, GA
-          </span>
           <h1 className="text-4xl md:text-5xl lg:text-6xl text-white font-heading font-bold uppercase tracking-wider mb-6">
             About Nailed It Property Solutions
           </h1>
@@ -40,9 +37,9 @@ function AboutUs() {
             <div className="w-12 h-12 rounded-lg bg-brand-gold/10 border border-brand-gold/30 flex items-center justify-center text-brand-gold mb-5">
               <ShieldCheck className="w-6 h-6" />
             </div>
-            <h2 className="text-xl text-white font-heading font-bold uppercase tracking-wider mb-3">Licensed &amp; Registered</h2>
+            <h2 className="text-xl text-white font-heading font-bold uppercase tracking-wider mb-3">$1M Insured Local Team</h2>
             <p className="text-sm text-[#CBD5E1] leading-relaxed">
-              Registered Georgia LLC (<strong className="text-white">Nailed It Property Solutions LLC</strong>) operating in full compliance with City of Rome and Floyd County business and trade requirements.
+              Fully insured local team (<strong className="text-white">Rome &amp; Floyd County</strong>) backed by <span className="font-number font-semibold text-white">$1M</span> in Commercial General Liability &amp; Contractors E&amp;O coverage through Next Insurance.
             </p>
           </div>
 
@@ -75,19 +72,29 @@ function AboutUs() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-sm text-[#CBD5E1] leading-relaxed">
             <div>
               <h3 className="text-white font-heading font-bold uppercase tracking-wide text-sm mb-1.5">
-                Registered Georgia LLC
+                Fully Insured Local Team
               </h3>
               <p>
-                Nailed It Property Solutions LLC is a registered Georgia LLC proudly serving homeowners, landlords, and property managers across Rome &amp; Floyd County.
+                Nailed It Property Solutions is a locally owned, fully insured team proudly serving homeowners, landlords, and property managers across Rome &amp; Floyd County.
               </p>
             </div>
-            <div>
+            <div className="bg-[#0A0A0A] border border-brand-gold/40 rounded-lg p-4">
+              <span className="inline-block text-[10px] font-bold uppercase tracking-widest text-brand-gold mb-1">
+                Insured &amp; Verified &mdash; Next Insurance
+              </span>
               <h3 className="text-white font-heading font-bold uppercase tracking-wide text-sm mb-1.5 font-number">
-                $3,000,000 Liability + E&amp;O
+                $1,000,000 Commercial General Liability + Contractors E&amp;O
               </h3>
-              <p>
-                Protected by an active <strong className="text-white font-number">$3,000,000 Commercial General Liability</strong> policy with <strong className="text-white">Errors &amp; Omissions</strong> coverage. Certificates of Insurance (COIs) are available upon request.
+              <p className="text-xs text-[#CBD5E1] mb-3">
+                Instant COI (and Additional Insured certificates for landlords/property managers) sent upon request.
               </p>
+              <a
+                href="mailto:info@naileditpropertysolutions.com?subject=Certificate%20of%20Insurance%20(COI)%20Request"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-brand-gold/50 bg-[#141414] hover:bg-brand-gold hover:text-[#0A0A0A] text-brand-gold text-xs font-bold uppercase tracking-wider transition-colors"
+              >
+                <span>Request Instant COI</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </a>
             </div>
             <div>
               <h3 className="text-white font-heading font-bold uppercase tracking-wide text-sm mb-1.5">

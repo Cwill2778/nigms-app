@@ -707,6 +707,9 @@ function Dashboard() {
         onClose={() => setShowRequestModal(false)}
         properties={properties}
         userId={session.user.id}
+        customerAccountNumber={profile?.account_number || ''}
+        customerEmail={profile?.email || session.user.email || ''}
+        customerPhone={profile?.phone || ''}
         defaultPropertyId={globalPropertyId}
         onCreated={() => loadData(session.user.id, session)}
       />

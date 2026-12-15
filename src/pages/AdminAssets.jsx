@@ -3,12 +3,15 @@ import { supabase } from '../lib/supabase';
 import { getEasternDateISO } from '../utils/date';
 import { UpcomingPmDuePanel } from '../components/admin/UpcomingPmDuePanel';
 import { formatPropertyAddress } from '../utils/propertyLabel';
+import { sanitizeAndWatermarkImage } from '../utils/imageSanitizer';
+import { resolveUploadContentType } from '../utils/photoAttachments';
+import { resolveSignedUrl } from '../lib/storageUrls';
 
 const CATEGORIES = ['hvac', 'plumbing', 'electrical', 'structural', 'appliance', 'exterior', 'roofing', 'flooring', 'other'];
 const CONDITIONS = ['good', 'fair', 'poor', 'failed', 'unknown'];
 const CONDITION_COLORS = { good: '#4caf50', fair: '#ff9800', poor: '#f44336', failed: '#880000', unknown: '#999' };
 
-export function AssetsPanel() {
+export function AssetsPanel({ currentAdmin = null }) {
   const [assets, setAssets] = useState([]);
   const [loading, setLoading] = useState(true);
   const [properties, setProperties] = useState([]);
@@ -62,12 +65,18 @@ export function AssetsPanel() {
     }
     let docNote = '';
     if (docFile) {
-      const ext = docFile.name.split('.').pop() || 'pdf';
+      const sanitizedDoc = await sanitizeAndWatermarkImage(docFile, {
+        mode: 'admin_proof_of_work',
+        employeeId: currentAdmin?.employee_id || 'STAFF',
+      });
+      const ext = sanitizedDoc.name.split('.').pop() || 'pdf';
       const path = `assets/${crypto.randomUUID()}.${ext}`;
-      const { error: upErr } = await supabase.storage.from('nyp-attachments').upload(path, docFile);
+      const { error: upErr } = await supabase.storage
+        .from('nyp-attachments')
+        .upload(path, sanitizedDoc, { contentType: resolveUploadContentType(sanitizedDoc) });
       if (!upErr) {
-        const { data: signedData } = await supabase.storage.from('nyp-attachments').createSignedUrl(path, 3600);
-        docNote = `\nDocument/Photo: ${signedData?.signedUrl || path}`;
+        const signedUrl = await resolveSignedUrl(path, 'nyp-attachments', 600);
+        docNote = `\nDocument/Photo: ${signedUrl || path}`;
       }
     }
     await supabase.from('assets').insert({

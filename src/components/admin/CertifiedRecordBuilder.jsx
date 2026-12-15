@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Printer, Save, FileCheck2, Lock, Eye } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
-import { resolveSignedUrl } from '../../lib/storageUrls';
+import { resolveSignedUrl, resolveSignedUrlsBatch } from '../../lib/storageUrls';
 import { getEasternDateISO } from '../../utils/date';
 import { PrintPortal } from '../print/PrintPortal';
 import { OfficialCertifiedRecordSheet } from '../print/OfficialCertifiedRecordSheet';
@@ -149,10 +149,9 @@ export function CertifiedRecordBuilder({
 
       let signedPhotos = [...directUrls];
       if (storagePaths.length > 0) {
-        const { data: signed } = await supabase.storage.from('property-records').createSignedUrls(storagePaths, 3600);
-        for (let idx = 0; idx < storagePaths.length; idx++) {
-          const p = storagePaths[idx];
-          const url = signed?.[idx]?.signedUrl || (await resolveSignedUrl(p, 'nyp-attachments', 3600));
+        const primaryMap = await resolveSignedUrlsBatch(storagePaths, 'property-records', selectedCustomerId || null);
+        for (const p of storagePaths) {
+          const url = primaryMap[p] || (await resolveSignedUrl(p, 'nyp-attachments', 600, selectedCustomerId || null));
           if (url) signedPhotos.push({ path: p, url });
         }
       }

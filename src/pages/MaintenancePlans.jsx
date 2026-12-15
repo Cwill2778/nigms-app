@@ -33,7 +33,6 @@ const LABOR_BLOCKS = [
     id: 'labor_5',
     name: '5-Hour Punch-List Block',
     price: '$350',
-    rate: '$70/hr · Save $50',
     desc: 'Best for seasonal tune-ups, fixture swaps, and knocking out a weekend honey-do list in one scheduled visit.',
     perks: ['Valid for 12 months', 'Priority scheduling', 'Verified service log entry'],
   },
@@ -41,7 +40,6 @@ const LABOR_BLOCKS = [
     id: 'labor_10',
     name: '10-Hour Property Block',
     price: '$700',
-    rate: '$70/hr · Save $100',
     desc: 'Ideal for active homeowners and small landlords handling multiple rooms, doors, drywall, or exterior upkeep.',
     perks: ['Valid for 12 months', 'Split across multiple visits', 'Full photo audit & dossier'],
   },
@@ -49,7 +47,6 @@ const LABOR_BLOCKS = [
     id: 'labor_20',
     name: '20-Hour Portfolio Block',
     price: '$1,400',
-    rate: '$70/hr · Save $200',
     desc: 'Built for multi-property investors and rental owners needing reliable flat-rate turnover and repair labor.',
     perks: ['Valid for 12 months', 'Usable across all your properties', '24/7 priority dispatch access'],
   },
@@ -190,7 +187,6 @@ function MaintenancePlans() {
                 </div>
                 <div className="flex items-baseline gap-3 mb-4 pb-4 border-b border-white/10">
                   <span className="text-3xl font-bold text-brand-gold font-number">{block.price}</span>
-                  <span className="text-xs font-bold uppercase tracking-wider text-emerald-400 font-number">{block.rate}</span>
                 </div>
                 <p className="text-sm text-[#CBD5E1] mb-5 leading-relaxed">{block.desc}</p>
                 <ul className="space-y-2 text-sm text-[#e2e8f0] mb-6 flex-1">

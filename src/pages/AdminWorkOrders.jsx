@@ -13,7 +13,7 @@ const PRIORITY_COLORS = { routine: '#4caf50', important: '#2196f3', urgent: '#ff
 const STATUSES = ['pending', 'scheduled', 'in_progress', 'completed', 'cancelled', 'on_hold'];
 const PRIORITIES = ['routine', 'important', 'urgent', 'emergency'];
 
-export function WorkOrdersPanel() {
+export function WorkOrdersPanel({ currentAdmin = null }) {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [customers, setCustomers] = useState([]);
@@ -422,7 +422,7 @@ export function WorkOrdersPanel() {
                     <div><strong>Created:</strong> {new Date(selected.created_at).toLocaleString()}</div>
                   </div>
                 </div>
-                <WorkOrderFieldSheet order={selected} onUpdateField={updateField} />
+                <WorkOrderFieldSheet order={selected} onUpdateField={updateField} currentAdmin={currentAdmin} />
               </>
             )}
 

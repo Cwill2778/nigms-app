@@ -8,6 +8,7 @@ import {
   processPickedAttachments,
   resolveUploadContentType,
 } from '../../utils/photoAttachments';
+import { sanitizeAndWatermarkImage } from '../../utils/imageSanitizer';
 
 function PhotoPreviewCard({ file, onRemove }) {
   const previewUrl = useMemo(() => URL.createObjectURL(file), [file]);
@@ -49,7 +50,17 @@ function PhotoPreviewCard({ file, onRemove }) {
   );
 }
 
-export function RequestRepairModal({ open, onClose, properties = [], userId, defaultPropertyId = '', onCreated }) {
+export function RequestRepairModal({
+  open,
+  onClose,
+  properties = [],
+  userId,
+  customerAccountNumber = '',
+  customerEmail = '',
+  customerPhone = '',
+  defaultPropertyId = '',
+  onCreated,
+}) {
   const [propertyId, setPropertyId] = useState(
     defaultPropertyId && defaultPropertyId !== 'all' ? defaultPropertyId : properties[0]?.id || ''
   );
@@ -96,12 +107,18 @@ export function RequestRepairModal({ open, onClose, properties = [], userId, def
     try {
       const uploadedPaths = [];
       for (const file of files) {
-        const ext = (file.name?.split('.').pop() || 'jpg').toLowerCase();
+        const sanitizedFile = await sanitizeAndWatermarkImage(file, {
+          mode: 'client_private',
+          accountNumber: customerAccountNumber,
+          email: customerEmail,
+          phone: customerPhone,
+        });
+        const ext = (sanitizedFile.name?.split('.').pop() || 'jpg').toLowerCase();
         const storagePath = `work-orders/${userId}/${crypto.randomUUID()}.${ext}`;
-        const contentType = resolveUploadContentType(file);
+        const contentType = resolveUploadContentType(sanitizedFile);
         const { error: uploadErr } = await supabase.storage
           .from('property-records')
-          .upload(storagePath, file, { contentType });
+          .upload(storagePath, sanitizedFile, { contentType });
         if (uploadErr) {
           throw new Error(`Could not upload "${file.name || 'photo'}": ${uploadErr.message}`);
         }

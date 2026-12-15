@@ -15,9 +15,9 @@ const TURNOVER_ITEMS = [
 ];
 
 const LABOR_PACKAGES = [
-  { id: 'labor_5', name: '5-Hour Turnover Block', price: '$350', rate: '$70/hr · Save $50', note: 'Great for single-unit punch lists' },
-  { id: 'labor_10', name: '10-Hour Portfolio Block', price: '$700', rate: '$70/hr · Save $100', note: 'Ideal for 2–5 rental doors' },
-  { id: 'labor_20', name: '20-Hour Investor Block', price: '$1,400', rate: '$70/hr · Save $200', note: 'Multi-unit turnovers & priority dispatch' },
+  { id: 'labor_5', name: '5-Hour Turnover Block', price: '$350', note: 'Great for single-unit punch lists' },
+  { id: 'labor_10', name: '10-Hour Portfolio Block', price: '$700', note: 'Ideal for 2–5 rental doors' },
+  { id: 'labor_20', name: '20-Hour Investor Block', price: '$1,400', note: 'Multi-unit turnovers & priority dispatch' },
 ];
 
 function LandlordSolutions() {
@@ -81,8 +81,15 @@ function LandlordSolutions() {
             </div>
             <div className="bg-[#0A0A0A] border border-white/10 rounded-lg p-5">
               <ShieldCheck className="w-5 h-5 text-brand-gold mb-2" />
-              <h3 className="text-white font-heading font-bold uppercase text-sm tracking-wide mb-1">COI Available</h3>
-              <p className="text-xs text-[#CBD5E1] leading-relaxed">General liability coverage with Certificates of Insurance (COI) issued promptly for property owners and PMs.</p>
+              <h3 className="text-white font-heading font-bold uppercase text-sm tracking-wide mb-1">$1M General Liability + E&amp;O Insured</h3>
+              <p className="text-xs text-[#CBD5E1] leading-relaxed mb-2.5">$1,000,000 Commercial General Liability + Contractors E&amp;O (Next Insurance) — Instant Custom COIs for Landlords &amp; Property Managers.</p>
+              <a
+                href="mailto:info@naileditpropertysolutions.com?subject=Certificate%20of%20Insurance%20(COI)%20Request"
+                className="text-xs font-bold text-brand-gold hover:underline inline-flex items-center gap-1"
+              >
+                <span>Request Instant COI</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </a>
             </div>
             <div className="bg-[#0A0A0A] border border-white/10 rounded-lg p-5">
               <FileCheck2 className="w-5 h-5 text-brand-gold mb-2" />
@@ -131,7 +138,6 @@ function LandlordSolutions() {
                   <h3 className="text-white font-heading font-bold uppercase tracking-wide text-lg mb-2">{pkg.name}</h3>
                   <div className="flex items-baseline gap-2 mb-3">
                     <span className="text-2xl font-bold text-brand-gold font-number">{pkg.price}</span>
-                    <span className="text-xs text-emerald-400 font-bold font-number">{pkg.rate}</span>
                   </div>
                   <p className="text-xs text-[#CBD5E1] mb-5">{pkg.note}</p>
                 </div>

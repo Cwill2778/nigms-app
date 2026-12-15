@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../lib/supabase';
+import { resolveSignedUrlsBatch } from '../lib/storageUrls';
 import { subscribeToPush, registerServiceWorker } from '../lib/pushNotifications';
 import { WorkOrdersPanel } from './AdminWorkOrders';
 import { AssetsPanel } from './AdminAssets';
@@ -690,8 +691,8 @@ function Admin() {
               />
             )}
             {tab === 'records' && <PropertyRecordsPanel />}
-            {tab === 'assets' && <AssetsPanel />}
-            {tab === 'dispatch' && <WorkOrdersPanel />}
+            {tab === 'assets' && <AssetsPanel currentAdmin={adminProfile} />}
+            {tab === 'dispatch' && <WorkOrdersPanel currentAdmin={adminProfile} />}
             {tab === 'billing' && (
               <BillingPanel
                 subtab={subtab}
@@ -3337,6 +3338,7 @@ function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = nu
                   customer={selected}
                   crmProperties={properties}
                   triggerAddKey={triggerRecordKey}
+                  currentAdmin={currentAdmin}
                 />
               )}
 
@@ -4004,12 +4006,9 @@ function ContactsPanel() {
         setSignedAttachments([]);
         return;
       }
-      const { data: signed } = await supabase.storage.from('nyp-attachments').createSignedUrls(uniquePaths, 3600);
+      const urlMap = await resolveSignedUrlsBatch(uniquePaths, 'nyp-attachments');
       const resolved = uniquePaths
-        .map((p, idx) => {
-          const signedUrl = signed?.[idx]?.signedUrl;
-          return signedUrl ? { path: p, url: signedUrl } : null;
-        })
+        .map((p) => (urlMap[p] ? { path: p, url: urlMap[p] } : null))
         .filter(Boolean);
       setSignedAttachments(resolved);
     }
@@ -4703,12 +4702,8 @@ function QuotesPanel() {
       });
       return () => { active = false; };
     }
-    supabase.storage.from('nyp-attachments').createSignedUrls(paths, 3600).then(({ data }) => {
+    resolveSignedUrlsBatch(paths, 'nyp-attachments').then((map) => {
       if (!active) return;
-      const map = {};
-      paths.forEach((p, idx) => {
-        if (data?.[idx]?.signedUrl) map[p] = data[idx].signedUrl;
-      });
       setQuoteSignedUrls(map);
     });
     return () => { active = false; };
