@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { Siren, AlertTriangle, Phone, ShieldCheck, Clock, MessageSquare, Radio } from 'lucide-react';
 import useScrollToTop from '../hooks/useScrollToTop';
 import usePageMeta from '../hooks/usePageMeta';
@@ -127,21 +128,46 @@ function EmergencyMaintenance() {
         </h2>
         <div className="h-1 w-16 bg-brand-gold mx-auto mb-10"></div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8 text-left">
-          <div className="relative rounded-xl overflow-hidden shadow-xl group h-72 border border-white/10">
-            <img src={exteriorAfterImg} alt="Exterior siding and storm damage repair in Rome, GA" className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
+          <Link
+            to="/contact?project=exterior-restoration#estimate-form"
+            data-project-id="NIPS-2026-COOSA-SIDE-06"
+            className="relative rounded-xl overflow-hidden shadow-xl group h-72 border border-white/10 hover:border-brand-gold/60 transition-colors block"
+          >
+            <img
+              src={exteriorAfterImg}
+              alt="Before and after house wrap installation and new exterior siding and trim on a home in Coosa, GA 30165 by Nailed It Property Solutions"
+              title="Coosa GA House Wrap & Exterior Siding Installation - Nailed It Property Solutions"
+              data-project-id="NIPS-2026-COOSA-SIDE-06"
+              className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+            />
             <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/45 to-transparent"></div>
-            <div className="absolute bottom-0 left-0 p-6">
-              <span className="inline-block bg-brand-gold text-[#0A0A0A] px-2.5 py-0.5 rounded text-xs font-bold uppercase tracking-wider mb-2">Exterior Securing</span>
-              <h3 className="text-xl text-white font-heading font-bold uppercase">Siding, Trim &amp; Weatherproofing</h3>
+            <div className="absolute bottom-0 left-0 p-6 z-10">
+              <span className="inline-block bg-brand-gold text-[#0A0A0A] px-2.5 py-0.5 rounded text-xs font-bold uppercase tracking-wider mb-2">Coosa (30165) &bull; Sealed Against Moisture &amp; Drafts</span>
+              <h3 className="text-xl text-white font-heading font-bold uppercase">Coosa House Wrap &amp; Exterior Siding</h3>
             </div>
-          </div>
-          <div className="relative rounded-xl overflow-hidden shadow-xl group h-72 border border-white/10">
-            <img src={kitchenWallAfterImg} alt="Interior water-damaged wall restoration in Rome, GA" className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
+            <span className="absolute top-3 right-3 z-10 bg-black/60 backdrop-blur-sm px-3 py-0.5 rounded-full text-xs text-white tracking-wide whitespace-nowrap pointer-events-none select-none">
+              www.naileditpropertysolutions.com
+            </span>
+          </Link>
+          <div
+            data-project-id="WO-2026-0418"
+            className="relative rounded-xl overflow-hidden shadow-xl group h-72 border border-white/10"
+          >
+            <img
+              src={kitchenWallAfterImg}
+              alt="After: North Rome Area (30161) complete apartment kitchen overhaul by Nailed It Property Solutions"
+              title="North Rome GA Apartment Kitchen Overhaul - Nailed It Property Solutions"
+              data-project-id="WO-2026-0418"
+              className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+            />
             <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/45 to-transparent"></div>
-            <div className="absolute bottom-0 left-0 p-6">
-              <span className="inline-block bg-brand-gold text-[#0A0A0A] px-2.5 py-0.5 rounded text-xs font-bold uppercase tracking-wider mb-2">Leak Recovery</span>
-              <h3 className="text-xl text-white font-heading font-bold uppercase">Drywall &amp; Structural Wall Repair</h3>
+            <div className="absolute bottom-0 left-0 p-6 z-10">
+              <span className="inline-block bg-brand-gold text-[#0A0A0A] px-2.5 py-0.5 rounded text-xs font-bold uppercase tracking-wider mb-2">North Rome (30161) &bull; Verified Vault Overhaul</span>
+              <h3 className="text-xl text-white font-heading font-bold uppercase">Complete Apartment Kitchen Overhaul</h3>
             </div>
+            <span className="absolute top-3 right-3 z-10 bg-black/60 backdrop-blur-sm px-3 py-0.5 rounded-full text-xs text-white tracking-wide whitespace-nowrap pointer-events-none select-none">
+              www.naileditpropertysolutions.com
+            </span>
           </div>
         </div>
       </section>

@@ -660,19 +660,27 @@ export function HorselegCreek() {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 font-sans">
-          <div className="bg-[#111111] rounded-xl overflow-hidden border border-white/10 group">
-            <div className="aspect-video overflow-hidden">
+          <div
+            data-project-id="NIPS-2026-GLAKES-DECK-04"
+            className="bg-[#111111] rounded-xl overflow-hidden border border-white/10 group"
+          >
+            <div className="relative aspect-video overflow-hidden">
               <img
                 src={deckImg}
-                alt="Deck repair and staining"
+                alt="Before and after covered back deck tear-down and structural wood rebuild in Garden Lakes West Rome, GA 30165 by Nailed It Property Solutions"
+                title="Garden Lakes West Rome GA Structural Deck Rebuild - Nailed It Property Solutions"
+                data-project-id="NIPS-2026-GLAKES-DECK-04"
                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
               />
+              <span className="absolute bottom-2 left-1/2 -translate-x-1/2 z-10 bg-black/60 backdrop-blur-sm px-3 py-0.5 rounded-full text-xs text-white tracking-wide whitespace-nowrap pointer-events-none select-none">
+                www.naileditpropertysolutions.com
+              </span>
             </div>
             <div className="p-4">
-              <span className="text-[10px] text-brand-gold uppercase font-bold">Carpentry &amp; Decks</span>
-              <h4 className="text-sm font-bold text-white mt-1">Deck Rebuild &amp; Stabilization</h4>
+              <span className="text-[10px] text-brand-gold uppercase font-bold">West Rome / Garden Lakes (30165) &bull; Built Stronger</span>
+              <h4 className="text-sm font-bold text-white mt-1">Garden Lakes Structural Deck Rebuild</h4>
               <p className="text-xs text-[#888] mt-1">
-                Rotting board replacement, reinforcement, and all-weather stain protection.
+                Rotted framing replaced with reinforced joists, pressure-treated lumber, wrap-around steps, and custom railing.
               </p>
             </div>
           </div>

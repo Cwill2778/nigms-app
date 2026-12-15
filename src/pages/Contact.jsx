@@ -22,6 +22,7 @@ import usePageMeta from '../hooks/usePageMeta';
 import { SITE_CONFIG } from '../config/site';
 import { supabase } from '../lib/supabase';
 import { processPickedAttachments, resolveUploadContentType } from '../utils/photoAttachments';
+import { PROJECTS } from '../components/BeforeAfterGallery';
 import portrait from '../assets/charlesImg.jpg';
 import storeFront from '../assets/storeFront.webp';
 
@@ -57,7 +58,14 @@ function Contact() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submittedSuccess, setSubmittedSuccess] = useState(false);
   const [files, setFiles] = useState([]);
+  const [dismissedProjectId, setDismissedProjectId] = useState(null);
   const fileInputRef = useRef(null);
+
+  const projectParam = searchParams.get('project');
+  const selectedProject =
+    projectParam && projectParam !== dismissedProjectId
+      ? PROJECTS.find((p) => p.id === projectParam || p.trackingId === projectParam) || null
+      : null;
 
   const { register, handleSubmit, reset, setValue, watch, formState: { errors } } = useForm({
     resolver: zodResolver(contactSchema),
@@ -97,6 +105,16 @@ function Contact() {
     }
     if (plan) {
       setValue('message', `I am interested in enrolling in ${plan}. Please contact me with next steps.`);
+    }
+    const project = searchParams.get('project');
+    if (project) {
+      const matched = PROJECTS.find((p) => p.id === project || p.trackingId === project);
+      if (matched) {
+        setValue(
+          'message',
+          `I would like an estimate for a project similar to "${matched.title}" (${matched.neighborhood}).`
+        );
+      }
     }
   }, [searchParams, setValue]);
 
@@ -140,12 +158,17 @@ function Contact() {
 
       const photoNote = attachmentPaths.length > 0 ? `\n\nAttached Photos/Videos (${attachmentPaths.length}): ${attachmentPaths.join(', ')}` : '';
       const addressLine = data.propertyAddress?.trim() ? `Property Address / ZIP: ${data.propertyAddress.trim()}\n` : '';
+      const projectLine = selectedProject
+        ? `Reference Project: ${selectedProject.title} (${selectedProject.trackingId} · ${selectedProject.neighborhood})\n`
+        : '';
       const dbData = {
         name: data.name,
         email: data.email?.trim() || 'Not provided',
         phone: data.phone,
-        interest: `Free Photo/Video Estimate (${data.contactPreference})`,
-        message: `Preferred Contact: ${data.contactPreference}\n${addressLine}SMS Consent: ${data.smsConsent ? 'Yes' : 'No'}\n\n${data.message}${photoNote}`,
+        interest: selectedProject
+          ? `Free Photo/Video Estimate — ${selectedProject.title} (${selectedProject.trackingId})`
+          : `Free Photo/Video Estimate (${data.contactPreference})`,
+        message: `${projectLine}Preferred Contact: ${data.contactPreference}\n${addressLine}SMS Consent: ${data.smsConsent ? 'Yes' : 'No'}\n\n${data.message}${photoNote}`,
       };
 
       const { error } = await supabase.from('contact_submissions').insert(dbData);
@@ -162,6 +185,13 @@ function Contact() {
           property_address: data.propertyAddress?.trim() || '',
           contact_preference: data.contactPreference,
           sms_consent: Boolean(data.smsConsent),
+          ...(selectedProject
+            ? {
+                project_name: selectedProject.title,
+                project_id: selectedProject.trackingId,
+                project_area: selectedProject.neighborhood,
+              }
+            : {}),
           message: data.message,
           attachments_count: attachmentPaths.length,
           attachment_paths: attachmentPaths.join(', '),
@@ -356,7 +386,71 @@ function Contact() {
           {/* Contact Form */}
           <div id="estimate-form" className="w-full md:w-2/3 bg-[#111111] p-8 md:p-12 rounded-xl shadow-2xl border border-white/10 scroll-mt-24">
             <h2 className="text-2xl text-white font-heading font-bold uppercase tracking-wider mb-2">Free Photo / Video Estimate</h2>
-            <p className="text-xs text-[#CBD5E1] mb-8">Fields marked with <span className="text-brand-gold font-bold">*</span> are required.</p>
+            <p className="text-xs text-[#CBD5E1] mb-6">Fields marked with <span className="text-brand-gold font-bold">*</span> are required.</p>
+
+            {selectedProject && !submittedSuccess && (
+              <div className="mb-8 rounded-xl border border-brand-gold/40 bg-[#0A0A0A] overflow-hidden">
+                {selectedProject.beforeImage && selectedProject.afterImage ? (
+                  <div className="grid grid-cols-2 h-44 sm:h-52 relative">
+                    <div className="relative overflow-hidden border-r border-black">
+                      <img
+                        src={selectedProject.beforeImage}
+                        alt={`Before: ${selectedProject.imageAlt}`}
+                        className="w-full h-full object-cover"
+                      />
+                      <span className="absolute top-2.5 left-2.5 bg-black/85 text-white text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded">
+                        Before
+                      </span>
+                    </div>
+                    <div className="relative overflow-hidden">
+                      <img
+                        src={selectedProject.afterImage}
+                        alt={`After: ${selectedProject.imageAlt}`}
+                        className="w-full h-full object-cover"
+                      />
+                      <span className="absolute top-2.5 right-2.5 bg-brand-gold text-[#0A0A0A] text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded">
+                        After
+                      </span>
+                    </div>
+                    <span className="absolute bottom-2 left-1/2 -translate-x-1/2 z-10 bg-black/60 backdrop-blur-sm px-3 py-0.5 rounded-full text-xs text-white tracking-wide whitespace-nowrap pointer-events-none select-none">
+                      www.naileditpropertysolutions.com
+                    </span>
+                  </div>
+                ) : (
+                  <div className="relative h-44 sm:h-52 overflow-hidden">
+                    <img
+                      src={selectedProject.combinedImage}
+                      alt={selectedProject.imageAlt}
+                      className="w-full h-full object-cover"
+                    />
+                    <span className="absolute bottom-2 left-1/2 -translate-x-1/2 z-10 bg-black/60 backdrop-blur-sm px-3 py-0.5 rounded-full text-xs text-white tracking-wide whitespace-nowrap pointer-events-none select-none">
+                      www.naileditpropertysolutions.com
+                    </span>
+                  </div>
+                )}
+                <div className="p-4 flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <span className="inline-block text-[10px] font-bold uppercase tracking-widest text-brand-gold mb-1">
+                      Selected Project Reference &bull; {selectedProject.neighborhood}
+                    </span>
+                    <h3 className="text-sm sm:text-base text-white font-heading font-bold uppercase tracking-wide">
+                      {selectedProject.title}
+                    </h3>
+                    <p className="text-xs text-[#CBD5E1] mt-0.5">
+                      This project name will be attached to your estimate request.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setDismissedProjectId(selectedProject.id)}
+                    aria-label="Remove project reference"
+                    className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-md border border-white/15 text-[#CBD5E1] hover:text-white hover:border-brand-gold cursor-pointer shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            )}
 
             {submittedSuccess ? (
               <div className="bg-[#0A0A0A] border border-brand-gold/50 rounded-xl p-8 text-center space-y-5">

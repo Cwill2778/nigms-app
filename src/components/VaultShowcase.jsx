@@ -76,17 +76,35 @@ function VaultShowcase() {
             </div>
 
             {/* Before & After Thumbnails */}
-            <div className="grid grid-cols-2 gap-3 mb-5">
+            <div className="grid grid-cols-2 gap-3 mb-5" data-project-id="WO-2026-0418">
               <div className="relative rounded-lg overflow-hidden border border-white/10 h-32 sm:h-40">
-                <img src={kitchenWallBefore} alt="Sample before repair condition" className="w-full h-full object-cover" />
+                <img
+                  src={kitchenWallBefore}
+                  alt="Before: North Rome Area (30161) apartment kitchen overhaul by Nailed It Property Solutions"
+                  title="North Rome GA Apartment Kitchen Overhaul Before - Nailed It Property Solutions"
+                  data-project-id="WO-2026-0418"
+                  className="w-full h-full object-cover"
+                />
                 <span className="absolute top-2 left-2 bg-black/80 text-white text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded">
                   Before &bull; Oct 12
                 </span>
+                <span className="absolute bottom-2 left-1/2 -translate-x-1/2 z-10 bg-black/60 backdrop-blur-sm px-3 py-0.5 rounded-full text-xs text-white tracking-wide whitespace-nowrap pointer-events-none select-none">
+                  www.naileditpropertysolutions.com
+                </span>
               </div>
               <div className="relative rounded-lg overflow-hidden border border-brand-gold/40 h-32 sm:h-40">
-                <img src={kitchenWallAfter} alt="Sample after repair completion" className="w-full h-full object-cover" />
+                <img
+                  src={kitchenWallAfter}
+                  alt="After: North Rome Area (30161) complete apartment kitchen overhaul by Nailed It Property Solutions"
+                  title="North Rome GA Apartment Kitchen Overhaul After - Nailed It Property Solutions"
+                  data-project-id="WO-2026-0418"
+                  className="w-full h-full object-cover"
+                />
                 <span className="absolute top-2 left-2 bg-brand-gold text-[#0A0A0A] text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded">
                   After &bull; Oct 12
+                </span>
+                <span className="absolute bottom-2 left-1/2 -translate-x-1/2 z-10 bg-black/60 backdrop-blur-sm px-3 py-0.5 rounded-full text-xs text-white tracking-wide whitespace-nowrap pointer-events-none select-none">
+                  www.naileditpropertysolutions.com
                 </span>
               </div>
             </div>

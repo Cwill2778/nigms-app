@@ -114,22 +114,48 @@ function ApplianceRepair() {
         </h2>
         <div className="h-1 w-16 bg-brand-gold mx-auto mb-10"></div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8 text-left">
-          <div className="relative rounded-xl overflow-hidden shadow-xl group h-72 border border-white/10">
-            <img src={kitchenAfterImg} alt="Kitchen appliance and cabinetry restoration in Rome, GA" className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
+          <Link
+            to="/contact?project=kitchen-appliance#estimate-form"
+            data-project-id="NIPS-2026-NROME-KITCH-01"
+            className="relative rounded-xl overflow-hidden shadow-xl group h-72 border border-white/10 hover:border-brand-gold/60 transition-colors block"
+          >
+            <img
+              src={kitchenAfterImg}
+              alt="Before and after full kitchen renovation with white cabinets, recessed lighting, and open shelving in North Rome, GA 30161 by Nailed It Property Solutions"
+              title="North Rome GA Kitchen Remodel & Renovation - Nailed It Property Solutions"
+              data-project-id="NIPS-2026-NROME-KITCH-01"
+              className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+            />
             <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/45 to-transparent"></div>
-            <div className="absolute bottom-0 left-0 p-6">
-              <span className="inline-block bg-brand-gold text-[#0A0A0A] px-2.5 py-0.5 rounded text-xs font-bold uppercase tracking-wider mb-2">Kitchen Systems</span>
-              <h3 className="text-xl text-white font-heading font-bold uppercase">Range, Hood &amp; Plumbing Hookups</h3>
+            <div className="absolute bottom-0 left-0 p-6 z-10">
+              <span className="inline-block bg-brand-gold text-[#0A0A0A] px-2.5 py-0.5 rounded text-xs font-bold uppercase tracking-wider mb-2">North Rome (30161) &bull; Dated to Modern Showpiece</span>
+              <h3 className="text-xl text-white font-heading font-bold uppercase">North Rome Full Kitchen Renovation</h3>
             </div>
-          </div>
-          <div className="relative rounded-xl overflow-hidden shadow-xl group h-72 border border-white/10">
-            <img src={clocktowerKitchenImg} alt="Clocktower apartment kitchen upgrade in Rome, GA" className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
+            <span className="absolute top-3 right-3 z-10 bg-black/60 backdrop-blur-sm px-3 py-0.5 rounded-full text-xs text-white tracking-wide whitespace-nowrap pointer-events-none select-none">
+              www.naileditpropertysolutions.com
+            </span>
+          </Link>
+          <Link
+            to="/contact?project=rental-turnover#estimate-form"
+            data-project-id="NIPS-2026-ROME-TURN-02"
+            className="relative rounded-xl overflow-hidden shadow-xl group h-72 border border-white/10 hover:border-brand-gold/60 transition-colors block"
+          >
+            <img
+              src={clocktowerKitchenImg}
+              alt="Commercial and residential property maintenance and rental unit turnover services in Rome, GA by Nailed It Property Solutions"
+              title="Rome GA Property Maintenance & Rental Turnovers - Nailed It Property Solutions"
+              data-project-id="NIPS-2026-ROME-TURN-02"
+              className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+            />
             <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/45 to-transparent"></div>
-            <div className="absolute bottom-0 left-0 p-6">
-              <span className="inline-block bg-brand-gold text-[#0A0A0A] px-2.5 py-0.5 rounded text-xs font-bold uppercase tracking-wider mb-2">Rental Turnovers</span>
-              <h3 className="text-xl text-white font-heading font-bold uppercase">Full Kitchen &amp; Utility Readiness</h3>
+            <div className="absolute bottom-0 left-0 p-6 z-10">
+              <span className="inline-block bg-brand-gold text-[#0A0A0A] px-2.5 py-0.5 rounded text-xs font-bold uppercase tracking-wider mb-2">Rome &amp; Floyd County &bull; Rent-Ready Turnarounds</span>
+              <h3 className="text-xl text-white font-heading font-bold uppercase">Rome Property Turnovers &amp; Maintenance</h3>
             </div>
-          </div>
+            <span className="absolute top-3 right-3 z-10 bg-black/60 backdrop-blur-sm px-3 py-0.5 rounded-full text-xs text-white tracking-wide whitespace-nowrap pointer-events-none select-none">
+              www.naileditpropertysolutions.com
+            </span>
+          </Link>
         </div>
       </section>
     </div>

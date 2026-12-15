@@ -121,47 +121,102 @@ function ResidentialRepairs() {
 
         {/* Before and After Grid - Equalized Heights */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mb-14 items-stretch">
-          <div className="bg-[#111111] border border-white/10 rounded-xl overflow-hidden shadow-xl group flex flex-col h-full">
+          <Link
+            to="/contact?project=deck-restoration#estimate-form"
+            data-project-id="NIPS-2026-WROME-PORCH-03"
+            className="bg-[#111111] border border-white/10 hover:border-brand-gold/60 rounded-xl overflow-hidden shadow-xl group flex flex-col h-full transition-colors"
+          >
             <div className="relative h-64 overflow-hidden shrink-0">
-              <img src={deckStain} alt="Deck Stain Before and After" className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
+              <img
+                src={deckStain}
+                alt="Before and after front porch and deck sealing, staining, and post painting in West Rome, GA 30165 by Nailed It Property Solutions"
+                title="West Rome GA Porch & Deck Sealing and Painting - Nailed It Property Solutions"
+                data-project-id="NIPS-2026-WROME-PORCH-03"
+                className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+              />
+              <span className="absolute bottom-2 left-1/2 -translate-x-1/2 z-10 bg-black/60 backdrop-blur-sm px-3 py-0.5 rounded-full text-xs text-white tracking-wide whitespace-nowrap pointer-events-none select-none">
+                www.naileditpropertysolutions.com
+              </span>
             </div>
             <div className="p-6 flex-1 flex flex-col">
-              <h3 className="text-xl text-white font-heading font-bold uppercase tracking-wider mb-2">Deck Restoration</h3>
-              <p className="text-[#CBD5E1] text-sm">Stripping, sanding, and re-staining to bring weathered wood back to life.</p>
+              <span className="text-[10px] font-bold uppercase tracking-widest text-brand-gold mb-1">West Rome (30165) &bull; Sealed Against Georgia Humidity</span>
+              <h3 className="text-xl text-white font-heading font-bold uppercase tracking-wider mb-2 group-hover:text-brand-gold transition-colors">West Rome Porch &amp; Deck Sealing</h3>
+              <p className="text-[#CBD5E1] text-sm">Power-washed, sanded, and sealed weathered wood decking with rich weatherproof stain and crisp white structural posts.</p>
             </div>
-          </div>
+          </Link>
 
-          <div className="bg-[#111111] border border-white/10 rounded-xl overflow-hidden shadow-xl group flex flex-col h-full">
+          <Link
+            to="/contact?project=deck-rebuild#estimate-form"
+            data-project-id="NIPS-2026-GLAKES-DECK-04"
+            className="bg-[#111111] border border-white/10 hover:border-brand-gold/60 rounded-xl overflow-hidden shadow-xl group flex flex-col h-full transition-colors"
+          >
             <div className="relative h-64 overflow-hidden shrink-0">
-              <img src={deckRebuild} alt="Deck Rebuild Before and After" className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
+              <img
+                src={deckRebuild}
+                alt="Before and after covered back deck tear-down and structural wood rebuild in Garden Lakes West Rome, GA 30165 by Nailed It Property Solutions"
+                title="Garden Lakes West Rome GA Structural Deck Rebuild - Nailed It Property Solutions"
+                data-project-id="NIPS-2026-GLAKES-DECK-04"
+                className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+              />
+              <span className="absolute bottom-2 left-1/2 -translate-x-1/2 z-10 bg-black/60 backdrop-blur-sm px-3 py-0.5 rounded-full text-xs text-white tracking-wide whitespace-nowrap pointer-events-none select-none">
+                www.naileditpropertysolutions.com
+              </span>
             </div>
             <div className="p-6 flex-1 flex flex-col">
-              <h3 className="text-xl text-white font-heading font-bold uppercase tracking-wider mb-2">Deck Rebuild</h3>
-              <p className="text-[#CBD5E1] text-sm">Full structural tear-down and rebuild for safety and outdoor enjoyment.</p>
+              <span className="text-[10px] font-bold uppercase tracking-widest text-brand-gold mb-1">Garden Lakes (30165) &bull; Built Stronger Than Original</span>
+              <h3 className="text-xl text-white font-heading font-bold uppercase tracking-wider mb-2 group-hover:text-brand-gold transition-colors">Garden Lakes Structural Deck Rebuild</h3>
+              <p className="text-[#CBD5E1] text-sm">Replaced rotted framing with reinforced joists, pressure-treated lumber, wrap-around entry steps, and custom safety railing.</p>
             </div>
-          </div>
+          </Link>
 
-          <div className="bg-[#111111] border border-white/10 rounded-xl overflow-hidden shadow-xl group flex flex-col h-full">
+          <Link
+            to="/contact?project=custom-minibar#estimate-form"
+            data-project-id="NIPS-2026-CSPRING-BAR-05"
+            className="bg-[#111111] border border-white/10 hover:border-brand-gold/60 rounded-xl overflow-hidden shadow-xl group flex flex-col h-full transition-colors"
+          >
             <div className="relative h-64 overflow-hidden shrink-0">
-              <img src={miniBarBA} alt="Mini Bar Before and After" className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
+              <img
+                src={miniBarBA}
+                alt="Before and after custom built-in interior mini-bar with tile surround and trim carpentry in Cave Spring, GA 30124 by Nailed It Property Solutions"
+                title="Cave Spring GA Custom Built-In Mini-Bar Carpentry - Nailed It Property Solutions"
+                data-project-id="NIPS-2026-CSPRING-BAR-05"
+                className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+              />
+              <span className="absolute bottom-2 left-1/2 -translate-x-1/2 z-10 bg-black/60 backdrop-blur-sm px-3 py-0.5 rounded-full text-xs text-white tracking-wide whitespace-nowrap pointer-events-none select-none">
+                www.naileditpropertysolutions.com
+              </span>
             </div>
             <div className="p-6 flex-1 flex flex-col">
-              <h3 className="text-xl text-white font-heading font-bold uppercase tracking-wider mb-2">Custom Built-Ins</h3>
-              <p className="text-[#CBD5E1] text-sm">Transforming dead space into a functional, beautiful custom mini-bar.</p>
+              <span className="text-[10px] font-bold uppercase tracking-widest text-brand-gold mb-1">Cave Spring (30124) &bull; Dead Space Turned Entertaining Hub</span>
+              <h3 className="text-xl text-white font-heading font-bold uppercase tracking-wider mb-2 group-hover:text-brand-gold transition-colors">Cave Spring Custom Built-In Mini-Bar</h3>
+              <p className="text-[#CBD5E1] text-sm">Framed and finished an open pass-through mini-bar with stone-look tile surround, custom countertops, and trim carpentry.</p>
             </div>
-          </div>
+          </Link>
         </div>
 
         {/* Feature Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-          <div className="relative rounded-xl overflow-hidden shadow-xl group h-80 border border-white/10">
-            <img src={outdoorSitting} alt="Outdoor Sitting Area" className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
+          <Link
+            to="/contact?project=outdoor-sitting#estimate-form"
+            data-project-id="NIPS-2026-SCREEK-OUTDR-08"
+            className="relative rounded-xl overflow-hidden shadow-xl group h-80 border border-white/10 hover:border-brand-gold/60 transition-colors block"
+          >
+            <img
+              src={outdoorSitting}
+              alt="Before and after custom covered outdoor sitting area, wood deck, and backyard pavilion build in Silver Creek, GA 30173 by Nailed It Property Solutions"
+              title="Silver Creek GA Custom Covered Outdoor Living & Deck Build - Nailed It Property Solutions"
+              data-project-id="NIPS-2026-SCREEK-OUTDR-08"
+              className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+            />
             <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/55 to-transparent"></div>
             <div className="absolute bottom-0 left-0 p-8 z-10">
-              <span className="inline-block bg-brand-gold text-[#0A0A0A] px-3 py-1 rounded text-xs font-bold uppercase tracking-wider mb-2">Outdoor Living</span>
-              <h3 className="text-2xl text-white font-heading font-bold uppercase tracking-wider drop-shadow">Patio Upgrades</h3>
+              <span className="inline-block bg-brand-gold text-[#0A0A0A] px-3 py-1 rounded text-xs font-bold uppercase tracking-wider mb-2">Silver Creek (30173) &bull; Outdoor Living</span>
+              <h3 className="text-2xl text-white font-heading font-bold uppercase tracking-wider drop-shadow">Silver Creek Covered Outdoor Living Build</h3>
             </div>
-          </div>
+            <span className="absolute bottom-2 right-3 z-10 bg-black/60 backdrop-blur-sm px-3 py-0.5 rounded-full text-xs text-white tracking-wide whitespace-nowrap pointer-events-none select-none">
+              www.naileditpropertysolutions.com
+            </span>
+          </Link>
 
           <div className="relative rounded-xl overflow-hidden shadow-xl group h-80 border border-white/10">
             <img src={fanInstall} alt="Exterior Fan Installation" className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
