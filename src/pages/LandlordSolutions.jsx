@@ -15,9 +15,9 @@ const TURNOVER_ITEMS = [
 ];
 
 const LABOR_PACKAGES = [
-  { id: 'labor_5', name: '5-Hour Turnover Block', price: '$425', rate: 'Save $75', note: 'Great for single-unit punch lists' },
-  { id: 'labor_10', name: '10-Hour Portfolio Block', price: '$800', rate: 'Save $200', note: 'Ideal for 2–5 rental doors' },
-  { id: 'labor_20', name: '20-Hour Investor Block', price: '$1,500', rate: 'Save $500', note: 'Multi-unit turnovers & priority dispatch' },
+  { id: 'labor_5', name: '5-Hour Turnover Block', price: '$350', rate: '$70/hr · Save $50', note: 'Great for single-unit punch lists' },
+  { id: 'labor_10', name: '10-Hour Portfolio Block', price: '$700', rate: '$70/hr · Save $100', note: 'Ideal for 2–5 rental doors' },
+  { id: 'labor_20', name: '20-Hour Investor Block', price: '$1,400', rate: '$70/hr · Save $200', note: 'Multi-unit turnovers & priority dispatch' },
 ];
 
 function LandlordSolutions() {

@@ -89,7 +89,7 @@ export function LiveOpsPanel({ adminProfile, onNavigate }) {
     const hoursSum = (blockData || []).reduce((acc, row) => acc + (Number(row.total_hours) || 0), 0);
     setMtdLaborHours(hoursSum);
 
-    const packPriceByHours = { 5: 42500, 10: 80000, 20: 150000 };
+    const packPriceByHours = { 5: 35000, 10: 70000, 20: 140000 };
     const packCents = (blockData || []).reduce((acc, row) => {
       if (row.price_cents) return acc + Number(row.price_cents);
       return acc + (packPriceByHours[Number(row.total_hours)] || 0);

@@ -63,9 +63,9 @@ const TIERS_DATA = [
 ];
 
 const LABOR_BLOCKS = [
-  { id: 'labor_5', name: '5-Hour Punch-List Block', hours: 5, price: 425, rate: 'Save $75', desc: 'Ideal for seasonal tune-ups and small repair punch lists.' },
-  { id: 'labor_10', name: '10-Hour Property Block', hours: 10, price: 800, rate: 'Save $200', desc: 'Best for multi-room repairs or rental turnovers.' },
-  { id: 'labor_20', name: '20-Hour Portfolio Block', hours: 20, price: 1500, rate: 'Save $500', desc: 'Built for landlords and investors across multiple properties.' },
+  { id: 'labor_5', name: '5-Hour Punch-List Block', hours: 5, price: 350, rate: '$70/hr · Save $50', desc: 'Ideal for seasonal tune-ups and small repair punch lists.' },
+  { id: 'labor_10', name: '10-Hour Property Block', hours: 10, price: 700, rate: '$70/hr · Save $100', desc: 'Best for multi-room repairs or rental turnovers.' },
+  { id: 'labor_20', name: '20-Hour Portfolio Block', hours: 20, price: 1400, rate: '$70/hr · Save $200', desc: 'Built for landlords and investors across multiple properties.' },
 ];
 
 const SEASONAL_CHECKLIST = {

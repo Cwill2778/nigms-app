@@ -83,6 +83,7 @@ export default function HeroDealsCarousel() {
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const [brokenBgIds, setBrokenBgIds] = useState({});
+  const [touchStartX, setTouchStartX] = useState(null);
   const [reducedMotion, setReducedMotion] = useState(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return false;
     return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -117,9 +118,23 @@ export default function HeroDealsCarousel() {
     setIndex((prev) => (prev + 1) % deals.length);
   }
 
+  function handleTouchStart(e) {
+    setTouchStartX(e.changedTouches?.[0]?.clientX ?? null);
+  }
+
+  function handleTouchEnd(e) {
+    if (touchStartX === null) return;
+    const endX = e.changedTouches?.[0]?.clientX ?? touchStartX;
+    const delta = endX - touchStartX;
+    setTouchStartX(null);
+    if (Math.abs(delta) < 40) return;
+    if (delta > 0) handlePrev();
+    else handleNext();
+  }
+
   return (
     <div
-      className="w-full max-w-4xl mt-3 sm:mt-4"
+      className="w-full max-w-5xl mt-3 sm:mt-4"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
@@ -128,12 +143,47 @@ export default function HeroDealsCarousel() {
           setPaused(false);
         }
       }}
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
       aria-roledescription="carousel"
       aria-label="Featured Property Care Deals"
     >
-      <div className="relative overflow-hidden bg-[#141414] rounded-2xl border border-[#D4AF37]/40 shadow-[0_12px_36px_rgba(0,0,0,0.65)] px-5 py-5 sm:px-7 sm:py-6 text-left min-h-[230px] md:min-h-[215px] flex flex-col justify-between">
-        {/* Card-Only Background Image Stack */}
-        <div className="absolute inset-0 z-0 pointer-events-none" aria-hidden="true">
+      {/* 60/40 Split Card (Mobile: stacked top photo + dark content panel) */}
+      <div className="grid grid-cols-1 md:grid-cols-12 bg-[#141414] rounded-2xl border border-[#D4AF37]/35 shadow-[0_12px_36px_rgba(0,0,0,0.65)] overflow-hidden">
+        {/* Left Column (7 cols / ~60% on desktop): Solid #141414 Content Panel */}
+        <div className="order-last md:order-first md:col-span-7 p-5 sm:p-7 md:p-8 flex flex-col justify-center text-left min-w-0">
+          <div className="flex flex-wrap items-center gap-2.5 mb-3">
+            <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/45">
+              {current.badge}
+            </span>
+            {current.code && (
+              <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-[#0A0A0A] text-neutral-200 border border-white/15">
+                Code: {current.code}
+              </span>
+            )}
+          </div>
+
+          <h2 className="font-serif font-heading text-xl md:text-2xl font-semibold text-white leading-snug mb-2">
+            {current.title}
+          </h2>
+
+          <p className="text-sm md:text-[15px] text-neutral-300 leading-relaxed mb-5">
+            {current.description}
+          </p>
+
+          <div>
+            <Link
+              to={current.to}
+              className="w-full md:w-auto inline-flex items-center justify-center gap-2 rounded-full border border-[#D4AF37]/75 bg-[#0A0A0A] px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-[#D4AF37] hover:bg-[#D4AF37] hover:text-[#0A0A0A] transition whitespace-nowrap"
+            >
+              <span>{current.ctaLabel}</span>
+              <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+            </Link>
+          </div>
+        </div>
+
+        {/* Right Column (5 cols / ~40% on desktop): Unobstructed Photo */}
+        <div className="order-first md:order-last md:col-span-5 relative h-44 md:h-auto md:min-h-[250px] bg-[#141414] overflow-hidden">
           {deals.map((deal, i) => {
             if (!deal.bgImage || brokenBgIds[deal.id]) return null;
             const isActive = i === currentIndex;
@@ -141,99 +191,64 @@ export default function HeroDealsCarousel() {
               <img
                 key={deal.id}
                 src={deal.bgImage}
-                alt=""
+                alt={deal.title}
                 loading={i === 0 ? 'eager' : 'lazy'}
                 onError={() => setBrokenBgIds((prev) => ({ ...prev, [deal.id]: true }))}
                 className={`absolute inset-0 w-full h-full object-cover object-center ${
-                  reducedMotion ? '' : 'transition-opacity duration-1000 ease-in-out'
-                } ${isActive ? 'opacity-100' : 'opacity-0'}`}
+                  reducedMotion ? '' : 'transition-opacity duration-700 ease-in-out'
+                } ${isActive ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
               />
             );
           })}
-        </div>
-
-        {/* Directional Dark Readability Scrim */}
-        <div
-          className="absolute inset-0 z-10 pointer-events-none bg-gradient-to-t from-[#0A0A0A]/92 via-[#0A0A0A]/70 to-[#0A0A0A]/35 md:bg-gradient-to-r md:from-[#0A0A0A]/92 md:via-[#0A0A0A]/60 md:to-[#0A0A0A]/20"
-          aria-hidden="true"
-        />
-
-        <div className="relative z-20 flex-1 flex flex-col justify-between">
+          {/* Subtle left-edge blend into #141414 on desktop */}
           <div
-            key={current.id}
-            className="flex flex-col md:flex-row md:items-center md:justify-between gap-5 transition-opacity duration-500"
-          >
-            <div className="max-w-xl min-w-0">
-              <div className="flex flex-wrap items-center gap-2.5 mb-2.5">
-                <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/45">
-                  {current.badge}
-                </span>
-                {current.code && (
-                  <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-[#0A0A0A]/75 text-neutral-200 border border-white/15">
-                    Code: {current.code}
-                  </span>
-                )}
-              </div>
-              <h2 className="font-serif font-heading text-xl md:text-2xl font-semibold text-white leading-snug mb-1.5">
-                {current.title}
-              </h2>
-              <p className="text-sm md:text-[15px] text-neutral-200 leading-relaxed m-0">
-                {current.description}
-              </p>
-            </div>
-
-            <Link
-              to={current.to}
-              className="inline-flex items-center justify-center gap-2 rounded-full border border-[#D4AF37]/75 bg-[#0A0A0A]/75 backdrop-blur-sm px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-[#D4AF37] hover:bg-[#D4AF37] hover:text-[#0A0A0A] transition shrink-0 self-start md:self-center whitespace-nowrap"
-            >
-              <span>{current.ctaLabel}</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
-          </div>
-
-          {/* Bottom Controls Bar */}
-          {deals.length > 1 && (
-            <div className="pt-3.5 mt-4 border-t border-white/10 flex items-center justify-between">
-              <div className="flex items-center gap-1.5" role="tablist" aria-label="Select deal">
-                {deals.map((d, i) => {
-                  const isActive = i === currentIndex;
-                  return (
-                    <button
-                      key={d.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={isActive}
-                      aria-label={`View deal ${i + 1}: ${d.title}`}
-                      onClick={() => setIndex(i)}
-                      className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                        isActive ? 'w-5 bg-[#D4AF37]' : 'w-1.5 bg-white/30 hover:bg-white/60'
-                      }`}
-                    />
-                  );
-                })}
-              </div>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={handlePrev}
-                  aria-label="Previous deal"
-                  className="w-8 h-8 inline-flex items-center justify-center bg-[#0A0A0A]/70 border border-white/15 hover:border-[#D4AF37]/60 text-white rounded-lg transition-colors cursor-pointer"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={handleNext}
-                  aria-label="Next deal"
-                  className="w-8 h-8 inline-flex items-center justify-center bg-[#0A0A0A]/70 border border-white/15 hover:border-[#D4AF37]/60 text-white rounded-lg transition-colors cursor-pointer"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          )}
+            className="hidden md:block absolute inset-y-0 left-0 w-16 bg-gradient-to-r from-[#141414] to-transparent pointer-events-none"
+            aria-hidden="true"
+          />
         </div>
       </div>
+
+      {/* Centered Carousel Controls Below Card */}
+      {deals.length > 1 && (
+        <div className="mt-4 flex items-center justify-center gap-4">
+          <button
+            type="button"
+            onClick={handlePrev}
+            aria-label="Previous deal"
+            className="w-9 h-9 inline-flex items-center justify-center bg-[#141414] border border-white/15 hover:border-[#D4AF37]/60 text-white rounded-full transition-colors cursor-pointer"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+
+          <div className="flex items-center gap-2" role="tablist" aria-label="Select deal">
+            {deals.map((d, i) => {
+              const isActive = i === currentIndex;
+              return (
+                <button
+                  key={d.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  aria-label={`View deal ${i + 1}: ${d.title}`}
+                  onClick={() => setIndex(i)}
+                  className={`h-2 rounded-full transition-all cursor-pointer ${
+                    isActive ? 'w-6 bg-[#D4AF37]' : 'w-2 bg-white/30 hover:bg-white/60'
+                  }`}
+                />
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={handleNext}
+            aria-label="Next deal"
+            className="w-9 h-9 inline-flex items-center justify-center bg-[#141414] border border-white/15 hover:border-[#D4AF37]/60 text-white rounded-full transition-colors cursor-pointer"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

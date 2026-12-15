@@ -83,23 +83,22 @@ function Home() {
 
       {/* FULL-BLEED HERO SECTION */}
       <section
-        className="relative w-full flex flex-col items-center justify-center bg-cover bg-center text-center px-4 pt-10 pb-8 md:pt-12 md:pb-10"
+        className="relative w-full flex flex-col items-center justify-center bg-cover bg-center text-center px-4 pt-10 pb-8 md:pt-14 md:pb-12"
         style={{ backgroundImage: `url(${heroImage})` }}
       >
-        <div className="absolute inset-0 bg-black/65"></div>
+        <div className="absolute inset-0 bg-gradient-to-b from-black/75 via-black/65 to-[#0A0A0A]"></div>
 
         <div className="relative z-10 max-w-5xl mx-auto flex flex-col items-center w-full">
-          <span className="inline-block text-[11px] sm:text-xs font-bold uppercase tracking-[0.22em] text-brand-gold bg-black/65 border border-brand-gold/40 px-4 py-1 rounded-full mb-2.5 sm:mb-3 backdrop-blur-sm">
-            Rome &amp; Floyd County, GA
+          <span className="inline-block text-[11px] sm:text-xs font-bold uppercase tracking-[0.22em] text-brand-gold bg-black/70 border border-brand-gold/40 px-4 py-1.5 rounded-full mb-3.5 backdrop-blur-sm">
+            Rome &amp; Floyd County, GA &bull; $3M Insured
           </span>
-          <h1 className="text-[1.65rem] sm:text-3xl md:text-4xl lg:text-[3.1rem] text-brand-gold font-heading font-bold uppercase tracking-wide leading-tight mb-2.5 md:mb-3 drop-shadow-2xl">
-            The Last Repair Number You&apos;ll Ever Save.
+
+          <h1 className="max-w-4xl text-balance text-[1.65rem] sm:text-3xl md:text-4xl lg:text-[3.1rem] text-brand-gold font-heading font-bold uppercase tracking-wide leading-tight mb-3 md:mb-4 drop-shadow-2xl">
+            The Last Repair Number <br className="hidden sm:inline" />You&apos;ll Ever Save.
           </h1>
-          <p className="text-sm sm:text-base md:text-lg text-white font-body font-medium mb-4 md:mb-6 tracking-wide drop-shadow-md max-w-2xl">
-            Repairs You Don&apos;t Have to Babysit&mdash;and Proof You Can Keep.
-            <span className="block text-xs sm:text-sm text-[#CBD5E1] mt-1 font-normal">
-              Rome &amp; Floyd County home repairs, 90-day workmanship warranty &amp; verified Vault logs.
-            </span>
+
+          <p className="text-sm sm:text-base md:text-lg text-white/95 font-body font-medium mb-6 md:mb-7 tracking-wide drop-shadow-md max-w-2xl">
+            Repairs you don&apos;t have to babysit&mdash;backed by a 90-day workmanship warranty and photo-verified Vault logs.
           </p>
 
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 sm:gap-4 w-full sm:w-auto">
@@ -120,20 +119,8 @@ function Home() {
             </Link>
           </div>
 
-          <div className="mt-3.5 sm:mt-4 flex flex-wrap items-center justify-center gap-2 text-[11px] sm:text-xs text-[#e2e8f0] font-body font-number">
-            <span className="bg-black/60 border border-white/15 px-3 py-1 rounded-full backdrop-blur-sm">
-              $100 Diagnostic Credited Within 30 Days
-            </span>
-            <span className="bg-black/60 border border-white/15 px-3 py-1 rounded-full backdrop-blur-sm">
-              {SITE_CONFIG.workmanshipGuarantee}
-            </span>
-            <span className="bg-black/60 border border-white/15 px-3 py-1 rounded-full backdrop-blur-sm">
-              Rome &amp; Floyd County, GA
-            </span>
-          </div>
-
-          <p className="mt-3 text-xs sm:text-sm text-[#CBD5E1] font-body">
-            Own rentals or investment properties?{' '}
+          <p className="mt-4 text-xs sm:text-sm text-[#CBD5E1] font-body font-number">
+            $100 diagnostic credited within 30 days &bull; Own rentals or investment properties?{' '}
             <Link to="/landlords" className="text-brand-gold hover:underline font-semibold whitespace-nowrap">
               View Landlord &amp; Portfolio Solutions &rarr;
             </Link>

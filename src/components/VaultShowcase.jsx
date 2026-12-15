@@ -66,7 +66,7 @@ function VaultShowcase() {
                   Sample Verified Dossier &bull; WO-2026-0418
                 </p>
                 <h3 className="text-white font-heading font-bold text-lg uppercase tracking-wide mt-0.5">
-                  Horseleg Creek Estate Area (30165) &mdash; Kitchen Leak &amp; Drywall Repair
+                  North Rome Area (30161) &mdash; Complete Kitchen Overhaul (Apartment)
                 </h3>
               </div>
               <div className="flex items-center gap-2 bg-emerald-950/50 border border-emerald-700/40 px-3 py-1.5 rounded-md">
@@ -98,8 +98,8 @@ function VaultShowcase() {
                   <FileText className="w-3.5 h-3.5" />
                   <span>Scope &amp; Cost</span>
                 </div>
-                <p className="text-white font-semibold">Supply valve replaced, drywall patched &amp; painted</p>
-                <p className="text-[#CBD5E1] font-number mt-1">Total: $245.00 (Paid)</p>
+                <p className="text-white font-semibold">Full cabinet, countertop, fixture &amp; appliance apartment overhaul</p>
+                <p className="text-[#CBD5E1] font-number mt-1">Status: Verified Vault Record</p>
               </div>
 
               <div className="bg-[#111111] border border-white/10 rounded-lg p-3">

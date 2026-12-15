@@ -5,9 +5,9 @@ const PLAN_LABELS: Record<string, { label: string; amountCents: number; eventTyp
   core: { label: "Core Tier ($49/mo)", amountCents: 4900, eventType: "subscription_paid" },
   advanced: { label: "Advanced Tier ($129/mo)", amountCents: 12900, eventType: "subscription_paid" },
   premier: { label: "Premier Tier ($199/mo)", amountCents: 19900, eventType: "subscription_paid" },
-  labor_5: { label: "5-Hour Labor Block ($425)", amountCents: 42500, eventType: "labor_pack_purchased" },
-  labor_10: { label: "10-Hour Labor Block ($800)", amountCents: 80000, eventType: "labor_pack_purchased" },
-  labor_20: { label: "20-Hour Labor Block ($1,500)", amountCents: 150000, eventType: "labor_pack_purchased" },
+  labor_5: { label: "5-Hour Labor Block ($350)", amountCents: 35000, eventType: "labor_pack_purchased" },
+  labor_10: { label: "10-Hour Labor Block ($700)", amountCents: 70000, eventType: "labor_pack_purchased" },
+  labor_20: { label: "20-Hour Labor Block ($1,400)", amountCents: 140000, eventType: "labor_pack_purchased" },
   diagnostic: { label: "$100 Onsite Diagnostic Evaluation", amountCents: 10000, eventType: "diagnostic_paid" },
 };
 

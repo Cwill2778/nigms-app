@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Phone, MapPin, LogOut, Menu, X } from 'lucide-react';
+import { Phone, LogOut, Menu, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { SITE_CONFIG } from '../config/site';
 import logo from '../assets/logo.png';
@@ -48,39 +48,23 @@ function Header({ onMenuOpenChange }) {
 
   return (
     <header className="sticky top-0 z-50 shadow-2xl flex flex-col">
-      {/* Top Gold Bar */}
-      <div className="gold-gradient w-full py-1.5 px-4 text-center text-[#0A0A0A] font-body text-xs font-bold tracking-widest uppercase shadow-md z-20">
-        <a
-          href={SITE_CONFIG.phoneHref}
-          className="inline-flex items-center gap-1.5 hover:underline font-number"
-        >
-          <Phone className="w-3.5 h-3.5 shrink-0" strokeWidth={2.5} />
-          <span>Phone: {SITE_CONFIG.phoneDisplay}</span>
-        </a>
-        <span className="hidden md:inline mx-4">|</span>
-        <span className="hidden md:inline-flex items-center gap-1.5">
-          <MapPin className="w-3.5 h-3.5 shrink-0" strokeWidth={2.5} />
-          <span>Serving {SITE_CONFIG.serviceArea}</span>
-        </span>
-      </div>
-
       {/* Main Header */}
       <div className="bg-[#111111]/95 backdrop-blur-md border-b border-white/5 relative z-10">
         <div className="max-w-[1600px] mx-auto px-3 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-center h-14 md:h-20 gap-2">
+          <div className="flex justify-between items-center h-14 md:h-20 gap-4 xl:gap-6">
             {/* Logo */}
-            <div className="flex items-center min-w-0">
+            <div className="flex items-center shrink-0">
               <Link to="/" onClick={closeMenu} className="flex-shrink-0 flex items-center gap-2.5 sm:gap-3 group">
                 <img src={logo} alt="Nailed It Property Solutions" className="h-10 md:h-14 w-auto group-hover:scale-105 transition-transform" />
                 <div className="flex flex-col">
-                  <span className="text-white font-heading text-sm sm:text-xl tracking-widest leading-none mb-0.5 sm:mb-1">NAILED IT</span>
-                  <span className="text-[#CBD5E1] font-body text-[9px] sm:text-[10px] tracking-[0.18em] sm:tracking-[0.2em] uppercase leading-none">Property Solutions</span>
+                  <span className="text-white font-heading text-sm sm:text-xl tracking-widest leading-none mb-0.5 sm:mb-1 whitespace-nowrap">NAILED IT</span>
+                  <span className="text-[#CBD5E1] font-body text-[9px] sm:text-[10px] tracking-[0.18em] sm:tracking-[0.2em] uppercase leading-none whitespace-nowrap">Property Solutions</span>
                 </div>
               </Link>
             </div>
 
             {/* Desktop Nav (5 core links) */}
-            <nav className="hidden lg:flex space-x-8 xl:space-x-10">
+            <nav className="hidden xl:flex items-center gap-4 xl:gap-6">
               {navLinks.map((link) => (
                 <Link
                   key={link.name}
@@ -93,7 +77,7 @@ function Header({ onMenuOpenChange }) {
             </nav>
 
             {/* Desktop Utility + Unified Primary CTA */}
-            <div className="hidden lg:flex items-center gap-4 ml-6 xl:ml-8 pl-6 xl:pl-8 border-l border-white/15">
+            <div className="hidden xl:flex items-center gap-3 shrink-0 pl-4 xl:pl-5 border-l border-white/15">
               {session ? (
                 <>
                   <Link
@@ -135,14 +119,14 @@ function Header({ onMenuOpenChange }) {
 
               <Link
                 to="/contact#estimate-form"
-                className="gold-gradient text-[#0A0A0A] px-5 py-2.5 font-body font-bold tracking-widest text-xs rounded-sm hover:opacity-90 transition-opacity shadow-lg whitespace-nowrap"
+                className="gold-gradient text-[#0A0A0A] px-4 xl:px-5 py-2.5 font-body font-bold tracking-widest text-xs rounded-sm hover:opacity-90 transition-opacity shadow-lg whitespace-nowrap"
               >
                 REQUEST ESTIMATE
               </Link>
             </div>
 
             {/* Mobile Portal/Sign In Pill + Menu Button */}
-            <div className="flex items-center gap-2 lg:hidden shrink-0">
+            <div className="flex items-center gap-2 xl:hidden shrink-0">
               <Link
                 to={session ? '/dashboard' : '/login'}
                 onClick={closeMenu}
@@ -164,7 +148,7 @@ function Header({ onMenuOpenChange }) {
         </div>
 
         {/* Mobile Menu */}
-        <div className={`${menuOpen ? 'block' : 'hidden'} lg:hidden bg-[#111111] border-b border-white/10 max-h-[calc(100dvh-5.5rem)] overflow-y-auto`}>
+        <div className={`${menuOpen ? 'block' : 'hidden'} xl:hidden bg-[#111111] border-b border-white/10 max-h-[calc(100dvh-5.5rem)] overflow-y-auto`}>
           <div className="px-4 pt-3 pb-6 space-y-1.5">
             <Link
               to="/maintenance-plans"

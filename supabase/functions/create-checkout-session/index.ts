@@ -13,9 +13,9 @@ const PLAN_CONFIG: Record<
   core: { envKey: "STRIPE_PRICE_CORE", defaultProductId: "prod_ViJgOtUiXwOJgb", mode: "subscription", label: "Core Tier ($49/mo)" },
   advanced: { envKey: "STRIPE_PRICE_ADVANCED", defaultProductId: "prod_ViJpmO4kYHJiAE", mode: "subscription", label: "Advanced Tier ($129/mo)" },
   premier: { envKey: "STRIPE_PRICE_PREMIER", defaultProductId: "prod_ViKP1ENap0qxls", mode: "subscription", label: "Premier Tier ($199/mo)" },
-  labor_5: { envKey: "STRIPE_PRICE_LABOR_5", defaultProductId: "prod_ViKWACAgYIEGXU", mode: "payment", label: "5-Hour Labor Block ($425)", hours: 5 },
-  labor_10: { envKey: "STRIPE_PRICE_LABOR_10", defaultProductId: "prod_ViKqzG19EkuSGA", mode: "payment", label: "10-Hour Labor Block ($800)", hours: 10 },
-  labor_20: { envKey: "STRIPE_PRICE_LABOR_20", defaultProductId: "prod_ViKwotoOj4YEsS", mode: "payment", label: "20-Hour Labor Block ($1,500)", hours: 20 },
+  labor_5: { envKey: "STRIPE_PRICE_LABOR_5", defaultProductId: "prod_ViKWACAgYIEGXU", mode: "payment", label: "5-Hour Labor Block ($350)", hours: 5 },
+  labor_10: { envKey: "STRIPE_PRICE_LABOR_10", defaultProductId: "prod_ViKqzG19EkuSGA", mode: "payment", label: "10-Hour Labor Block ($700)", hours: 10 },
+  labor_20: { envKey: "STRIPE_PRICE_LABOR_20", defaultProductId: "prod_ViKwotoOj4YEsS", mode: "payment", label: "20-Hour Labor Block ($1,400)", hours: 20 },
   diagnostic: { envKey: "STRIPE_PRICE_DIAGNOSTIC", defaultProductId: "prod_ViOCAUnnnchvhP", mode: "payment", label: "$100 Onsite Diagnostic Evaluation" },
 };
 

@@ -13,9 +13,9 @@ const PLAN_CONFIG: Record<
   core: { envKey: "STRIPE_PRICE_CORE", defaultProductId: "prod_ViJgOtUiXwOJgb", mode: "subscription", label: "Core Maintenance Plan ($49/mo)", amountCents: 4900 },
   advanced: { envKey: "STRIPE_PRICE_ADVANCED", defaultProductId: "prod_ViJpmO4kYHJiAE", mode: "subscription", label: "Advanced Maintenance Plan ($129/mo)", amountCents: 12900 },
   premier: { envKey: "STRIPE_PRICE_PREMIER", defaultProductId: "prod_ViKP1ENap0qxls", mode: "subscription", label: "Premier Maintenance Plan ($199/mo)", amountCents: 19900 },
-  labor_5: { envKey: "STRIPE_PRICE_LABOR_5", defaultProductId: "prod_ViKWACAgYIEGXU", mode: "payment", label: "5-Hour Labor Pack ($425)", amountCents: 42500, hours: 5 },
-  labor_10: { envKey: "STRIPE_PRICE_LABOR_10", defaultProductId: "prod_ViKqzG19EkuSGA", mode: "payment", label: "10-Hour Labor Pack ($800)", amountCents: 80000, hours: 10 },
-  labor_20: { envKey: "STRIPE_PRICE_LABOR_20", defaultProductId: "prod_ViKwotoOj4YEsS", mode: "payment", label: "20-Hour Labor Pack ($1,500)", amountCents: 150000, hours: 20 },
+  labor_5: { envKey: "STRIPE_PRICE_LABOR_5", defaultProductId: "prod_ViKWACAgYIEGXU", mode: "payment", label: "5-Hour Labor Pack ($350)", amountCents: 35000, hours: 5 },
+  labor_10: { envKey: "STRIPE_PRICE_LABOR_10", defaultProductId: "prod_ViKqzG19EkuSGA", mode: "payment", label: "10-Hour Labor Pack ($700)", amountCents: 70000, hours: 10 },
+  labor_20: { envKey: "STRIPE_PRICE_LABOR_20", defaultProductId: "prod_ViKwotoOj4YEsS", mode: "payment", label: "20-Hour Labor Pack ($1,400)", amountCents: 140000, hours: 20 },
   diagnostic: { envKey: "STRIPE_PRICE_DIAGNOSTIC", defaultProductId: "prod_ViOCAUnnnchvhP", mode: "payment", label: "$100 Onsite Diagnostic Evaluation", amountCents: 10000 },
 };
 

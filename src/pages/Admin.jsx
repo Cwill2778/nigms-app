@@ -1070,7 +1070,7 @@ function BillingPanel({ subtab, onSubtab, onOpenCustomer }) {
         </div>
       )}
 
-      <h3 style={{ marginBottom: '12px' }}>Discounted Labor Packs (5-Hr $425 · 10-Hr $800 · 20-Hr $1,500)</h3>
+      <h3 style={{ marginBottom: '12px' }}>Discounted Labor Packs (5-Hr $350 · 10-Hr $700 · 20-Hr $1,400)</h3>
       {loading ? (
         <p className="empty-state">Loading labor packs...</p>
       ) : laborBlocks.length === 0 ? (
@@ -4379,7 +4379,7 @@ function SettingsPanel() {
           <div><strong style={{ color: 'var(--admin-text)' }}>Dispatch Phone:</strong> (706) 237-8184</div>
           <div><strong style={{ color: 'var(--admin-text)' }}>Public Email:</strong> info@naileditpropertysolutions.com</div>
           <div><strong style={{ color: 'var(--admin-text)' }}>Business Hours:</strong> Mon–Fri 7:00 a.m.–7:00 p.m. · Sat–Sun 12:00 p.m.–5:00 p.m.</div>
-          <div><strong style={{ color: 'var(--admin-text)' }}>Stripe Tiers:</strong> Core ($49/mo), Advanced ($129/mo), Premier ($199/mo), Labor Packs ($425–$1,500), Diagnostic ($100)</div>
+          <div><strong style={{ color: 'var(--admin-text)' }}>Stripe Tiers:</strong> Core ($49/mo), Advanced ($129/mo), Premier ($199/mo), Labor Packs ($350–$1,400), Diagnostic ($100)</div>
         </div>
       </div>
     </>
