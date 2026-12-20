@@ -95,10 +95,13 @@ Deno.serve(async (req) => {
 
     let crmCustomer: { id: string; stripe_customer_id?: string | null } | null = null;
     if (user) {
-      const { data: cRow } = await supabaseAdmin
+      const userEmail = (user.email || "").trim();
+      const custQuery = supabaseAdmin
         .from("customers")
-        .select("id, stripe_customer_id")
-        .or(`auth_user_id.eq.${user.id},email.ilike.${user.email || ""}`)
+        .select("id, stripe_customer_id");
+      const { data: cRow } = await (userEmail
+        ? custQuery.or(`auth_user_id.eq.${user.id},email.ilike.${userEmail}`)
+        : custQuery.eq("auth_user_id", user.id))
         .limit(1)
         .maybeSingle();
       crmCustomer = cRow;

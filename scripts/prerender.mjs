@@ -75,10 +75,10 @@ const ROUTES = [
   },
   {
     route: '/about',
-    title: 'About Nailed It Property Solutions | Licensed & Insured Rome Handyman',
-    description: 'Discover why Rome & Floyd County, GA trusts Nailed It Property Solutions LLC for licensed, insured, and transparent home repairs.',
+    title: 'About Nailed It Property Solutions | Insured & Trusted Rome Property Maintenance',
+    description: 'Discover why Rome & Floyd County, GA trusts Nailed It Property Solutions LLC for insured, transparent home repairs and property maintenance.',
     h1: 'About Nailed It Property Solutions',
-    body: 'Led by Charles Willis, Owner & Field Operations. Licensed, general liability insured, and backed by a 90-day workmanship warranty.',
+    body: 'Led by Charles Willis, Owner & Field Operations. Insured ($1M CGL + E&O) and backed by a 90-day workmanship warranty.',
   },
   {
     route: '/reviews',

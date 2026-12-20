@@ -18,7 +18,7 @@ import { ADMIN_CHAT_SEEN_PREFIX, markAdminChatSeen } from '../../utils/adminChat
 
 const ADMIN_ALERTS_SEEN_KEY = 'nips_admin_alerts_last_seen';
 const ADMIN_ALERTS_READ_IDS_KEY = 'nips_admin_alerts_read_ids';
-const REVENUE_EVENT_TYPES = new Set(['subscription_paid', 'labor_pack_purchased', 'diagnostic_paid']);
+const REVENUE_EVENT_TYPES = new Set(['subscription_paid', 'labor_pack_purchased', 'diagnostic_paid', 'offline_payment']);
 
 function formatRelativeTime(iso) {
   if (!iso) return '';

@@ -49,7 +49,17 @@ Deno.serve(async (req) => {
       }),
     });
 
-    const result = await emailResponse.json();
+    const result = await emailResponse.json().catch(() => ({}));
+
+    if (!emailResponse.ok) {
+      return new Response(
+        JSON.stringify({
+          error: result?.message || result?.error || "Failed to send lead notification email",
+          result,
+        }),
+        { status: 502, headers: { "Content-Type": "application/json" } }
+      );
+    }
 
     return new Response(
       JSON.stringify({ message: "Email sent", result }),
@@ -57,7 +67,7 @@ Deno.serve(async (req) => {
     );
   } catch (error) {
     return new Response(
-      JSON.stringify({ error: error.message }),
+      JSON.stringify({ error: (error as Error)?.message || "Email send error" }),
       { status: 500, headers: { "Content-Type": "application/json" } }
     );
   }

@@ -147,9 +147,35 @@ export function SubscriptionManager({
         return;
       }
       try {
+        let ownCrmCustomerId = null;
+        const { data: crmByAuth } = await supabase
+          .from('customers')
+          .select('id')
+          .eq('auth_user_id', userId)
+          .limit(1)
+          .maybeSingle();
+        ownCrmCustomerId = crmByAuth?.id || null;
+        if (!ownCrmCustomerId) {
+          const { data: { session: s } } = await supabase.auth.getSession();
+          const email = (s?.user?.email || '').trim();
+          if (email) {
+            const { data: crmByEmail } = await supabase
+              .from('customers')
+              .select('id')
+              .ilike('email', email)
+              .limit(1)
+              .maybeSingle();
+            ownCrmCustomerId = crmByEmail?.id || null;
+          }
+        }
+        if (!ownCrmCustomerId) {
+          if (active) setLaborLedger([]);
+          return;
+        }
         const { data } = await supabase
           .from('labor_hour_transactions')
           .select('*')
+          .eq('customer_id', ownCrmCustomerId)
           .order('created_at', { ascending: false })
           .limit(25);
         if (active) setLaborLedger(data ?? []);
@@ -222,18 +248,25 @@ export function SubscriptionManager({
   const currentTierId = activeSub?.tier_id || null;
   const currentTierObj = TIERS_DATA.find((t) => t.id === currentTierId);
 
-  const usedHoursRaw = laborBlocks.reduce((sum, b) => sum + (Number(b.used_hours) || 0), 0);
-
   const totalIncludedHours = currentTierObj?.hours || 0;
+  const totalBlockHours = laborBlocks.reduce((sum, b) => sum + Math.max(0, Number(b.total_hours) - Number(b.used_hours || 0)), 0);
+
+  // Decouple subscription included hours from separately purchased labor-block usage
+  const ledgerBalance = laborLedger.length > 0 ? Number(laborLedger[0].running_balance ?? 0) : null;
+  const remainingIncludedRaw =
+    totalIncludedHours > 0
+      ? ledgerBalance !== null
+        ? Math.min(totalIncludedHours, Math.max(0, ledgerBalance - totalBlockHours))
+        : totalIncludedHours
+      : 0;
+  const usedHoursRaw = totalIncludedHours > 0 ? Math.max(0, totalIncludedHours - remainingIncludedRaw) : 0;
   const usedHours = usedHoursRaw.toFixed(1);
-  const remainingHours = Math.max(0, totalIncludedHours - usedHoursRaw).toFixed(1);
+  const remainingHours = remainingIncludedRaw.toFixed(1);
   const usagePercentage = totalIncludedHours > 0 ? Math.round((usedHoursRaw / totalIncludedHours) * 100) : 0;
 
   const daysRemaining = activeSub?.current_period_end
     ? Math.max(0, Math.ceil((new Date(activeSub.current_period_end) - mountNow) / (1000 * 60 * 60 * 24)))
     : null;
-
-  const totalBlockHours = laborBlocks.reduce((sum, b) => sum + Math.max(0, Number(b.total_hours) - Number(b.used_hours || 0)), 0);
 
   async function handleCheckout(planId) {
     setCheckingOutId(planId);

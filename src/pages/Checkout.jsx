@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Lock, AlertCircle, ArrowRight, CheckCircle2, UserPlus } from 'lucide-react';
+import { Lock, ArrowRight, CheckCircle2, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../lib/supabase';
 import usePageMeta from '../hooks/usePageMeta';
@@ -15,8 +15,6 @@ const PLAN_DETAILS = {
   labor_20: { id: 'labor_20', name: '20-Hour Labor Block', price: '$1,400', desc: 'Investor portfolio bundle' },
   diagnostic: { id: 'diagnostic', name: '$100 Onsite Diagnostic Evaluation', price: '$100', desc: 'In-person evaluation by Charles · 100% credited toward completed work if approved within 30 days' },
 };
-
-const STRIPE_KEY = import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY;
 
 function Checkout() {
   const [searchParams] = useSearchParams();
@@ -41,9 +39,10 @@ function Checkout() {
     setLoading(true);
     try {
       const { data: { session } } = await supabase.auth.getSession();
+      const checkoutPath = `/checkout?tier=${encodeURIComponent(tier)}${propertyId ? `&propertyId=${encodeURIComponent(propertyId)}` : ''}`;
       if (!session && !isDiagnostic) {
         toast.info('Please sign in first to link this plan to your property account.');
-        window.location.href = `/login?redirect=${encodeURIComponent(`/checkout?tier=${tier}`)}`;
+        window.location.href = `/login?redirect=${encodeURIComponent(checkoutPath)}`;
         return;
       }
 
@@ -66,7 +65,7 @@ function Checkout() {
           planId: selectedPlan.id,
           propertyId,
           successUrl,
-          cancelUrl: `${window.location.origin}/checkout?tier=${tier}`,
+          cancelUrl: `${window.location.origin}${checkoutPath}`,
         },
       });
 
@@ -160,15 +159,6 @@ function Checkout() {
             <p className="text-brand-gold text-2xl font-bold font-number mt-1">{selectedPlan.price}</p>
             <p className="text-xs text-[#CBD5E1] mt-2">{selectedPlan.desc}</p>
           </div>
-
-          {!STRIPE_KEY && (
-            <div className="bg-amber-950/40 border border-amber-700/50 rounded-lg p-4 mb-6 text-left text-xs text-amber-200 flex items-start gap-2.5">
-              <AlertCircle className="w-4 h-4 text-brand-gold shrink-0 mt-0.5" />
-              <span>
-                <strong>Local Dev Notice:</strong> <code>VITE_STRIPE_PUBLISHABLE_KEY</code> is not set in <code>.env</code>. Deploy the <code>create-checkout-session</code> Edge Function and configure Stripe keys to process live payments.
-              </span>
-            </div>
-          )}
 
           {configError && (
             <div className="bg-red-950/40 border border-red-800/60 rounded-lg p-4 mb-6 text-left text-xs text-red-200">

@@ -75,10 +75,10 @@ export function LiveOpsPanel({ adminProfile, onNavigate }) {
       supabase.from('admin_activity_feed').select('*').order('created_at', { ascending: false }).limit(60),
       supabase.from('tech_presence').select('*').order('updated_at', { ascending: false }),
       supabase.from('work_orders').select('id, title, status, priority').not('status', 'in', '("completed","cancelled")').order('created_at', { ascending: false }),
-      supabase.from('labor_block_purchases').select('total_hours, price_cents, created_at').gte('created_at', startOfMonth.toISOString()),
+      supabase.from('labor_block_purchases').select('total_hours, amount_cents, created_at').gte('created_at', startOfMonth.toISOString()),
       supabase.from('billing_invoices').select('amount_cents, billed_at, stripe_invoice_id, invoice_number').eq('status', 'paid').gte('billed_at', startOfMonth.toISOString()),
       supabase.from('payment_records').select('*, customers(first_name, last_name, account_number)').eq('status', 'paid').gte('paid_at', startOfMonth.toISOString()).order('paid_at', { ascending: false }),
-      supabase.from('customers').select('subscription_tier, subscription_status').neq('subscription_tier', 'none'),
+      supabase.from('customers').select('subscription_tier, status').neq('subscription_tier', 'none'),
     ]);
 
     setFeed(feedData || []);
@@ -91,13 +91,13 @@ export function LiveOpsPanel({ adminProfile, onNavigate }) {
 
     const packPriceByHours = { 5: 35000, 10: 70000, 20: 140000 };
     const packCents = (blockData || []).reduce((acc, row) => {
-      if (row.price_cents) return acc + Number(row.price_cents);
+      if (row.amount_cents) return acc + Number(row.amount_cents);
       return acc + (packPriceByHours[Number(row.total_hours)] || 0);
     }, 0);
     setMtdLaborPackCents(packCents);
 
     const mrrCents = (subCustData || []).reduce((acc, c) => {
-      if (c.subscription_status && c.subscription_status !== 'active') return acc;
+      if (c.status && c.status !== 'active') return acc;
       return acc + getTierMeta(c.subscription_tier).priceCents;
     }, 0);
     setActiveSubMrrCents(mrrCents);
@@ -141,10 +141,11 @@ export function LiveOpsPanel({ adminProfile, onNavigate }) {
           .not('status', 'in', '("completed","cancelled")')
           .order('created_at', { ascending: false })
           .then(({ data }) => {
-            if (data) setOpenOrders(data);
+            if (active && data) setOpenOrders(data);
           });
       })
       .subscribe((status) => {
+        if (!active) return;
         if (status === 'SUBSCRIBED') {
           setRealtimeStatus('live');
         } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
@@ -154,10 +155,11 @@ export function LiveOpsPanel({ adminProfile, onNavigate }) {
 
     // Polling fallback every 20s in case Realtime publication isn't active yet
     const poll = setInterval(() => {
-      loadAll();
+      if (active) loadAll();
     }, 20000);
 
     return () => {
+      active = false;
       clearInterval(poll);
       supabase.removeChannel(channel);
     };

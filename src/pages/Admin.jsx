@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
 import {
   LayoutDashboard, Inbox, Wrench, Users, ShieldCheck, Box, CreditCard,
@@ -23,6 +23,7 @@ import { ChargeClientModal } from '../components/admin/ChargeClientModal';
 import { LegacyWeeklyTimesheet } from '../components/admin/LegacyWeeklyTimesheet';
 import { WelcomeOnboardingModal } from '../components/WelcomeOnboardingModal';
 import { AdminMessagesMenu, AdminNotificationsMenu } from '../components/admin/AdminTopBarMenus';
+import { AdminPropertyProfileView } from '../components/admin/AdminPropertyProfileView';
 import { markAdminChatSeen } from '../utils/adminChatSync';
 import { SERVICE_ZONES, getZoneId } from '../config/serviceZones';
 import { resolvePortalProfileId } from '../utils/portalSync';
@@ -93,11 +94,30 @@ function Admin() {
   const [focusCustomerId, setFocusCustomerId] = useState(null);
   const [staffOnboardingDismissed, setStaffOnboardingDismissed] = useState(false);
   const [savingStaffOnboarding, setSavingStaffOnboarding] = useState(false);
+  const [viewDensity, setViewDensity] = useState(() => {
+    try {
+      return localStorage.getItem('nips_admin_density') === 'compact' ? 'compact' : 'comfortable';
+    } catch {
+      return 'comfortable';
+    }
+  });
   const navMenuRef = useRef(null);
 
+  function setAdminDensity(next) {
+    setViewDensity(next);
+    try {
+      localStorage.setItem('nips_admin_density', next);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
   const pathSegments = location.pathname.replace(/^\/admin\/?/, '').split('/').filter(Boolean);
-  const tab = VALID_TABS.has(pathSegments[0]) ? pathSegments[0] : 'live-ops';
-  const subtab = pathSegments[1] || '';
+  const activePropertyId = pathSegments[0] === 'properties' && pathSegments[1]
+    ? decodeURIComponent(pathSegments[1])
+    : null;
+  const tab = activePropertyId ? 'crm' : (VALID_TABS.has(pathSegments[0]) ? pathSegments[0] : 'live-ops');
+  const subtab = activePropertyId ? '' : (pathSegments[1] || '');
   const activeNavItem = NAV_GROUPS.flatMap((g) => g.items).find((i) => i.id === tab);
   const activeNavLabel = activeNavItem?.label || 'Command Center';
   const ActiveNavIcon = activeNavItem?.icon || LayoutGrid;
@@ -127,7 +147,7 @@ function Admin() {
     }
   }
 
-  async function fetchAdminProfile(user) {
+  const fetchAdminProfile = useCallback(async (user) => {
     const { data } = await supabase
       .from('admin_profiles')
       .select('*')
@@ -162,7 +182,7 @@ function Admin() {
       setAuthChecked(true);
       navigate('/dashboard', { replace: true });
     }
-  }
+  }, [navigate]);
 
   useEffect(() => {
     let active = true;
@@ -175,6 +195,12 @@ function Admin() {
         setAuthChecked(true);
       }
       if (active) setLoading(false);
+    }).catch((err) => {
+      console.error('Admin auth session check failed:', err);
+      if (active) {
+        setAuthChecked(true);
+        setLoading(false);
+      }
     });
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (_event, s) => {
@@ -193,7 +219,7 @@ function Admin() {
       active = false;
       subscription.unsubscribe();
     };
-  }, []);
+  }, [fetchAdminProfile]);
 
   useEffect(() => {
     function handleOutsideClick(e) {
@@ -234,16 +260,67 @@ function Admin() {
       if (active) setIsSearching(true);
     });
     const timer = setTimeout(async () => {
-      const [{ data: custs }, { data: quotes }, { data: contacts }] = await Promise.all([
+      const searchCrmProperties = async () => {
+        const res = await supabase
+          .from('properties')
+          .select('*')
+          .or(`property_code.ilike.%${q}%,address_line_1.ilike.%${q}%,city.ilike.%${q}%,unit_label.ilike.%${q}%`)
+          .limit(6);
+        if (!res.error) return res.data || [];
+        const fallback = await supabase
+          .from('properties')
+          .select('*')
+          .or(`address_line_1.ilike.%${q}%,city.ilike.%${q}%`)
+          .limit(6);
+        return fallback.data || [];
+      };
+      const searchPortalProperties = async () => {
+        const res = await supabase
+          .from('customer_properties')
+          .select('*')
+          .or(`property_code.ilike.%${q}%,address_line1.ilike.%${q}%,label.ilike.%${q}%,city.ilike.%${q}%`)
+          .limit(6);
+        if (!res.error) return res.data || [];
+        const fallback = await supabase
+          .from('customer_properties')
+          .select('*')
+          .or(`address_line1.ilike.%${q}%,label.ilike.%${q}%`)
+          .limit(6);
+        return fallback.data || [];
+      };
+
+      const [{ data: custs }, crmProps, portalProps, { data: quotes }, { data: contacts }] = await Promise.all([
         supabase
           .from('customers')
           .select('id, first_name, last_name, email, account_number, phone')
           .or(`first_name.ilike.%${q}%,last_name.ilike.%${q}%,email.ilike.%${q}%,account_number.ilike.%${q}%,phone.ilike.%${q}%`)
           .limit(6),
+        searchCrmProperties(),
+        searchPortalProperties(),
         supabase.from('name_your_price').select('id, customer_name, offered_price').ilike('customer_name', `%${q}%`).limit(3),
         supabase.from('contact_submissions').select('id, name, phone, email').or(`name.ilike.%${q}%,email.ilike.%${q}%`).limit(3),
       ]);
+
+      // Deduplicate properties that share property_code or street+unit across both tables
+      const seenPropKeys = new Set();
+      const propResults = [];
+      for (const p of [...crmProps, ...portalProps]) {
+        const dedupKey = p.property_code
+          ? `code:${p.property_code.toLowerCase()}`
+          : `addr:${(p.address_line_1 || p.address_line1 || '').trim().toLowerCase()}|${(p.unit_label || '').trim().toLowerCase()}`;
+        if (seenPropKeys.has(dedupKey)) continue;
+        seenPropKeys.add(dedupKey);
+        propResults.push({
+          id: `p-${p.id}`,
+          type: 'Property',
+          label: p.property_code ? `${p.property_code} · ${formatPropertyAddress(p)}` : formatPropertyAddress(p),
+          sub: [p.city, p.state, p.zone || p.area].filter(Boolean).join(' · ') || 'Property Profile',
+          path: `/admin/properties/${encodeURIComponent(p.id)}`,
+        });
+      }
+
       const results = [
+        ...propResults.slice(0, 6),
         ...(custs || []).map((c) => ({
           id: `c-${c.id}`,
           type: 'Customer',
@@ -270,6 +347,7 @@ function Admin() {
           subtab: 'contacts',
         })),
       ];
+      if (!active) return;
       setSearchResults(results);
       setIsSearching(false);
       setSearchOpen(true);
@@ -320,9 +398,14 @@ function Admin() {
     setError('');
     setResetMessage('');
     setAuthSubmitting(true);
-    const { error: loginErr } = await supabase.auth.signInWithPassword({ email, password });
-    if (loginErr) setError(loginErr.message);
-    setAuthSubmitting(false);
+    try {
+      const { error: loginErr } = await supabase.auth.signInWithPassword({ email, password });
+      if (loginErr) setError(loginErr.message);
+    } catch (err) {
+      setError(err?.message || 'Unable to sign in right now. Please check your connection and try again.');
+    } finally {
+      setAuthSubmitting(false);
+    }
   };
 
   const handlePasswordReset = async () => {
@@ -402,7 +485,7 @@ function Admin() {
   }
 
   return (
-    <div className="admin admin-shell">
+    <div className={`admin admin-shell${viewDensity === 'compact' ? ' admin-density--compact' : ''}`}>
       {/* MAIN CONTENT AREA */}
       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', background: 'var(--admin-bg)' }}>
         {/* Slim Sticky Top Utility Bar */}
@@ -424,9 +507,14 @@ function Admin() {
               e.preventDefault();
               if (searchResults.length > 0) {
                 const top = searchResults[0];
-                if (top.queryValue) setGlobalSearch(top.queryValue);
                 setSearchOpen(false);
-                goToTab(top.tab, top.subtab);
+                if (top.path) {
+                  setGlobalSearch('');
+                  navigate(top.path);
+                } else {
+                  if (top.queryValue) setGlobalSearch(top.queryValue);
+                  goToTab(top.tab, top.subtab);
+                }
               } else if (globalSearch.trim()) {
                 setSearchOpen(false);
                 goToTab('crm');
@@ -440,7 +528,7 @@ function Admin() {
               value={globalSearch}
               onFocus={() => globalSearch.trim().length >= 2 && setSearchOpen(true)}
               onChange={(e) => { setGlobalSearch(e.target.value); setSearchOpen(true); }}
-              placeholder="Search customers, leads, or jump to CRM..."
+              placeholder="Search customers, Property ID (-P01), address, or leads..."
               style={{ width: '100%', padding: '7px 12px 7px 34px', background: 'var(--admin-bg)', color: 'var(--admin-text)', border: '1px solid var(--admin-border)', borderRadius: '4px', fontSize: '0.82rem' }}
             />
             {searchOpen && globalSearch.trim().length >= 2 && (
@@ -455,9 +543,14 @@ function Admin() {
                       key={res.id}
                       type="button"
                       onClick={() => {
-                        if (res.queryValue) setGlobalSearch(res.queryValue);
                         setSearchOpen(false);
-                        goToTab(res.tab, res.subtab);
+                        if (res.path) {
+                          setGlobalSearch('');
+                          navigate(res.path);
+                        } else {
+                          if (res.queryValue) setGlobalSearch(res.queryValue);
+                          goToTab(res.tab, res.subtab);
+                        }
                       }}
                       style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', padding: '9px 12px', background: 'transparent', border: 'none', borderBottom: '1px solid var(--admin-border)', color: 'var(--admin-text)', textAlign: 'left', cursor: 'pointer', fontSize: '0.8rem' }}
                     >
@@ -645,6 +738,35 @@ function Admin() {
               }}
             />
 
+            {/* View Density Toggle (Compact / Comfortable) */}
+            <div
+              className="hidden sm:inline-flex items-center rounded-full border border-[#262626] bg-[#141414] p-0.5 shrink-0"
+              role="group"
+              aria-label="View density"
+            >
+              <button
+                type="button"
+                onClick={() => setAdminDensity('compact')}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors cursor-pointer ${
+                  viewDensity === 'compact'
+                    ? 'bg-[#D4AF37] text-[#0A0A0A] font-bold'
+                    : 'text-[#CBD5E1] hover:text-white'
+                }`}
+              >
+                Compact
+              </button>
+              <button
+                type="button"
+                onClick={() => setAdminDensity('comfortable')}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors cursor-pointer ${
+                  viewDensity === 'comfortable'
+                    ? 'bg-[#D4AF37] text-[#0A0A0A] font-bold'
+                    : 'text-[#CBD5E1] hover:text-white'
+                }`}
+              >
+                Comfortable
+              </button>
+            </div>
             <Link
               to="/"
               target="_blank"
@@ -668,49 +790,63 @@ function Admin() {
         </div>
 
         <div className="admin-main-scroll">
-          <div className="admin-panel" style={{ minHeight: 'calc(100vh - 120px)', margin: '0 auto', maxWidth: '1400px', minWidth: 0 }}>
-            {tab === 'live-ops' && <LiveOpsPanel adminProfile={adminProfile} onNavigate={goToTab} />}
-            {tab === 'dashboard' && <DashboardPanel adminProfile={adminProfile} onNavigate={goToTab} />}
-            {tab === 'analytics' && <SiteAnalyticsPanel />}
-            {tab === 'inbox' && (
-              <InboxPanel
-                adminProfile={adminProfile}
-                subtab={subtab}
-                onSubtab={(s) => goToTab('inbox', s)}
-                unreadChatCount={unreadChatCount}
-                initialConvoId={selectedChatConvoId}
-                onClearInitialConvo={() => setSelectedChatConvoId(null)}
-              />
-            )}
-            {tab === 'crm' && (
-              <CustomersPanel
-                initialSearch={globalSearch}
-                currentAdmin={adminProfile}
-                focusCustomerId={focusCustomerId}
-                onClearFocusCustomer={() => setFocusCustomerId(null)}
-              />
-            )}
-            {tab === 'records' && <PropertyRecordsPanel />}
-            {tab === 'assets' && <AssetsPanel currentAdmin={adminProfile} />}
-            {tab === 'dispatch' && <WorkOrdersPanel currentAdmin={adminProfile} />}
-            {tab === 'billing' && (
-              <BillingPanel
-                subtab={subtab}
-                onSubtab={(s) => goToTab('billing', s)}
+          <div className="admin-panel max-w-[1440px] mx-auto" style={{ minHeight: 'calc(100vh - 110px)', minWidth: 0 }}>
+            {activePropertyId ? (
+              <AdminPropertyProfileView
+                propertyId={activePropertyId}
+                onBack={() => goToTab('crm')}
                 onOpenCustomer={(cust) => {
-                  setGlobalSearch(cust.email || `${cust.first_name || ''} ${cust.last_name || ''}`.trim());
+                  if (cust?.id) setFocusCustomerId(cust.id);
                   goToTab('crm');
                 }}
               />
+            ) : (
+              <>
+                {tab === 'live-ops' && <LiveOpsPanel adminProfile={adminProfile} onNavigate={goToTab} />}
+                {tab === 'dashboard' && <DashboardPanel adminProfile={adminProfile} onNavigate={goToTab} />}
+                {tab === 'analytics' && <SiteAnalyticsPanel />}
+                {tab === 'inbox' && (
+                  <InboxPanel
+                    adminProfile={adminProfile}
+                    subtab={subtab}
+                    onSubtab={(s) => goToTab('inbox', s)}
+                    unreadChatCount={unreadChatCount}
+                    initialConvoId={selectedChatConvoId}
+                    onClearInitialConvo={() => setSelectedChatConvoId(null)}
+                  />
+                )}
+                {tab === 'crm' && (
+                  <CustomersPanel
+                    initialSearch={globalSearch}
+                    currentAdmin={adminProfile}
+                    focusCustomerId={focusCustomerId}
+                    onClearFocusCustomer={() => setFocusCustomerId(null)}
+                    onOpenPropertyProfile={(propId) => navigate(`/admin/properties/${encodeURIComponent(propId)}`)}
+                  />
+                )}
+                {tab === 'records' && <PropertyRecordsPanel />}
+                {tab === 'assets' && <AssetsPanel currentAdmin={adminProfile} />}
+                {tab === 'dispatch' && <WorkOrdersPanel currentAdmin={adminProfile} />}
+                {tab === 'billing' && (
+                  <BillingPanel
+                    subtab={subtab}
+                    onSubtab={(s) => goToTab('billing', s)}
+                    onOpenCustomer={(cust) => {
+                      setGlobalSearch(cust.email || `${cust.first_name || ''} ${cust.last_name || ''}`.trim());
+                      goToTab('crm');
+                    }}
+                  />
+                )}
+                {tab === 'team' && (
+                  <TeamPanel
+                    currentAdmin={adminProfile}
+                    onSelfProfileUpdated={(updated) => setAdminProfile(updated)}
+                  />
+                )}
+                {tab === 'content' && <ContentPanel subtab={subtab} onSubtab={(s) => goToTab('content', s)} />}
+                {tab === 'settings' && <SettingsPanel />}
+              </>
             )}
-            {tab === 'team' && (
-              <TeamPanel
-                currentAdmin={adminProfile}
-                onSelfProfileUpdated={(updated) => setAdminProfile(updated)}
-              />
-            )}
-            {tab === 'content' && <ContentPanel subtab={subtab} onSubtab={(s) => goToTab('content', s)} />}
-            {tab === 'settings' && <SettingsPanel />}
           </div>
         </div>
       </div>
@@ -1943,11 +2079,13 @@ function formatPhone(raw) {
 }
 
 // Customers Panel — full CRUD for customers + properties + invoices + labor ledger
-function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = null, onClearFocusCustomer }) {
+function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = null, onClearFocusCustomer, onOpenPropertyProfile }) {
   const [customers, setCustomers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [properties, setProperties] = useState([]);
+  const [propertyTenants, setPropertyTenants] = useState([]);
+  const [portalPropsByCrm, setPortalPropsByCrm] = useState([]);
   const [view, setView] = useState('list'); // list, detail, add, edit
   const [detailTab, setDetailTab] = useState('overview'); // overview, invoices, ledger
   const [selected, setSelected] = useState(null);
@@ -1988,7 +2126,7 @@ function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = nu
       const [custRes, ledgerRes] = await Promise.allSettled([
         supabase
           .from('customers')
-          .select('*, properties!properties_owner_id_fkey(id, zone, address_line_1, city, state, zip_code)')
+          .select('*, properties!properties_owner_id_fkey(*)')
           .order('created_at', { ascending: false }),
         supabase
           .from('labor_hour_transactions')
@@ -2063,9 +2201,46 @@ function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = nu
     }
   }, [focusCustomerId, customers]);
 
-  async function fetchProperties(customerId) {
+  async function fetchProperties(customerId, customerObj = null) {
     const { data } = await supabase.from('properties').select('*').eq('owner_id', customerId).order('created_at', { ascending: false });
-    setProperties(data || []);
+    const crmRows = data || [];
+    setProperties(crmRows);
+
+    // Load active tenants for this owner's properties (graceful if migration not yet applied)
+    try {
+      const cust = customerObj || customers.find((c) => c.id === customerId) || selected;
+      const portalId = cust ? await resolvePortalProfileId(cust) : null;
+      const [portalPropsRes, tenantRes] = await Promise.allSettled([
+        portalId
+          ? supabase.from('customer_properties').select('*').eq('customer_id', portalId)
+          : Promise.resolve({ data: [] }),
+        supabase
+          .from('property_tenants')
+          .select('*')
+          .eq('is_active', true)
+          .or(
+            [
+              `owner_id.eq.${customerId}`,
+              portalId ? `customer_id.eq.${portalId}` : null,
+            ]
+              .filter(Boolean)
+              .join(',')
+          ),
+      ]);
+      setPortalPropsByCrm(
+        portalPropsRes.status === 'fulfilled' && !portalPropsRes.value.error
+          ? portalPropsRes.value.data || []
+          : []
+      );
+      setPropertyTenants(
+        tenantRes.status === 'fulfilled' && !tenantRes.value.error
+          ? tenantRes.value.data || []
+          : []
+      );
+    } catch {
+      setPortalPropsByCrm([]);
+      setPropertyTenants([]);
+    }
   }
 
   async function handleAddCustomer(e) {
@@ -2539,7 +2714,7 @@ function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = nu
     setSelected(customer);
     setDetailTab('overview');
     setView('detail');
-    fetchProperties(customer.id);
+    fetchProperties(customer.id, customer);
 
     if (!customer.admin_first_viewed_at) {
       const viewedAt = new Date().toISOString();
@@ -2593,7 +2768,11 @@ function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = nu
         return (
           (c.first_name + ' ' + c.last_name).toLowerCase().includes(q) ||
           (c.email || '').toLowerCase().includes(q) ||
-          (c.account_number || '').toLowerCase().includes(q)
+          (c.account_number || '').toLowerCase().includes(q) ||
+          (Array.isArray(c.properties) && c.properties.some((p) =>
+            (p.property_code || '').toLowerCase().includes(q) ||
+            (p.address_line_1 || '').toLowerCase().includes(q)
+          ))
         );
       }
       return true;
@@ -2644,7 +2823,7 @@ function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = nu
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search by name, email, or account #..."
+            placeholder="Search by name, email, account #, or property ID..."
             className="customers-search"
           />
           <select value={filterRole} onChange={(e) => setFilterRole(e.target.value)} className="customers-filter-select">
@@ -3311,7 +3490,7 @@ function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = nu
               </div>
 
               {/* STICKY HORIZONTALLY SCROLLABLE SUBTAB STRIP */}
-              <div className="admin-subtabs no-print sticky top-[57px] z-10 bg-[#111111] py-2 -mx-4 sm:-mx-8 px-4 sm:px-8 overflow-x-auto whitespace-nowrap flex gap-2 border-b border-white/10 mb-5">
+              <div className="admin-subtabs no-scrollbar no-print sticky top-[52px] z-10 bg-[#111111] py-1.5 -mx-3 sm:-mx-5 px-3 sm:px-5 flex flex-nowrap overflow-x-auto gap-1.5 border-b border-white/10 mb-4">
                 {[
                   { id: 'overview', label: 'Overview & Properties' },
                   { id: 'property_history', label: 'History' },
@@ -3637,15 +3816,43 @@ function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = nu
                   <div style={{ display: 'grid', gap: '12px' }}>
                     {properties.map((p) => {
                       const multi = isMultiUnitProperty(p);
+                      const matchedPortalProp = portalPropsByCrm.find(
+                        (cp) =>
+                          (p.property_code && cp.property_code === p.property_code) ||
+                          ((cp.address_line1 || '').trim().toLowerCase() === (p.address_line_1 || '').trim().toLowerCase() &&
+                            (cp.unit_label || '').trim().toLowerCase() === (p.unit_label || '').trim().toLowerCase())
+                      );
+                      const displayCode = p.property_code || matchedPortalProp?.property_code || null;
+                      const activeTenant = propertyTenants.find(
+                        (t) =>
+                          t.crm_property_id === p.id ||
+                          (matchedPortalProp?.id && t.property_id === matchedPortalProp.id)
+                      );
                       return (
                         <div key={p.id} style={{ background: 'var(--bg-primary)', padding: '16px', borderRadius: '6px', border: '1px solid var(--border)' }}>
                           <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', alignItems: 'flex-start' }}>
                             <div className="min-w-0">
                               <div className="flex items-center gap-2 flex-wrap mb-1">
+                                {displayCode && (
+                                  <span className="font-mono text-[11px] font-bold tracking-wider px-2 py-0.5 rounded bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/40">
+                                    {displayCode}
+                                  </span>
+                                )}
                                 <p style={{ margin: 0, fontWeight: 600 }}>{formatPropertyAddress(p)}</p>
                                 {multi && (
                                   <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-[#C5A059]/20 text-[#C5A059] border border-[#C5A059]/40">
                                     Multi-Unit
+                                  </span>
+                                )}
+                                {activeTenant && (
+                                  <span
+                                    className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded border ${
+                                      activeTenant.allow_direct_maintenance_contact
+                                        ? 'bg-emerald-950/50 text-emerald-300 border-emerald-500/40'
+                                        : 'bg-amber-950/50 text-amber-300 border-amber-500/40'
+                                    }`}
+                                  >
+                                    Tenant: {activeTenant.full_name}
                                   </span>
                                 )}
                               </div>
@@ -3654,6 +3861,20 @@ function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = nu
                               )}
                             </div>
                             <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                              <button
+                                type="button"
+                                className="btn-sm"
+                                onClick={() => onOpenPropertyProfile?.(p.id)}
+                                style={{
+                                  padding: '4px 10px',
+                                  fontSize: '0.72rem',
+                                  borderColor: 'rgba(212,175,55,0.45)',
+                                  color: '#D4AF37',
+                                  fontWeight: 700,
+                                }}
+                              >
+                                View Profile →
+                              </button>
                               {multi && (
                                 <button
                                   type="button"
@@ -3669,9 +3890,17 @@ function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = nu
                             </div>
                           </div>
                           <p style={{ margin: '0 0 8px 0', fontSize: '0.8rem', color: 'var(--text-sub)' }}>{p.city}, {p.state} {p.zip_code}</p>
-                          <div style={{ display: 'flex', gap: '12px', fontSize: '0.75rem', flexWrap: 'wrap' }}>
+                          <div style={{ display: 'flex', gap: '12px', fontSize: '0.75rem', flexWrap: 'wrap', alignItems: 'center' }}>
                             <span style={{ background: 'var(--bg-secondary)', padding: '2px 6px', borderRadius: '3px' }}>Zone: {p.zone}</span>
                             {p.gate_code && <span style={{ background: 'rgba(255,138,0,0.1)', color: 'var(--accent)', padding: '2px 6px', borderRadius: '3px' }}>Gate: {p.gate_code}</span>}
+                            {activeTenant?.phone && (
+                              <a
+                                href={`tel:${String(activeTenant.phone).replace(/[^+\d]/g, '')}`}
+                                className="text-emerald-300 hover:underline font-semibold"
+                              >
+                                Tenant Phone: {activeTenant.phone}
+                              </a>
+                            )}
                           </div>
                         </div>
                       );

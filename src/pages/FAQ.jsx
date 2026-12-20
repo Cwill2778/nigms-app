@@ -4,6 +4,13 @@ import usePageMeta from '../hooks/usePageMeta';
 import { supabase } from '../lib/supabase';
 import { Link } from 'react-router-dom';
 
+const ADDITIONAL_FAQS = [
+  {
+    question: 'Do you charge for estimates?',
+    answer: 'Yes, we charge $100 for onsite evaluations, and if you approve the work within 30 days we credit 100% of that fee toward your bill. Over-the-phone and photo estimates that do not require an onsite visit are free.'
+  }
+];
+
 function FAQ() {
   useScrollReveal();
   usePageMeta(
@@ -16,39 +23,42 @@ function FAQ() {
   const [search, setSearch] = useState('');
   const [openIndex, setOpenIndex] = useState(null);
 
-  const ADDITIONAL_FAQS = [
-    {
-      question: 'Do you charge for estimates?',
-      answer: 'Yes, we charge $100 for onsite evaluations, and if you approve the work within 30 days we credit 100% of that fee toward your bill. Over-the-phone and photo estimates that do not require an onsite visit are free.'
-    }
-  ];
-
   useEffect(() => {
+    let active = true;
     supabase
       .from('faqs')
       .select('*')
       .eq('published', true)
       .order('sort_order')
       .then(({ data }) => {
+        if (!active) return;
         const dbFaqs = data || [];
-        const hasEstimateFaq = dbFaqs.some((f) => f.question.toLowerCase().includes('estimate'));
+        const hasEstimateFaq = dbFaqs.some((f) => (f?.question || '').toLowerCase().includes('estimate'));
         const combined = hasEstimateFaq ? dbFaqs : [...dbFaqs, ...ADDITIONAL_FAQS];
         const seen = new Set();
         const deduped = combined.filter((item) => {
-          const key = (item.question || '').trim().toLowerCase();
+          const key = (item?.question || '').trim().toLowerCase();
           if (!key || seen.has(key)) return false;
           seen.add(key);
           return true;
         });
         setFaqs(deduped);
         setLoading(false);
+      })
+      .catch((err) => {
+        console.error('Error loading FAQs:', err);
+        if (active) {
+          setFaqs(ADDITIONAL_FAQS);
+          setLoading(false);
+        }
       });
+    return () => { active = false; };
   }, []);
 
   const filteredFaqs = faqs.filter(
     (faq) =>
-      faq.question.toLowerCase().includes(search.toLowerCase()) ||
-      faq.answer.toLowerCase().includes(search.toLowerCase())
+      (faq?.question || '').toLowerCase().includes(search.toLowerCase()) ||
+      (faq?.answer || '').toLowerCase().includes(search.toLowerCase())
   );
 
   const toggleItem = (index) => {
@@ -72,7 +82,7 @@ function FAQ() {
           value={search}
           onChange={(e) => { setSearch(e.target.value); setOpenIndex(null); }}
           aria-label="Search frequently asked questions"
-          className="w-full bg-[#111111] border-none rounded-md p-4 text-white text-lg shadow-[inset_4px_4px_8px_rgba(0,0,0,0.6),inset_-2px_-2px_6px_rgba(255,255,255,0.03)] focus:outline-none focus:ring-2 focus:ring-brand-orange transition-shadow"
+          className="w-full bg-[#111111] border-none rounded-md p-4 text-white text-lg shadow-[inset_4px_4px_8px_rgba(0,0,0,0.6),inset_-2px_-2px_6px_rgba(255,255,255,0.03)] focus:outline-none focus:ring-2 focus:ring-brand-gold transition-shadow"
         />
       </div>
 
@@ -91,7 +101,7 @@ function FAQ() {
             const isOpen = openIndex === index;
             return (
               <div
-                className={`bg-[#111111] rounded-lg overflow-hidden border border-white/10/50 shadow-[8px_8px_16px_rgba(0,0,0,0.6),-4px_-4px_12px_rgba(255,255,255,0.02)] transition-colors ${isOpen ? 'border-brand-gold/50' : ''}`}
+                className={`bg-[#111111] rounded-lg overflow-hidden border border-white/10 shadow-[8px_8px_16px_rgba(0,0,0,0.6),-4px_-4px_12px_rgba(255,255,255,0.02)] transition-colors ${isOpen ? 'border-brand-gold/50' : ''}`}
                 key={index}
               >
                 <button

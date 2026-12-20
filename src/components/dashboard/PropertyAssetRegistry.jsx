@@ -4,6 +4,7 @@ import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 import { AuditBarcode } from './AuditBarcode';
 import { formatPropertyAddress } from '../../utils/propertyLabel';
+import { formatDateSafe } from '../../utils/date';
 
 const EQUIPMENT_CATEGORIES = [
   'HVAC & Air Handler',
@@ -325,7 +326,7 @@ export function PropertyAssetRegistry({ properties = [], globalPropertyId }) {
                     {item.install_date && (
                       <div className="flex justify-between">
                         <span>Install Date:</span>
-                        <span className="text-white font-number">{new Date(item.install_date).toLocaleDateString()}</span>
+                        <span className="text-white font-number">{formatDateSafe(item.install_date)}</span>
                       </div>
                     )}
                     {item.notes && (

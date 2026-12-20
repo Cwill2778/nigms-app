@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Phone, LogOut, Menu, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { SITE_CONFIG } from '../config/site';
+import PwaInstallControl from './PwaInstallControl';
 import logo from '../assets/logo.png';
 
 function Header({ onMenuOpenChange }) {
@@ -201,6 +202,8 @@ function Header({ onMenuOpenChange }) {
             >
               {session ? 'Client Portal' : 'Sign In / Create Account'}
             </Link>
+
+            <PwaInstallControl variant="mobile-menu" onAfterAction={closeMenu} />
 
             <div className="pt-3 space-y-2.5 border-t border-white/10 mt-3">
               <a

@@ -75,6 +75,19 @@ export function RequestRepairModal({
   const [submitting, setSubmitting] = useState(false);
   const fileRef = useRef(null);
 
+  useEffect(() => {
+    if (!open) return undefined;
+    let active = true;
+    const nextPropId =
+      defaultPropertyId && defaultPropertyId !== 'all'
+        ? defaultPropertyId
+        : properties[0]?.id || '';
+    Promise.resolve().then(() => {
+      if (active) setPropertyId(nextPropId);
+    });
+    return () => { active = false; };
+  }, [open, defaultPropertyId, properties]);
+
   if (!open) return null;
 
   function handleFileChange(e) {
@@ -137,7 +150,7 @@ export function RequestRepairModal({
         title: title.trim(),
         description: extraMeta ? `${description.trim()}\n\n${extraMeta}` : description.trim(),
         priority,
-        status: 'submitted',
+        status: 'pending',
         attachments: uploadedPaths,
       });
 

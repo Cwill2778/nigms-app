@@ -1,3 +1,5 @@
+import { createClient } from "npm:@supabase/supabase-js@2";
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -10,7 +12,50 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const { query, store } = await req.json();
+    const authHeader = req.headers.get("Authorization");
+    if (!authHeader) {
+      return new Response(JSON.stringify({ error: "Missing Authorization header" }), {
+        status: 401,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
+    const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY") || "";
+    const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+    if (!supabaseUrl || !supabaseAnonKey || !supabaseServiceKey) {
+      return new Response(JSON.stringify({ error: "Server configuration missing Supabase env vars" }), {
+        status: 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const supabaseUser = createClient(supabaseUrl, supabaseAnonKey, {
+      global: { headers: { Authorization: authHeader } },
+    });
+    const { data: { user }, error: authErr } = await supabaseUser.auth.getUser();
+    if (authErr || !user) {
+      return new Response(JSON.stringify({ error: "Unauthorized" }), {
+        status: 401,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey);
+    const { data: adminProfile } = await supabaseAdmin
+      .from("admin_profiles")
+      .select("id, is_active")
+      .eq("user_id", user.id)
+      .maybeSingle();
+
+    if (!adminProfile || adminProfile.is_active === false) {
+      return new Response(JSON.stringify({ error: "Forbidden: active staff access required" }), {
+        status: 403,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const { query, store = "" } = await req.json();
 
     if (!query) {
       return new Response(JSON.stringify({ error: "Missing query" }), {
@@ -34,7 +79,8 @@ Deno.serve(async (req) => {
       url = `https://serpapi.com/search.json?engine=home_depot&q=${encodeURIComponent(query)}&store_id=0139&api_key=${SERPAPI_KEY}`;
     } else {
       // Use Google Shopping for other stores
-      url = `https://serpapi.com/search.json?engine=google_shopping&q=${encodeURIComponent(query + " " + store + " Rome GA")}&api_key=${SERPAPI_KEY}`;
+      const shopQuery = [query, String(store || "").trim(), "Rome GA"].filter(Boolean).join(" ");
+      url = `https://serpapi.com/search.json?engine=google_shopping&q=${encodeURIComponent(shopQuery)}&api_key=${SERPAPI_KEY}`;
     }
 
     const response = await fetch(url);

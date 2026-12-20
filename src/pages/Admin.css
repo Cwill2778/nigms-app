@@ -16,8 +16,8 @@
 }
 
 .admin {
-  padding: 24px 16px;
-  max-width: 1400px;
+  padding: 16px 12px;
+  max-width: 1440px;
   margin: 0 auto;
 }
 
@@ -43,12 +43,12 @@
   position: sticky;
   top: 0;
   z-index: 40;
-  min-height: 56px;
+  min-height: 52px;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 12px;
-  padding: 10px 32px;
+  gap: 10px;
+  padding: 8px 20px;
   border-bottom: 1px solid var(--admin-border);
   background: var(--admin-panel);
   flex-wrap: wrap;
@@ -56,7 +56,7 @@
 
 .admin-main-scroll {
   flex: 1;
-  padding: 28px 32px;
+  padding: 16px 20px;
   overflow-y: auto;
   min-width: 0;
 }
@@ -141,9 +141,12 @@
   }
 
   .btn-sm,
-  .cta-button,
-  .admin-subtab {
+  .cta-button {
     min-height: 44px;
+  }
+
+  .admin-subtab {
+    min-height: 34px;
   }
 }
 
@@ -320,57 +323,76 @@
   border: 1px solid var(--admin-accent-hover);
 }
 
-/* Sub-tabs (within panels) */
+/* Sub-tabs (compact single-row scrollable pill bar) */
 .admin-subtabs {
   display: flex;
-  gap: 8px;
-  margin-bottom: 20px;
-  padding: 4px;
-  background: rgba(0,0,0,0.2);
-  border-radius: 8px;
-  box-shadow: inset 2px 2px 6px rgba(0,0,0,0.6);
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 6px;
+  margin-bottom: 16px;
+  padding: 6px 0;
+  background: transparent;
+  border-radius: 0;
+  box-shadow: none;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.admin-subtabs::-webkit-scrollbar {
+  display: none;
 }
 
 .admin-subtab {
-  padding: 10px 16px;
-  background: transparent;
-  border: none;
-  border-radius: 6px;
-  font-family: var(--heading);
+  padding: 6px 12px;
+  background: #141414;
+  border: 1px solid #262626;
+  border-radius: 9999px;
+  font-family: var(--sans);
   font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 1px;
+  font-weight: 500;
+  letter-spacing: 0.35px;
   text-transform: uppercase;
-  color: var(--admin-text-sub);
+  white-space: nowrap;
+  flex-shrink: 0;
+  color: #CBD5E1;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
 
-.admin-subtab:hover { color: var(--admin-text); }
+.admin-subtab:hover {
+  color: #FFFFFF;
+  border-color: rgba(212, 175, 55, 0.45);
+}
 
 .admin-subtab--active {
-  color: var(--admin-text);
-  background: var(--admin-panel);
-  box-shadow: 2px 2px 6px rgba(0,0,0,0.4), -1px -1px 3px rgba(255,255,255,0.02);
-  border: 1px solid var(--admin-border);
+  color: #0A0A0A;
+  background: #D4AF37;
+  border-color: #D4AF37;
+  font-weight: 700;
+  box-shadow: none;
+}
+
+.admin-subtab--active:hover {
+  color: #0A0A0A;
+  border-color: #D4AF37;
 }
 
 /* Panel sections */
 .admin-panel {
   min-height: 400px;
   background: var(--admin-card);
-  padding: 24px;
+  padding: 16px 20px;
   border-radius: 12px;
   border: 1px solid var(--admin-border);
   box-shadow: 8px 8px 16px rgba(0,0,0,0.6), -4px -4px 12px rgba(255,255,255,0.02);
 }
 
 .admin-panel h2 {
-  font-size: 1.5rem;
-  margin-bottom: 20px;
+  font-size: 1.25rem;
+  margin-bottom: 14px;
   color: var(--admin-text);
   border-bottom: 1px solid var(--admin-border);
-  padding-bottom: 12px;
+  padding-bottom: 8px;
 }
 
 /* Dashboard two-column layout */
@@ -431,44 +453,62 @@
 /* Compact stats grid */
 .stats-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (min-width: 1024px) {
+  .stats-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1280px) {
+  .stats-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
 }
 
 .stats-grid--compact {
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (min-width: 1024px) {
+  .stats-grid--compact {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
 .stat-card {
   background: var(--admin-panel);
   border: 1px solid var(--admin-border);
   border-radius: 8px;
-  padding: 20px;
+  padding: 14px 12px;
   text-align: center;
   box-shadow: 4px 4px 10px rgba(0,0,0,0.5), -2px -2px 5px rgba(255,255,255,0.02);
 }
 
 .stat-card--mini {
-  padding: 16px 8px;
+  padding: 12px 8px;
 }
 
 .stat-card--mini .stat-number {
-  font-size: 2rem;
+  font-size: 1.55rem;
 }
 
 .stat-number {
-  font-size: 2.5rem;
+  font-size: 1.85rem;
   font-weight: 800;
   color: var(--admin-accent);
-  margin-bottom: 4px;
+  margin-bottom: 2px;
   font-family: var(--heading);
 }
 
 .stat-label {
   font-family: var(--heading);
-  font-size: 0.75rem;
+  font-size: 0.7rem;
   text-transform: uppercase;
-  letter-spacing: 1px;
+  letter-spacing: 0.8px;
   color: var(--admin-text-sub);
 }
 
@@ -495,7 +535,7 @@
 .admin-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.9rem;
+  font-size: 0.8125rem;
   overflow-x: auto;
   display: block;
 }
@@ -504,13 +544,54 @@
   .admin-table { display: table; }
 }
 
-.admin-table--compact { font-size: 0.85rem; }
-.admin-table--compact th, .admin-table--compact td { padding: 10px 12px; }
+.admin-table--compact { font-size: 0.8rem; }
+.admin-table--compact th, .admin-table--compact td { padding: 8px 10px; }
 
 .admin-table th, .admin-table td {
-  padding: 12px 16px;
+  padding: 10px 12px;
   text-align: left;
   border-bottom: 1px solid var(--admin-border);
+}
+
+/* High-density Compact Command-Center mode */
+.admin-density--compact .admin-main-scroll {
+  padding: 10px 14px;
+}
+
+.admin-density--compact .admin-panel {
+  padding: 12px 14px;
+}
+
+.admin-density--compact .admin-panel h2 {
+  font-size: 1.1rem;
+  margin-bottom: 10px;
+  padding-bottom: 6px;
+}
+
+.admin-density--compact .admin-subtabs {
+  margin-bottom: 10px;
+  padding: 4px 0;
+}
+
+.admin-density--compact .stats-grid {
+  gap: 8px;
+}
+
+.admin-density--compact .stat-card {
+  padding: 10px 10px;
+}
+
+.admin-density--compact .stat-number {
+  font-size: 1.45rem;
+}
+
+.admin-density--compact .admin-table {
+  font-size: 0.75rem;
+}
+
+.admin-density--compact .admin-table th,
+.admin-density--compact .admin-table td {
+  padding: 6px 10px;
 }
 
 .admin-table th {

@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import { FileText, Plus, Upload, ExternalLink, ShieldCheck, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
@@ -321,9 +322,19 @@ export function CustomerPropertyHistoryTab({ customer, crmProperties = [], trigg
                   <span style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--admin-accent)', letterSpacing: '0.05em' }}>
                     {rec.service_type}
                   </span>
-                  <div style={{ fontSize: '0.82rem', color: 'var(--text-sub)', marginTop: '2px' }}>
-                    {rec.service_date} • {formatPropertyAddress(rec.customer_properties) || 'Property'}
-                    {rec.cost ? ` • $${(rec.cost / 100).toFixed(2)}` : ''}
+                  <div style={{ fontSize: '0.82rem', color: 'var(--text-sub)', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                    {rec.customer_properties?.property_code && (
+                      <Link
+                        to={`/admin/properties/${encodeURIComponent(rec.property_id)}`}
+                        className="font-mono text-[11px] font-bold tracking-wider px-1.5 py-0.5 rounded bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/35 hover:bg-[#D4AF37]/25 no-underline"
+                      >
+                        {rec.customer_properties.property_code}
+                      </Link>
+                    )}
+                    <span>
+                      {rec.service_date} • {formatPropertyAddress(rec.customer_properties) || 'Property'}
+                      {rec.cost ? ` • $${(rec.cost / 100).toFixed(2)}` : ''}
+                    </span>
                   </div>
                 </div>
                 <span style={{ fontSize: '0.7rem', padding: '2px 8px', borderRadius: '4px', background: 'rgba(16,185,129,0.12)', color: '#10b981', fontWeight: 700 }}>

@@ -74,11 +74,11 @@ export function MaintenanceTracker({ submissions = [], onRefresh, onRequestRepai
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {pendingApprovals.map((item) => {
-              const title = item.project_description || 'Budget Quote Counter-Offer';
-              const priceDollars = item.admin_counter_cents != null
-                ? (item.admin_counter_cents / 100).toFixed(2)
+              const title = item.description || 'Budget Quote Counter-Offer';
+              const priceDollars = item.counter_price != null
+                ? (item.counter_price / 100).toFixed(2)
                 : ((item.offered_price || 0) / 100).toFixed(2);
-              const notes = item.admin_counter_notes;
+              const notes = item.admin_notes;
 
               return (
                 <div key={item.id} className="bg-[#0A0A0A] border border-amber-500/40 rounded-lg p-4 space-y-3">
@@ -136,7 +136,7 @@ export function MaintenanceTracker({ submissions = [], onRefresh, onRequestRepai
                       {sub.status}
                     </span>
                   </div>
-                  <p className="text-sm text-white line-clamp-2">{sub.project_description}</p>
+                  <p className="text-sm text-white line-clamp-2">{sub.description}</p>
                   <p className="text-xs text-[#CBD5E1]">
                     Submitted {new Date(sub.created_at).toLocaleDateString()}
                   </p>

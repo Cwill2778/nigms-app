@@ -8,6 +8,7 @@ import { PrintPortal } from '../print/PrintPortal';
 import { triggerPortalPrint } from '../../utils/print';
 import { useBusinessAddress } from '../../hooks/useBusinessAddress';
 import { PrintableTimesheetSheet } from '../admin/LegacyWeeklyTimesheet';
+import { formatDateSafe, parseDateSafe } from '../../utils/date';
 
 export function BillingLedger({ subscriptions = [], profile, userEmail, userId, hasLegacyRate = false }) {
   const navigate = useNavigate();
@@ -40,14 +41,37 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId, 
     }
     async function loadBillingAndVault() {
       try {
+        const lookupEmail = (profile?.email || userEmail || '').trim();
+        let ownCrmCustomerId = null;
+        const { data: crmByAuth } = await supabase
+          .from('customers')
+          .select('id')
+          .eq('auth_user_id', userId)
+          .limit(1)
+          .maybeSingle();
+        ownCrmCustomerId = crmByAuth?.id || null;
+        if (!ownCrmCustomerId && lookupEmail) {
+          const { data: crmByEmail } = await supabase
+            .from('customers')
+            .select('id')
+            .ilike('email', lookupEmail)
+            .limit(1)
+            .maybeSingle();
+          ownCrmCustomerId = crmByEmail?.id || null;
+        }
+
         const [invSettled, propsSettled, crmInvSettled, tsSettled, payRecSettled] = await Promise.allSettled([
           supabase.from('billing_invoices').select('*').eq('customer_id', userId).order('billed_at', { ascending: false }),
           supabase.from('customer_properties').select('id').eq('customer_id', userId),
-          supabase.from('invoices').select('*, invoice_line_items(*)').order('created_at', { ascending: false }),
-          hasLegacyRate
-            ? supabase.from('legacy_timesheets').select('*').in('status', ['finalized', 'paid']).order('week_ending', { ascending: false })
+          ownCrmCustomerId
+            ? supabase.from('invoices').select('*, invoice_line_items(*)').eq('customer_id', ownCrmCustomerId).order('created_at', { ascending: false })
             : Promise.resolve({ data: [] }),
-          supabase.from('payment_records').select('*').eq('status', 'paid').order('paid_at', { ascending: false }),
+          hasLegacyRate && ownCrmCustomerId
+            ? supabase.from('legacy_timesheets').select('*').eq('customer_id', ownCrmCustomerId).in('status', ['finalized', 'paid']).order('week_ending', { ascending: false })
+            : Promise.resolve({ data: [] }),
+          ownCrmCustomerId
+            ? supabase.from('payment_records').select('*').eq('customer_id', ownCrmCustomerId).eq('status', 'paid').order('paid_at', { ascending: false })
+            : Promise.resolve({ data: [] }),
         ]);
 
         const settledData = (res) => (res?.status === 'fulfilled' ? res.value?.data ?? [] : []);
@@ -105,7 +129,12 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId, 
               amount_cents: Math.round(Number(ci.total_due || 0) * 100),
               status: ci.status === 'paid' ? 'paid' : ci.status,
               payment_method: ci.status === 'paid' ? (ci.payment_method || 'Offline') : 'Pending',
-              payment_source: ci.status === 'paid' ? 'offline' : 'invoice',
+              payment_source:
+                ci.status === 'paid'
+                  ? String(ci.payment_method || '').toLowerCase().startsWith('stripe')
+                    ? 'stripe'
+                    : 'offline'
+                  : 'invoice',
               hosted_invoice_url: ci.payment_url || null,
             };
           });
@@ -149,7 +178,7 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId, 
     }
     loadBillingAndVault();
     return () => { active = false; };
-  }, [userId, hasLegacyRate]);
+  }, [userId, userEmail, profile?.email, hasLegacyRate]);
 
   function handleExportCsv() {
     if (invoices.length === 0) {
@@ -159,7 +188,7 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId, 
     const headers = ['Reference / Invoice #', 'Date', 'Description', 'Payment Method', 'Source', 'Diagnostic Credit ($)', 'Amount ($)', 'Status'];
     const rows = invoices.map((tx) => [
       tx.invoice_number || tx.id.slice(0, 8).toUpperCase(),
-      new Date(tx.billed_at).toLocaleDateString('en-US'),
+      formatDateSafe(tx.billed_at),
       `"${String(tx.description || '').replace(/"/g, '""')}"`,
       tx.payment_method || (tx.status === 'paid' ? 'Stripe' : 'Pending'),
       tx.payment_source || (tx.status === 'paid' ? 'stripe' : 'invoice'),
@@ -312,10 +341,12 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId, 
           if (statusFilter === 'paid' && tx.status !== 'paid') return false;
           if (statusFilter === 'unpaid' && tx.status === 'paid') return false;
           if (dateFilter !== 'all' && tx.billed_at) {
-            const ageDays = (mountNow - new Date(tx.billed_at).getTime()) / (1000 * 60 * 60 * 24);
+            const parsedDate = parseDateSafe(tx.billed_at);
+            if (!parsedDate) return false;
+            const ageDays = (mountNow - parsedDate.getTime()) / (1000 * 60 * 60 * 24);
             if (dateFilter === '30d' && ageDays > 30) return false;
             if (dateFilter === '90d' && ageDays > 90) return false;
-            if (dateFilter === 'year' && new Date(tx.billed_at).getFullYear() !== new Date().getFullYear()) return false;
+            if (dateFilter === 'year' && parsedDate.getFullYear() !== new Date().getFullYear()) return false;
           }
           return true;
         });
@@ -453,7 +484,7 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId, 
                         {tx.invoice_number || tx.id.slice(0, 8).toUpperCase()}
                       </td>
                       <td className="py-4 px-6 text-white text-xs font-number">
-                        {new Date(tx.billed_at).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}
+                        {formatDateSafe(tx.billed_at, { year: 'numeric', month: 'short', day: 'numeric' })}
                       </td>
                       <td className="py-4 px-6 text-white text-xs font-medium max-w-xs truncate">
                         {tx.description}
@@ -527,7 +558,7 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId, 
                   </div>
                   <p className="text-sm text-white font-medium">{tx.description}</p>
                   <div className="flex justify-between items-center text-xs text-[#CBD5E1] font-number">
-                    <span>{new Date(tx.billed_at).toLocaleDateString()}</span>
+                    <span>{formatDateSafe(tx.billed_at)}</span>
                     <span className="text-white font-bold">${(tx.amount_cents / 100).toFixed(2)}</span>
                   </div>
                   <div className="flex items-center gap-3 pt-1">
@@ -581,7 +612,7 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId, 
             <div className="space-y-4 text-xs">
               <div className="flex justify-between py-1 border-b border-white/10">
                 <span className="text-[#CBD5E1]">Payment Date:</span>
-                <span className="text-white font-number">{new Date(selectedReceipt.billed_at).toLocaleDateString()}</span>
+                <span className="text-white font-number">{formatDateSafe(selectedReceipt.billed_at)}</span>
               </div>
               <div className="flex justify-between py-1 border-b border-white/10">
                 <span className="text-[#CBD5E1]">Account Holder:</span>
@@ -650,7 +681,7 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId, 
                   </div>
                   <div style={{ textAlign: 'right', fontSize: '12px' }}>
                     <div style={{ fontWeight: 800 }}>{selectedReceipt.invoice_number || selectedReceipt.id.slice(0, 8).toUpperCase()}</div>
-                    <div>{new Date(selectedReceipt.billed_at).toLocaleDateString()}</div>
+                    <div>{formatDateSafe(selectedReceipt.billed_at)}</div>
                   </div>
                 </div>
                 <div style={{ display: 'grid', gap: '8px', fontSize: '12px', marginBottom: '16px' }}>

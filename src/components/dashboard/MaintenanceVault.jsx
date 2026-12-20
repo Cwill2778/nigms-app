@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { supabase } from '../../lib/supabase';
 import { resolveSignedUrl } from '../../lib/storageUrls';
@@ -9,7 +9,7 @@ import { OfficialCertifiedRecordSheet } from '../print/OfficialCertifiedRecordSh
 import { triggerPortalPrint } from '../../utils/print';
 import { formatPropertyAddress } from '../../utils/propertyLabel';
 import { useBusinessAddress } from '../../hooks/useBusinessAddress';
-import { getEasternDateISO } from '../../utils/date';
+import { getEasternDateISO, formatDateSafe } from '../../utils/date';
 
 export function MaintenanceVault({ properties = [], userProfile }) {
   const [selectedPropertyId, setSelectedPropertyId] = useState('all');
@@ -38,9 +38,18 @@ export function MaintenanceVault({ properties = [], userProfile }) {
     return () => { active = false; };
   }, [selectedPropertyId, showPrintModal]);
 
-  async function fetchRecords() {
+  const ownPropIdsKey = properties.map((p) => p.id).filter(Boolean).join(',');
+
+  const fetchRecords = useCallback(async () => {
     setLoading(true);
     try {
+      const ownPropIds = ownPropIdsKey ? ownPropIdsKey.split(',') : [];
+      if (selectedPropertyId === 'all' && ownPropIds.length === 0) {
+        setRecords([]);
+        setSignedUrlMap({});
+        return;
+      }
+
       let query = supabase
         .from('property_records')
         .select('*, customer_properties(id, label, address_line1, city, state, zip), record_attachments(*)')
@@ -48,6 +57,8 @@ export function MaintenanceVault({ properties = [], userProfile }) {
 
       if (selectedPropertyId !== 'all') {
         query = query.eq('property_id', selectedPropertyId);
+      } else {
+        query = query.in('property_id', ownPropIds);
       }
 
       const { data, error } = await query;
@@ -69,7 +80,7 @@ export function MaintenanceVault({ properties = [], userProfile }) {
     } finally {
       setLoading(false);
     }
-  }
+  }, [selectedPropertyId, ownPropIdsKey]);
 
   useEffect(() => {
     let active = true;
@@ -77,7 +88,7 @@ export function MaintenanceVault({ properties = [], userProfile }) {
       if (active) fetchRecords();
     });
     return () => { active = false; };
-  }, [selectedPropertyId]);
+  }, [fetchRecords]);
 
   // Filter records based on search query and service type
   const filteredRecords = records.filter((rec) => {
@@ -109,7 +120,7 @@ export function MaintenanceVault({ properties = [], userProfile }) {
     const headers = ['Record ID', 'Service Date', 'Property Address', 'Service Type', 'Performed By', 'Cost ($)', 'Verified', 'Description'];
     const rows = filteredRecords.map((r) => [
       `"${r.id}"`,
-      `"${new Date(r.service_date).toLocaleDateString()}"`,
+      `"${formatDateSafe(r.service_date)}"`,
       `"${r.customer_properties?.address_line1 || 'Property'}, ${r.customer_properties?.city || 'Rome'}"`,
       `"${r.service_type}"`,
       `"${r.performed_by || 'Nailed It Property Solutions'}"`,
@@ -118,14 +129,16 @@ export function MaintenanceVault({ properties = [], userProfile }) {
       `"${(r.description || '').replace(/"/g, '""')}"`
     ]);
 
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
+    const csv = [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `nailed_it_maintenance_vault_${getEasternDateISO()}.csv`);
+    link.href = url;
+    link.download = `nailed_it_maintenance_vault_${getEasternDateISO()}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
     toast.success('Maintenance records exported to CSV successfully!');
   }
 
@@ -271,7 +284,7 @@ export function MaintenanceVault({ properties = [], userProfile }) {
         <div className="space-y-4">
           {filteredRecords.map((record) => {
             const isExpanded = expandedRecordId === record.id;
-            const recordDate = new Date(record.service_date).toLocaleDateString('en-US', {
+            const recordDate = formatDateSafe(record.service_date, {
               year: 'numeric',
               month: 'long',
               day: 'numeric'

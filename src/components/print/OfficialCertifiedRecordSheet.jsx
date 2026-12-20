@@ -3,6 +3,7 @@ import { CheckCircle2 } from 'lucide-react';
 import { SITE_CONFIG } from '../../config/site';
 import { useBusinessAddress } from '../../hooks/useBusinessAddress';
 import { CHARLES_SIGNATURE_SRC } from '../dashboard/CharlesSignature';
+import { formatDateSafe } from '../../utils/date';
 
 function formatMoney(cents) {
   if (cents === null || cents === undefined || cents === 0) return 'Included';
@@ -187,7 +188,7 @@ export const OfficialCertifiedRecordSheet = forwardRef(function OfficialCertifie
                 <tbody>
                   {serviceRows.map((row) => (
                     <tr key={row.id} style={{ borderBottom: '1px solid #E5E7EB' }}>
-                      <td style={{ padding: '6px 8px 6px 0', whiteSpace: 'nowrap', verticalAlign: 'top' }}>{new Date(row.date).toLocaleDateString()}</td>
+                      <td style={{ padding: '6px 8px 6px 0', whiteSpace: 'nowrap', verticalAlign: 'top' }}>{formatDateSafe(row.date)}</td>
                       <td style={{ padding: '6px 8px 6px 0', fontWeight: 600, verticalAlign: 'top' }}>{row.category}</td>
                       <td style={{ padding: '6px 8px 6px 0', verticalAlign: 'top' }}>{row.description}</td>
                       <td style={{ padding: '6px 8px 6px 0', verticalAlign: 'top' }}>{row.tech}</td>
@@ -220,16 +221,16 @@ export const OfficialCertifiedRecordSheet = forwardRef(function OfficialCertifie
                   <tr key={a.id} style={{ borderBottom: '1px solid #E5E7EB' }}>
                     <td style={{ padding: '5px 8px 5px 0', fontWeight: 600 }}>{a.name} ({a.category})</td>
                     <td style={{ padding: '5px 8px 5px 0' }}>{[a.model, a.serial_number].filter(Boolean).join(' / ') || '—'}</td>
-                    <td style={{ padding: '5px 8px 5px 0' }}>{a.install_date ? new Date(a.install_date).toLocaleDateString() : '—'}</td>
-                    <td style={{ padding: '5px 0' }}>{a.warranty_expiry ? new Date(a.warranty_expiry).toLocaleDateString() : '—'}</td>
+                    <td style={{ padding: '5px 8px 5px 0' }}>{a.install_date ? formatDateSafe(a.install_date) : '—'}</td>
+                    <td style={{ padding: '5px 0' }}>{a.warranty_expiry ? formatDateSafe(a.warranty_expiry) : '—'}</td>
                   </tr>
                 ))}
                 {equipment.map((eq) => (
                   <tr key={eq.id} style={{ borderBottom: '1px solid #E5E7EB' }}>
                     <td style={{ padding: '5px 8px 5px 0', fontWeight: 600 }}>{eq.equipment_type}{eq.brand ? ` (${eq.brand})` : ''}</td>
                     <td style={{ padding: '5px 8px 5px 0' }}>{[eq.model_number, eq.serial_number].filter(Boolean).join(' / ') || '—'}</td>
-                    <td style={{ padding: '5px 8px 5px 0' }}>{eq.install_date ? new Date(eq.install_date).toLocaleDateString() : '—'}</td>
-                    <td style={{ padding: '5px 0' }}>{eq.warranty_expiration ? new Date(eq.warranty_expiration).toLocaleDateString() : '—'}</td>
+                    <td style={{ padding: '5px 8px 5px 0' }}>{eq.install_date ? formatDateSafe(eq.install_date) : '—'}</td>
+                    <td style={{ padding: '5px 0' }}>{eq.warranty_expiration ? formatDateSafe(eq.warranty_expiration) : '—'}</td>
                   </tr>
                 ))}
               </tbody>

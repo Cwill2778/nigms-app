@@ -11,6 +11,60 @@ const PLAN_LABELS: Record<string, { label: string; amountCents: number; eventTyp
   diagnostic: { label: "$100 Onsite Diagnostic Evaluation", amountCents: 10000, eventType: "diagnostic_paid" },
 };
 
+function normalizeSubscriptionStatus(status: string | null | undefined): string {
+  const s = (status || "active").toLowerCase();
+  if (s === "canceled") return "cancelled";
+  return s;
+}
+
+async function resolvePortalPropertyId(
+  supabaseAdmin: ReturnType<typeof createClient>,
+  rawPropertyId: string | null,
+  portalCustomerId: string | null
+): Promise<string | null> {
+  if (!rawPropertyId) return null;
+  const { data: directPortal } = await supabaseAdmin
+    .from("customer_properties")
+    .select("id")
+    .eq("id", rawPropertyId)
+    .maybeSingle();
+  if (directPortal?.id) return directPortal.id;
+
+  if (!portalCustomerId) return null;
+  const { data: crmProp } = await supabaseAdmin
+    .from("properties")
+    .select("*")
+    .eq("id", rawPropertyId)
+    .maybeSingle();
+  if (!crmProp) return null;
+
+  if (crmProp.property_code) {
+    const { data: byCode } = await supabaseAdmin
+      .from("customer_properties")
+      .select("id")
+      .eq("customer_id", portalCustomerId)
+      .eq("property_code", crmProp.property_code)
+      .maybeSingle();
+    if (byCode?.id) return byCode.id;
+  }
+
+  if (crmProp.address_line_1) {
+    const { data: byAddr } = await supabaseAdmin
+      .from("customer_properties")
+      .select("*")
+      .eq("customer_id", portalCustomerId)
+      .ilike("address_line1", crmProp.address_line_1.trim());
+    const targetUnit = (crmProp.unit_label || "").trim().toLowerCase();
+    const match = (byAddr || []).find(
+      (row: { id: string; unit_label?: string | null }) =>
+        (row.unit_label || "").trim().toLowerCase() === targetUnit
+    );
+    if (match?.id) return match.id;
+  }
+
+  return null;
+}
+
 Deno.serve(async (req) => {
   const stripeKey = Deno.env.get("STRIPE_SECRET_KEY");
   const webhookSecret = Deno.env.get("STRIPE_WEBHOOK_SECRET");
@@ -96,12 +150,13 @@ Deno.serve(async (req) => {
         if (session.mode === "subscription" && session.subscription) {
           const subscription = await stripe.subscriptions.retrieve(String(session.subscription));
           if (customerId) {
-            await supabaseAdmin.from("customer_subscriptions").upsert(
+            const resolvedPropertyId = await resolvePortalPropertyId(supabaseAdmin, propertyId, customerId);
+            const { error: subUpsertErr } = await supabaseAdmin.from("customer_subscriptions").upsert(
               {
                 customer_id: customerId,
-                property_id: propertyId,
+                property_id: resolvedPropertyId,
                 tier_id: planId,
-                status: subscription.status,
+                status: normalizeSubscriptionStatus(subscription.status),
                 stripe_customer_id: String(session.customer),
                 stripe_subscription_id: subscription.id,
                 current_period_start: new Date(subscription.current_period_start * 1000).toISOString(),
@@ -111,6 +166,9 @@ Deno.serve(async (req) => {
               },
               { onConflict: "stripe_subscription_id" }
             );
+            if (subUpsertErr) {
+              console.error("stripe-webhook customer_subscriptions upsert error:", subUpsertErr);
+            }
           }
 
           const custEmail = session.customer_details?.email || session.customer_email;
@@ -213,15 +271,20 @@ Deno.serve(async (req) => {
       case "customer.subscription.updated":
       case "customer.subscription.deleted": {
         const subscription = event.data.object as Stripe.Subscription;
-        await supabaseAdmin
+        const { error: subUpdateErr } = await supabaseAdmin
           .from("customer_subscriptions")
           .update({
-            status: event.type === "customer.subscription.deleted" ? "cancelled" : subscription.status,
+            status: event.type === "customer.subscription.deleted"
+              ? "cancelled"
+              : normalizeSubscriptionStatus(subscription.status),
             current_period_end: new Date(subscription.current_period_end * 1000).toISOString(),
             cancel_at_period_end: subscription.cancel_at_period_end,
             updated_at: new Date().toISOString(),
           })
           .eq("stripe_subscription_id", subscription.id);
+        if (subUpdateErr) {
+          console.error("stripe-webhook customer_subscriptions update error:", subUpdateErr);
+        }
         break;
       }
 

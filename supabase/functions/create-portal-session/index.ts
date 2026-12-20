@@ -44,6 +44,10 @@ Deno.serve(async (req) => {
     }
 
     const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey);
+    const userEmail = (user.email || "").trim();
+    const crmCustQuery = supabaseAdmin
+      .from("customers")
+      .select("id, first_name, last_name, phone, stripe_customer_id");
     const [{ data: sub }, { data: crmCust }] = await Promise.all([
       supabaseAdmin
         .from("customer_subscriptions")
@@ -52,10 +56,9 @@ Deno.serve(async (req) => {
         .not("stripe_customer_id", "is", null)
         .limit(1)
         .maybeSingle(),
-      supabaseAdmin
-        .from("customers")
-        .select("id, first_name, last_name, phone, stripe_customer_id")
-        .or(`auth_user_id.eq.${user.id},email.ilike.${user.email || ""}`)
+      (userEmail
+        ? crmCustQuery.or(`auth_user_id.eq.${user.id},email.ilike.${userEmail}`)
+        : crmCustQuery.eq("auth_user_id", user.id))
         .limit(1)
         .maybeSingle(),
     ]);

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Home,
   Wrench,
@@ -38,7 +38,9 @@ import { PropertyAssetRegistry } from '../components/dashboard/PropertyAssetRegi
 import { NotificationsPanel } from '../components/dashboard/NotificationsPanel';
 import { BillingLedger } from '../components/dashboard/BillingLedger';
 import { RequestRepairModal } from '../components/dashboard/RequestRepairModal';
+import { PropertyProfileView } from '../components/dashboard/PropertyProfileView';
 import ChatBubble from '../components/ChatBubble';
+import PwaInstallControl from '../components/PwaInstallControl';
 import { formatPropertyAddress, isMultiUnitProperty } from '../utils/propertyLabel';
 
 const TABS = [
@@ -56,14 +58,22 @@ function Dashboard() {
   usePageMeta('My Account | Nailed It Property Solutions', 'Manage your properties, subscriptions, and active maintenance operations.');
 
   const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
   const navigate = useNavigate();
+  const propertyRouteMatch = location.pathname.match(/^\/dashboard\/properties\/([^/]+)\/?$/i);
+  const activePropertyProfileId = propertyRouteMatch ? decodeURIComponent(propertyRouteMatch[1]) : null;
   const paramTab = searchParams.get('tab');
-  const tab = paramTab && TABS.some((t) => t.id === paramTab) ? paramTab : 'welcome';
+  const tab = activePropertyProfileId
+    ? 'properties'
+    : paramTab && TABS.some((t) => t.id === paramTab)
+      ? paramTab
+      : 'welcome';
 
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
   const [profile, setProfile] = useState(null);
   const [properties, setProperties] = useState([]);
+  const [propertyTenants, setPropertyTenants] = useState([]);
   const [subscriptions, setSubscriptions] = useState([]);
   const [submissions, setSubmissions] = useState([]);
   const [laborBlocks, setLaborBlocks] = useState([]);
@@ -71,6 +81,7 @@ function Dashboard() {
   const [pendingInvoices, setPendingInvoices] = useState([]);
   const [hasLegacyRate, setHasLegacyRate] = useState(false);
   const [globalPropertyId, setGlobalPropertyId] = useState('all');
+  const [requestModalPropertyId, setRequestModalPropertyId] = useState(null);
   const [showRequestModal, setShowRequestModal] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [navMenuOpen, setNavMenuOpen] = useState(false);
@@ -106,11 +117,21 @@ function Dashboard() {
   }, [accountMenuOpen, navMenuOpen]);
 
   function handleSelectTab(nextTab) {
+    if (activePropertyProfileId) {
+      navigate(`/dashboard?tab=${encodeURIComponent(nextTab)}`);
+      return;
+    }
     setSearchParams({ tab: nextTab }, { replace: true });
   }
 
   useEffect(() => {
     let active = true;
+    const getLoginRedirectUrl = () => {
+      const currentTarget = `${window.location.pathname || '/dashboard'}${window.location.search || ''}`;
+      const safeTarget = currentTarget.startsWith('/dashboard') ? currentTarget : '/dashboard';
+      return `/login?redirect=${encodeURIComponent(safeTarget)}`;
+    };
+
     supabase.auth
       .getSession()
       .then(({ data: { session } }) => {
@@ -118,7 +139,7 @@ function Dashboard() {
         setSession(session);
         if (!session) {
           setLoading(false);
-          navigate('/login?redirect=/dashboard', { replace: true });
+          navigate(getLoginRedirectUrl(), { replace: true });
           return;
         }
         loadData(session.user.id, session);
@@ -127,7 +148,7 @@ function Dashboard() {
         console.error('Error checking auth session:', err);
         if (active) {
           setLoading(false);
-          navigate('/login?redirect=/dashboard', { replace: true });
+          navigate(getLoginRedirectUrl(), { replace: true });
         }
       });
 
@@ -136,7 +157,7 @@ function Dashboard() {
       setSession(session);
       if (!session) {
         setLoading(false);
-        navigate('/login?redirect=/dashboard', { replace: true });
+        navigate(getLoginRedirectUrl(), { replace: true });
       } else {
         loadData(session.user.id, session);
       }
@@ -165,18 +186,60 @@ function Dashboard() {
         localStorage.removeItem('nips_pending_claim_token');
       }
 
-      const [profileRes, propsRes, subsRes, nypsRes, blocksRes, invRes, legacyRateRes, ledgerRes] = await Promise.allSettled([
+      const userEmail = (activeSession?.user?.email || '').trim();
+      const [profileRes, propsRes, crmByAuthRes, subsRes, nypsRes, blocksRes, legacyRateRes] = await Promise.allSettled([
         supabase.from('customer_profiles').select('*').eq('id', userId).maybeSingle(),
         supabase.from('customer_properties').select('*').eq('customer_id', userId).order('created_at', { ascending: false }),
+        supabase.from('customers').select('id').eq('auth_user_id', userId).limit(1).maybeSingle(),
         supabase.from('customer_subscriptions').select('*, subscription_tiers(*)').eq('customer_id', userId),
-        supabase.from('name_your_price').select('*').eq('customer_email', activeSession?.user?.email).order('created_at', { ascending: false }),
+        userEmail
+          ? supabase.from('name_your_price').select('*').eq('customer_email', userEmail).order('created_at', { ascending: false })
+          : Promise.resolve({ data: [] }),
         supabase.from('labor_block_purchases').select('*').eq('customer_id', userId).eq('status', 'active'),
-        supabase.from('invoices').select('id, invoice_number, total_due, status, issue_date, payment_url, notes').in('status', ['draft', 'sent']).order('created_at', { ascending: false }),
         supabase.rpc('get_my_legacy_rate_status'),
-        supabase.from('labor_hour_transactions').select('running_balance').order('created_at', { ascending: false }).limit(1),
       ]);
 
       const settledData = (res) => (res?.status === 'fulfilled' ? res.value?.data ?? null : null);
+      let ownCrmCustomerId = settledData(crmByAuthRes)?.id || null;
+      if (!ownCrmCustomerId && userEmail) {
+        const { data: crmByEmail } = await supabase
+          .from('customers')
+          .select('id')
+          .ilike('email', userEmail)
+          .limit(1)
+          .maybeSingle();
+        ownCrmCustomerId = crmByEmail?.id || null;
+      }
+
+      const ownProps = settledData(propsRes) ?? [];
+      const ownPropIds = ownProps.map((p) => p.id).filter(Boolean);
+
+      const [tenantsRes, invRes, ledgerRes] = await Promise.allSettled([
+        ownPropIds.length > 0
+          ? supabase
+              .from('property_tenants')
+              .select('id, property_id, full_name, phone, occupancy_status, allow_direct_maintenance_contact, is_active')
+              .eq('is_active', true)
+              .in('property_id', ownPropIds)
+          : Promise.resolve({ data: [] }),
+        ownCrmCustomerId
+          ? supabase
+              .from('invoices')
+              .select('id, invoice_number, total_due, status, issue_date, payment_url, notes')
+              .eq('customer_id', ownCrmCustomerId)
+              .in('status', ['draft', 'sent'])
+              .order('created_at', { ascending: false })
+          : Promise.resolve({ data: [] }),
+        ownCrmCustomerId
+          ? supabase
+              .from('labor_hour_transactions')
+              .select('running_balance')
+              .eq('customer_id', ownCrmCustomerId)
+              .order('created_at', { ascending: false })
+              .limit(1)
+          : Promise.resolve({ data: [] }),
+      ]);
+
       let userProfile = settledData(profileRes);
 
       if (!userProfile && activeSession?.user) {
@@ -203,7 +266,8 @@ function Dashboard() {
       }
 
       setProfile(userProfile);
-      setProperties(settledData(propsRes) ?? []);
+      setProperties(ownProps);
+      setPropertyTenants(settledData(tenantsRes) ?? []);
       setSubscriptions(settledData(subsRes) ?? []);
       setSubmissions(settledData(nypsRes) ?? []);
       setLaborBlocks(settledData(blocksRes) ?? []);
@@ -251,7 +315,7 @@ function Dashboard() {
   if (loading) {
     return (
       <div className="w-full bg-[#0A0A0A] min-h-screen py-12">
-        <div className="max-w-7xl mx-auto px-4 space-y-6">
+        <div className="max-w-[1440px] mx-auto px-3 sm:px-5 space-y-4">
           <div className="bg-[#111111] border border-white/10 p-8 rounded-2xl">
             <SkeletonText lines={3} />
           </div>
@@ -308,7 +372,7 @@ function Dashboard() {
     <div className="w-full bg-[#0A0A0A] min-h-screen overflow-x-hidden">
       {/* FACEBOOK-STYLE STANDALONE PORTAL TOP APP BAR */}
       <header className="sticky top-0 z-40 h-14 sm:h-16 bg-[#111111]/95 backdrop-blur-md border-b border-white/10 shadow-lg print:hidden">
-        <div className="max-w-7xl mx-auto h-full px-3 sm:px-4 flex items-center justify-between gap-2">
+        <div className="max-w-[1440px] mx-auto h-full px-3 sm:px-5 flex items-center justify-between gap-2">
           {/* Left: Logo + Client Portal + Account Pill */}
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <Link to="/" className="shrink-0 flex items-center gap-2 group" aria-label="Nailed It Property Solutions Home">
@@ -331,6 +395,7 @@ function Dashboard() {
 
           {/* Right: Header Tab Menu + Notifications Bell + Account Avatar/Menu */}
           <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+            <PwaInstallControl variant="dashboard-topbar" />
             <div ref={navMenuRef} className="relative print:hidden">
               <button
                 type="button"
@@ -439,6 +504,7 @@ function Dashboard() {
                       );
                     })}
                   </div>
+                  <PwaInstallControl variant="dashboard-menu" onAfterAction={() => setNavMenuOpen(false)} />
                 </div>
                 </>
               )}
@@ -535,10 +601,34 @@ function Dashboard() {
         </div>
       </header>
 
-      <div className="max-w-7xl mx-auto px-4 pt-4 sm:pt-6 pb-24 md:pb-8">
+      <div className="max-w-[1440px] mx-auto px-3 sm:px-5 pt-3 sm:pt-4 pb-24 md:pb-8 space-y-4">
+        {/* COMPACT SINGLE-ROW SCROLLABLE SECTION PILL BAR */}
+        <nav
+          aria-label="Client Portal Quick Sections"
+          className="flex flex-nowrap overflow-x-auto no-scrollbar gap-1.5 py-1.5 print:hidden"
+        >
+          {TABS.map((t) => {
+            const isActive = tab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => handleSelectTab(t.id)}
+                className={`px-3 py-1.5 text-xs font-medium whitespace-nowrap rounded-full transition-colors cursor-pointer shrink-0 border ${
+                  isActive
+                    ? 'bg-[#D4AF37] text-[#0A0A0A] border-[#D4AF37] font-bold'
+                    : 'bg-[#141414] text-[#CBD5E1] border-[#262626] hover:text-white hover:border-[#D4AF37]/45'
+                }`}
+              >
+                {t.label}
+              </button>
+            );
+          })}
+        </nav>
+
         {/* TOP WELCOME BAR */}
-        <div className={`bg-[#111111] border border-white/10 rounded-2xl shadow-2xl ${
-          tab === 'welcome' ? 'p-4 sm:p-6 md:p-8 mb-6' : 'p-3 sm:p-5 md:p-8 mb-4 sm:mb-6'
+        <div className={`bg-[#111111] border border-white/10 rounded-2xl shadow-xl ${
+          tab === 'welcome' ? 'p-4 md:p-5' : 'p-3 sm:p-4'
         }`}>
           <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3 lg:gap-6">
             <div className={`w-full lg:w-auto min-w-0 ${tab === 'welcome' ? '' : 'hidden md:block'}`}>
@@ -569,7 +659,7 @@ function Dashboard() {
                   <option value="all">All Properties ({properties.length})</option>
                   {properties.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {formatPropertyAddress(p)}
+                      {p.property_code ? `[${p.property_code}] ` : ''}{formatPropertyAddress(p)}
                     </option>
                   ))}
                 </select>
@@ -598,7 +688,21 @@ function Dashboard() {
         </div>
 
         {/* ACTIVE TAB CONTENT CONTAINER */}
-        <div className="bg-[#111111] border border-white/10 p-6 md:p-8 rounded-2xl shadow-xl min-h-[500px] pb-24">
+        <div className="bg-[#111111] border border-white/10 p-4 md:p-5 rounded-2xl shadow-xl min-h-[500px] pb-24">
+          {activePropertyProfileId ? (
+            <PropertyProfileView
+              propertyId={activePropertyProfileId}
+              properties={properties}
+              userId={session.user.id}
+              profile={profile}
+              onRequestRepairForProperty={(pid) => {
+                setRequestModalPropertyId(pid);
+                setShowRequestModal(true);
+              }}
+              onRefreshDashboard={() => loadData(session.user.id, session)}
+            />
+          ) : (
+            <>
           {tab === 'tracker' && (
             <MaintenanceTracker
               submissions={submissions}
@@ -628,6 +732,7 @@ function Dashboard() {
             <div className="space-y-12">
               <PropertiesTab
                 properties={properties}
+                propertyTenants={propertyTenants}
                 userId={session.user.id}
                 session={session}
                 profile={profile}
@@ -689,6 +794,8 @@ function Dashboard() {
               onRefresh={() => loadData(session.user.id, session)}
             />
           )}
+            </>
+          )}
         </div>
 
         {/* UTILITY FOOTER */}
@@ -703,14 +810,18 @@ function Dashboard() {
       </div>
 
       <RequestRepairModal
+        key={requestModalPropertyId || globalPropertyId || 'default'}
         open={showRequestModal}
-        onClose={() => setShowRequestModal(false)}
+        onClose={() => {
+          setShowRequestModal(false);
+          setRequestModalPropertyId(null);
+        }}
         properties={properties}
         userId={session.user.id}
         customerAccountNumber={profile?.account_number || ''}
         customerEmail={profile?.email || session.user.email || ''}
         customerPhone={profile?.phone || ''}
-        defaultPropertyId={globalPropertyId}
+        defaultPropertyId={requestModalPropertyId || globalPropertyId}
         onCreated={() => loadData(session.user.id, session)}
       />
 
@@ -736,8 +847,7 @@ function Dashboard() {
       {typeof document !== 'undefined' &&
         createPortal(
           <nav
-            className="md:hidden fixed bottom-0 left-0 right-0 z-50 nips-mobile-bottom-nav bg-[#111111]/95 backdrop-blur border-t border-white/15 grid grid-cols-4 px-1 pt-1.5 print:hidden"
-            style={{ paddingBottom: 'calc(6px + env(safe-area-inset-bottom))' }}
+            className="md:hidden fixed bottom-0 left-0 right-0 z-50 nips-mobile-bottom-nav bg-[#111111]/95 backdrop-blur border-t border-white/15 grid grid-cols-4 px-1 pt-1.5 pb-[env(safe-area-inset-bottom)] print:hidden"
             aria-label="Client Portal Navigation"
           >
             {[
@@ -812,7 +922,7 @@ function WelcomeTab({ properties, subscriptions, submissions, pendingInvoices = 
   const pendingApprovalsCount = submissions.filter((s) => s.status === 'countered').length;
 
   return (
-    <div className="space-y-6 md:space-y-10 pb-20 md:pb-0">
+    <div className="space-y-4 pb-20 md:pb-0">
       {/* 1. HIGH-CONTRAST BALANCE DUE — PAY NOW BANNER */}
       {pendingInvoices.length > 0 && (
         <div className="bg-amber-950/35 border-2 border-amber-400/70 rounded-2xl p-4 sm:p-5 space-y-3 shadow-lg">
@@ -918,15 +1028,15 @@ function WelcomeTab({ properties, subscriptions, submissions, pendingInvoices = 
       </div>
 
       {/* RECENT ACTIVITY & STATS PILLARS */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <button
           type="button"
           onClick={() => onSelectTab('properties')}
-          className="bg-[#0A0A0A] border border-white/10 hover:border-brand-gold/50 rounded-xl p-6 text-center cursor-pointer transition-all hover:-translate-y-1 group"
+          className="bg-[#0A0A0A] border border-white/10 hover:border-brand-gold/50 rounded-xl p-4 text-center cursor-pointer transition-all hover:-translate-y-0.5 group"
         >
-          <Home className="w-6 h-6 text-brand-gold mx-auto mb-2" />
-          <p className="text-4xl text-brand-gold font-number font-bold mb-1">{properties.length}</p>
-          <p className="text-[#CBD5E1] group-hover:text-white font-bold uppercase tracking-wider text-xs transition-colors">
+          <Home className="w-5 h-5 text-brand-gold mx-auto mb-1.5" />
+          <p className="text-2xl sm:text-3xl text-brand-gold font-number font-bold mb-0.5">{properties.length}</p>
+          <p className="text-[#CBD5E1] group-hover:text-white font-bold uppercase tracking-wider text-[11px] transition-colors">
             Properties Portfolio
           </p>
         </button>
@@ -934,11 +1044,11 @@ function WelcomeTab({ properties, subscriptions, submissions, pendingInvoices = 
         <button
           type="button"
           onClick={() => onSelectTab('subscription')}
-          className="bg-[#0A0A0A] border border-white/10 hover:border-brand-gold/50 rounded-xl p-6 text-center cursor-pointer transition-all hover:-translate-y-1 group"
+          className="bg-[#0A0A0A] border border-white/10 hover:border-brand-gold/50 rounded-xl p-4 text-center cursor-pointer transition-all hover:-translate-y-0.5 group"
         >
-          <Zap className="w-6 h-6 text-brand-gold mx-auto mb-2" />
-          <p className="text-4xl text-brand-gold font-number font-bold mb-1">{activeSubscriptions.length}</p>
-          <p className="text-[#CBD5E1] group-hover:text-white font-bold uppercase tracking-wider text-xs transition-colors">
+          <Zap className="w-5 h-5 text-brand-gold mx-auto mb-1.5" />
+          <p className="text-2xl sm:text-3xl text-brand-gold font-number font-bold mb-0.5">{activeSubscriptions.length}</p>
+          <p className="text-[#CBD5E1] group-hover:text-white font-bold uppercase tracking-wider text-[11px] transition-colors">
             {primarySub ? primarySub.subscription_tiers?.name || 'Active Plan' : 'Active Plans'}
           </p>
         </button>
@@ -946,13 +1056,13 @@ function WelcomeTab({ properties, subscriptions, submissions, pendingInvoices = 
         <button
           type="button"
           onClick={() => onSelectTab('tracker')}
-          className="bg-[#0A0A0A] border border-white/10 hover:border-brand-gold/50 rounded-xl p-6 text-center cursor-pointer transition-all hover:-translate-y-1 group"
+          className="bg-[#0A0A0A] border border-white/10 hover:border-brand-gold/50 rounded-xl p-4 text-center cursor-pointer transition-all hover:-translate-y-0.5 group"
         >
-          <Wrench className="w-6 h-6 text-brand-gold mx-auto mb-2" />
-          <p className="text-4xl text-brand-gold font-number font-bold mb-1">
+          <Wrench className="w-5 h-5 text-brand-gold mx-auto mb-1.5" />
+          <p className="text-2xl sm:text-3xl text-brand-gold font-number font-bold mb-0.5">
             {pendingRequests.length}
           </p>
-          <p className="text-[#CBD5E1] group-hover:text-white font-bold uppercase tracking-wider text-xs transition-colors">
+          <p className="text-[#CBD5E1] group-hover:text-white font-bold uppercase tracking-wider text-[11px] transition-colors">
             Submitted Requests
           </p>
         </button>
@@ -960,18 +1070,18 @@ function WelcomeTab({ properties, subscriptions, submissions, pendingInvoices = 
         <button
           type="button"
           onClick={() => onSelectTab('support')}
-          className="bg-[#0A0A0A] border border-white/10 hover:border-brand-gold/50 rounded-xl p-6 text-center cursor-pointer transition-all hover:-translate-y-1 group"
+          className="bg-[#0A0A0A] border border-white/10 hover:border-brand-gold/50 rounded-xl p-4 text-center cursor-pointer transition-all hover:-translate-y-0.5 group"
         >
-          <Phone className="w-6 h-6 text-brand-gold mx-auto mb-2" />
-          <p className="text-2xl text-brand-gold font-number font-bold mb-1">Mon–Sun</p>
-          <p className="text-[#CBD5E1] group-hover:text-white font-bold uppercase tracking-wider text-xs transition-colors">
+          <Phone className="w-5 h-5 text-brand-gold mx-auto mb-1.5" />
+          <p className="text-xl sm:text-2xl text-brand-gold font-number font-bold mb-0.5">Mon–Sun</p>
+          <p className="text-[#CBD5E1] group-hover:text-white font-bold uppercase tracking-wider text-[11px] transition-colors">
             Direct Concierge
           </p>
         </button>
       </div>
 
       {/* QUICK LAUNCHPAD */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="bg-[#0A0A0A] border border-white/10 p-6 rounded-xl flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between mb-2">
@@ -1370,7 +1480,8 @@ function SupportTab({ userEmail, profile }) {
 // ----------------------------------------------------------------------------
 // PROPERTIES TAB (ADD, EDIT & DELETE)
 // ----------------------------------------------------------------------------
-function PropertiesTab({ properties, userId, session, profile, onRefresh }) {
+function PropertiesTab({ properties, propertyTenants = [], userId, session, profile, onRefresh }) {
+  const navigate = useNavigate();
   const [showForm, setShowForm] = useState(false);
   const [editingProperty, setEditingProperty] = useState(null);
   const [submitting, setSubmitting] = useState(false);
@@ -1596,47 +1707,93 @@ function PropertiesTab({ properties, userId, session, profile, onRefresh }) {
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {properties.map((p) => (
-            <div key={p.id} className="bg-[#0A0A0A] border border-white/10 rounded-xl p-6 shadow-md hover:border-brand-gold/50 transition-colors flex flex-col justify-between">
-              <div>
-                <div className="flex justify-between items-start mb-3 border-b border-white/10 pb-3">
-                  <h4 className="text-lg text-white font-heading font-bold uppercase tracking-wider">{p.label}</h4>
-                  <div className="flex items-center gap-2">
-                    <button type="button" className="text-[#CBD5E1] hover:text-brand-gold p-1 cursor-pointer" onClick={() => openEdit(p)} title="Edit property" aria-label="Edit property">
-                      <Pencil className="w-4 h-4" />
-                    </button>
-                    <button type="button" className="text-red-400 hover:text-red-300 p-1 cursor-pointer" onClick={() => deleteProperty(p.id)} title="Remove property" aria-label="Remove property">
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {properties.map((p) => {
+            const activeTenant = propertyTenants.find((t) => t.property_id === p.id && t.is_active !== false) || null;
+            return (
+              <div
+                key={p.id}
+                role="link"
+                tabIndex={0}
+                onClick={() => navigate(`/dashboard/properties/${p.id}`)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    navigate(`/dashboard/properties/${p.id}`);
+                  }
+                }}
+                className="bg-[#0A0A0A] border border-white/10 rounded-xl p-5 shadow-md hover:border-[#D4AF37]/60 transition-colors flex flex-col justify-between cursor-pointer group"
+              >
+                <div>
+                  <div className="flex justify-between items-start gap-2 mb-3 border-b border-white/10 pb-3">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h4 className="text-base sm:text-lg text-white font-heading font-bold uppercase tracking-wider group-hover:text-[#D4AF37] transition-colors m-0">
+                          {p.label}
+                        </h4>
+                        {p.property_code && (
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#D4AF37]/15 border border-[#D4AF37]/60 text-[#D4AF37] font-mono text-[11px] font-bold tracking-wider">
+                            {p.property_code}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {activeTenant ? (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-950/60 border border-emerald-700/50 text-emerald-300 text-[10px] font-bold uppercase tracking-wider">
+                            Tenant on File{activeTenant.full_name ? `: ${activeTenant.full_name}` : ''}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-white/5 border border-white/15 text-[#9CA3AF] text-[10px] font-bold uppercase tracking-wider">
+                            Vacant
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+                      <button type="button" className="text-[#CBD5E1] hover:text-brand-gold p-1.5 cursor-pointer" onClick={() => openEdit(p)} title="Edit property" aria-label="Edit property">
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                      <button type="button" className="text-red-400 hover:text-red-300 p-1.5 cursor-pointer" onClick={() => deleteProperty(p.id)} title="Remove property" aria-label="Remove property">
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
-                </div>
-                <div className="flex items-center gap-2 flex-wrap mb-1">
-                  <p className="text-white font-bold text-sm m-0">{formatPropertyAddress(p)}</p>
-                  {isMultiUnitProperty(p) && (
-                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-brand-gold/20 text-brand-gold border border-brand-gold/40">
-                      Multi-Unit
-                    </span>
+                  <div className="flex items-center gap-2 flex-wrap mb-1">
+                    <p className="text-white font-bold text-sm m-0">{formatPropertyAddress(p)}</p>
+                    {isMultiUnitProperty(p) && (
+                      <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-brand-gold/20 text-brand-gold border border-brand-gold/40">
+                        Multi-Unit
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[#CBD5E1] text-xs mb-3 font-number">{p.city}, {p.state} {p.zip}</p>
+                  {propertyMetaMap[p.id] && Object.values(propertyMetaMap[p.id]).some(Boolean) && (
+                    <div className="text-[11px] text-[#CBD5E1] space-y-1 mb-3 bg-[#111111] p-2.5 rounded border border-white/10">
+                      {propertyMetaMap[p.id].tenant_contact && <p><strong className="text-white">Tenant:</strong> {propertyMetaMap[p.id].tenant_contact}</p>}
+                      {propertyMetaMap[p.id].gate_code && <p><strong className="text-white">Access/Gate:</strong> {propertyMetaMap[p.id].gate_code}</p>}
+                      {propertyMetaMap[p.id].pet_notes && <p><strong className="text-white">Pets:</strong> {propertyMetaMap[p.id].pet_notes}</p>}
+                      {propertyMetaMap[p.id].year_built_sqft && <p><strong className="text-white">Specs:</strong> {propertyMetaMap[p.id].year_built_sqft}</p>}
+                      {propertyMetaMap[p.id].water_shutoff && <p><strong className="text-white">Water Shutoff:</strong> {propertyMetaMap[p.id].water_shutoff}</p>}
+                      {propertyMetaMap[p.id].breaker_panel && <p><strong className="text-white">Gas / Breaker:</strong> {propertyMetaMap[p.id].breaker_panel}</p>}
+                    </div>
                   )}
                 </div>
-                <p className="text-[#CBD5E1] text-xs mb-3 font-number">{p.city}, {p.state} {p.zip}</p>
-                {propertyMetaMap[p.id] && Object.values(propertyMetaMap[p.id]).some(Boolean) && (
-                  <div className="text-[11px] text-[#CBD5E1] space-y-1 mb-3 bg-[#111111] p-2.5 rounded border border-white/10">
-                    {propertyMetaMap[p.id].tenant_contact && <p><strong className="text-white">Tenant:</strong> {propertyMetaMap[p.id].tenant_contact}</p>}
-                    {propertyMetaMap[p.id].gate_code && <p><strong className="text-white">Access/Gate:</strong> {propertyMetaMap[p.id].gate_code}</p>}
-                    {propertyMetaMap[p.id].pet_notes && <p><strong className="text-white">Pets:</strong> {propertyMetaMap[p.id].pet_notes}</p>}
-                    {propertyMetaMap[p.id].year_built_sqft && <p><strong className="text-white">Specs:</strong> {propertyMetaMap[p.id].year_built_sqft}</p>}
-                    {propertyMetaMap[p.id].water_shutoff && <p><strong className="text-white">Water Shutoff:</strong> {propertyMetaMap[p.id].water_shutoff}</p>}
-                    {propertyMetaMap[p.id].breaker_panel && <p><strong className="text-white">Gas / Breaker:</strong> {propertyMetaMap[p.id].breaker_panel}</p>}
+                <div className="flex items-center justify-between gap-2 pt-3 border-t border-white/10 flex-wrap">
+                  <div className="flex gap-1.5 flex-wrap">
+                    {p.area && <span className="bg-[#161616] text-[#CBD5E1] px-2.5 py-0.5 rounded text-[11px] font-mono">{p.area}</span>}
+                    <span className="bg-[#161616] text-brand-gold px-2.5 py-0.5 rounded text-[11px] font-mono uppercase">{p.property_type || 'Residential'}</span>
                   </div>
-                )}
+                  <Link
+                    to={`/dashboard/properties/${p.id}`}
+                    onClick={(e) => e.stopPropagation()}
+                    className="text-xs font-heading font-bold uppercase tracking-wider text-[#D4AF37] hover:text-white transition-colors"
+                  >
+                    View Property Profile &rarr;
+                  </Link>
+                </div>
               </div>
-              <div className="flex gap-2 pt-2 border-t border-white/10">
-                {p.area && <span className="bg-[#161616] text-[#CBD5E1] px-2.5 py-0.5 rounded text-[11px] font-mono">{p.area}</span>}
-                <span className="bg-[#161616] text-brand-gold px-2.5 py-0.5 rounded text-[11px] font-mono uppercase">{p.property_type || 'Residential'}</span>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

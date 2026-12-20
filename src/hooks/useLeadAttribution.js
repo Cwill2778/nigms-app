@@ -90,7 +90,7 @@ function useLeadAttribution() {
 
     // Insert to Supabase
     supabase.from('lead_attribution').insert(attribution).then();
-  }, []); // Only run once on initial mount
+  }, [pathname, search]); // Guarded by sessionStorage ATTRIBUTION_KEY so it captures once per session
 }
 
 export default useLeadAttribution;

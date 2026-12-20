@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react';
-import { ShieldCheck, Plus, Search, FileCheck2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ShieldCheck, Plus, Search, FileCheck2, ExternalLink } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { CertifiedRecordBuilder } from './CertifiedRecordBuilder';
 import { resolvePortalProfileId } from '../../utils/portalSync';
 import { formatPropertyAddress, formatPropertyOption } from '../../utils/propertyLabel';
-import { getEasternDateISO } from '../../utils/date';
+import { getEasternDateISO, formatDateSafe, parseDateSafe } from '../../utils/date';
 
 export function PropertyRecordsPanel() {
   const [customers, setCustomers] = useState([]);
@@ -318,7 +319,8 @@ export function PropertyRecordsPanel() {
       (item.description || '').toLowerCase().includes(q) ||
       (item.service_type || '').toLowerCase().includes(q) ||
       (item.performed_by || '').toLowerCase().includes(q) ||
-      (item.customer_properties?.address_line1 || '').toLowerCase().includes(q)
+      (item.customer_properties?.address_line1 || '').toLowerCase().includes(q) ||
+      (item.customer_properties?.property_code || '').toLowerCase().includes(q)
     );
   });
 
@@ -348,14 +350,24 @@ export function PropertyRecordsPanel() {
             <span>Build Official Record</span>
           </button>
           {selectedPropertyId && (
-            <button
-              className="btn-sm"
-              style={{ padding: '8px 14px', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-              onClick={() => { setMode('logs'); setActiveTab('logs'); setShowLogForm(true); }}
-            >
-              <Plus size={14} />
-              <span>Log Service</span>
-            </button>
+            <>
+              <Link
+                to={`/admin/properties/${encodeURIComponent(selectedPropertyId)}`}
+                className="btn-sm no-underline"
+                style={{ padding: '8px 14px', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '6px', borderColor: 'rgba(212,175,55,0.45)', color: '#D4AF37', fontWeight: 700 }}
+              >
+                <ExternalLink size={13} />
+                <span>Property Profile</span>
+              </Link>
+              <button
+                className="btn-sm"
+                style={{ padding: '8px 14px', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                onClick={() => { setMode('logs'); setActiveTab('logs'); setShowLogForm(true); }}
+              >
+                <Plus size={14} />
+                <span>Log Service</span>
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -398,7 +410,7 @@ export function PropertyRecordsPanel() {
                 type="text"
                 value={feedSearch}
                 onChange={(e) => setFeedSearch(e.target.value)}
-                placeholder="Search logs, address, tech..."
+                placeholder="Search logs, Property ID, address, tech..."
                 style={{ width: '100%', padding: '7px 10px 7px 30px', background: 'var(--admin-bg)', color: 'var(--admin-text)', border: '1px solid var(--admin-border)', borderRadius: '4px', fontSize: '0.82rem' }}
               />
             </div>
@@ -415,8 +427,20 @@ export function PropertyRecordsPanel() {
                 <tbody>
                   {filteredFeed.map((r) => (
                     <tr key={r.id}>
-                      <td>{new Date(r.service_date).toLocaleDateString()}</td>
-                      <td>{formatPropertyAddress(r.customer_properties) || '—'}</td>
+                      <td>{formatDateSafe(r.service_date)}</td>
+                      <td>
+                        {r.customer_properties?.property_code && (
+                          <div style={{ marginBottom: '2px' }}>
+                            <Link
+                              to={`/admin/properties/${encodeURIComponent(r.property_id)}`}
+                              className="font-mono text-[11px] font-bold tracking-wider px-1.5 py-0.5 rounded bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/35 hover:bg-[#D4AF37]/25 no-underline"
+                            >
+                              {r.customer_properties.property_code}
+                            </Link>
+                          </div>
+                        )}
+                        <span>{formatPropertyAddress(r.customer_properties) || '—'}</span>
+                      </td>
                       <td><span style={{ padding: '2px 8px', background: 'var(--admin-panel)', borderRadius: '10px', fontSize: '0.75rem', color: 'var(--accent)' }}>{r.service_type}</span></td>
                       <td>{r.description}</td>
                       <td>{formatPerformedBy(r.performed_by)}</td>
@@ -492,7 +516,7 @@ export function PropertyRecordsPanel() {
                     <tbody>
                       {records.map((r) => (
                         <tr key={r.id}>
-                          <td>{new Date(r.service_date).toLocaleDateString()}</td>
+                          <td>{formatDateSafe(r.service_date)}</td>
                           <td><span style={{ padding: '2px 8px', background: 'var(--admin-panel)', borderRadius: '10px', fontSize: '0.75rem', color: 'var(--accent)' }}>{r.service_type}</span></td>
                           <td>{r.description}</td>
                           <td>{formatPerformedBy(r.performed_by)}</td>
@@ -569,8 +593,8 @@ export function PropertyRecordsPanel() {
                         {e.brand && <p style={{ margin: '4px 0' }}><strong>Brand:</strong> {e.brand}</p>}
                         {e.model_number && <p style={{ margin: '4px 0' }}><strong>Model:</strong> {e.model_number}</p>}
                         {e.serial_number && <p style={{ margin: '4px 0' }}><strong>Serial:</strong> {e.serial_number}</p>}
-                        {e.install_date && <p style={{ margin: '4px 0' }}><strong>Installed:</strong> {new Date(e.install_date).toLocaleDateString()}</p>}
-                        {e.warranty_expiration && <p style={{ margin: '4px 0', color: new Date(e.warranty_expiration) > new Date() ? '#4caf50' : '#f44336' }}><strong>Warranty:</strong> {new Date(e.warranty_expiration).toLocaleDateString()}</p>}
+                        {e.install_date && <p style={{ margin: '4px 0' }}><strong>Installed:</strong> {formatDateSafe(e.install_date)}</p>}
+                        {e.warranty_expiration && <p style={{ margin: '4px 0', color: (parseDateSafe(e.warranty_expiration) || new Date(0)) > new Date() ? '#4caf50' : '#f44336' }}><strong>Warranty:</strong> {formatDateSafe(e.warranty_expiration)}</p>}
                         {e.notes && <p style={{ margin: '8px 0 0 0', padding: '8px', background: 'rgba(0,0,0,0.2)', borderRadius: '2px' }}>{e.notes}</p>}
                       </div>
                     </div>
@@ -591,7 +615,7 @@ export function PropertyRecordsPanel() {
               <button type="button" className="btn-sm" onClick={() => setViewingRecord(null)}>Close</button>
             </div>
             <div style={{ display: 'grid', gap: '10px', fontSize: '0.88rem' }}>
-              <div><strong>Date:</strong> {new Date(viewingRecord.service_date).toLocaleDateString()}</div>
+              <div><strong>Date:</strong> {formatDateSafe(viewingRecord.service_date)}</div>
               <div><strong>Type:</strong> {viewingRecord.service_type}</div>
               <div><strong>Performed By:</strong> {formatPerformedBy(viewingRecord.performed_by)}</div>
               <div><strong>Cost:</strong> {viewingRecord.cost ? `$${(viewingRecord.cost / 100).toFixed(2)}` : 'Included / N/A'}</div>

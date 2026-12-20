@@ -4,6 +4,7 @@ import { Eye, EyeOff, ArrowLeft, CheckCircle2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../lib/supabase';
 import usePageMeta from '../hooks/usePageMeta';
+import { validateStrongPassword, PASSWORD_POLICY_HINT } from '../utils/passwordPolicy';
 
 function Login() {
   usePageMeta('Sign In | Nailed It Property Solutions', 'Sign in to your Nailed It Property Solutions account to manage properties and service requests.');
@@ -36,14 +37,22 @@ function Login() {
     setError('');
     setLoading(true);
 
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    try {
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
 
-    if (error) {
-      setError(error.message);
+      if (error) {
+        setError(error.message);
+      } else {
+        const redirectTo = searchParams.get('redirect');
+        const safeRedirect = redirectTo && redirectTo.startsWith('/') && !redirectTo.startsWith('//')
+          ? redirectTo
+          : '/dashboard';
+        navigate(safeRedirect);
+      }
+    } catch (err) {
+      setError(err?.message || 'Unable to sign in right now. Please check your connection and try again.');
+    } finally {
       setLoading(false);
-    } else {
-      const redirectTo = searchParams.get('redirect');
-      navigate(redirectTo && redirectTo.startsWith('/') ? redirectTo : '/dashboard');
     }
   }
 
@@ -72,8 +81,9 @@ function Login() {
   async function handleUpdatePassword(e) {
     e.preventDefault();
     setError('');
-    if (newPassword.length < 8) {
-      setError('Password must be at least 8 characters long.');
+    const pwError = validateStrongPassword(newPassword);
+    if (pwError) {
+      setError(pwError);
       return;
     }
     if (newPassword !== confirmNewPassword) {
@@ -250,7 +260,8 @@ function Login() {
                       type={showNewPassword ? 'text' : 'password'}
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
-                      placeholder="At least 8 characters"
+                      placeholder="Create a strong password"
+                      minLength={10}
                       required
                       className="w-full bg-[#0A0A0A] border border-white/20 rounded-md pl-4 pr-12 py-3 text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold font-body"
                     />
@@ -263,6 +274,7 @@ function Login() {
                       {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
                   </div>
+                  <p className="text-[11px] text-[#94A3B8] mt-1.5">{PASSWORD_POLICY_HINT}.</p>
                 </div>
 
                 <div>

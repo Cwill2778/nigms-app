@@ -1,10 +1,11 @@
 import { useState, useEffect, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import { Plus, Printer, Trash2, CheckCircle2, Eye, FileText, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
 import { formatPropertyAddress, formatPropertyOption } from '../../utils/propertyLabel';
 import { SITE_CONFIG } from '../../config/site';
-import { getEasternDateISO } from '../../utils/date';
+import { getEasternDateISO, formatDateSafe } from '../../utils/date';
 import { PrintPortal } from '../print/PrintPortal';
 import { triggerPortalPrint } from '../../utils/print';
 import { useBusinessAddress } from '../../hooks/useBusinessAddress';
@@ -27,8 +28,7 @@ const STATUS_COLORS = {
 };
 
 function generateInvoiceNumber() {
-  const d = new Date();
-  const ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+  const ymd = getEasternDateISO().replace(/-/g, '');
   const rand = Math.random().toString(36).substring(2, 6).toUpperCase();
   return `NIPS-INV-${ymd}-${rand}`;
 }
@@ -308,8 +308,8 @@ export function CustomerInvoicesTab({ customer, properties = [], triggerCreateKe
                 </div>
                 <div><strong>Invoice #:</strong> <code>{activeInvoice.invoice_number}</code></div>
                 <div><strong>Account #:</strong> <code style={{ whiteSpace: 'nowrap' }}>{activeInvoice.account_number}</code></div>
-                <div><strong>Issue Date:</strong> {new Date(activeInvoice.issue_date).toLocaleDateString()}</div>
-                {activeInvoice.due_date && <div><strong>Due Date:</strong> {new Date(activeInvoice.due_date).toLocaleDateString()}</div>}
+                <div><strong>Issue Date:</strong> {formatDateSafe(activeInvoice.issue_date)}</div>
+                {activeInvoice.due_date && <div><strong>Due Date:</strong> {formatDateSafe(activeInvoice.due_date)}</div>}
               </div>
 
               {/* Recipient Mailing Block (#10 Window) */}
@@ -463,7 +463,7 @@ export function CustomerInvoicesTab({ customer, properties = [], triggerCreateKe
               <select value={form.property_id} onChange={(e) => setForm({ ...form, property_id: e.target.value })}>
                 <option value="">Account-Level / All Properties</option>
                 {properties.map((p) => (
-                  <option key={p.id} value={p.id}>{formatPropertyAddress(p)}, {p.city}</option>
+                  <option key={p.id} value={p.id}>{formatPropertyOption(p, true)}</option>
                 ))}
               </select>
             </div>
@@ -582,6 +582,7 @@ export function CustomerInvoicesTab({ customer, properties = [], triggerCreateKe
             <thead>
               <tr>
                 <th>Invoice #</th>
+                <th>Property</th>
                 <th>Date</th>
                 <th>Materials / Scope</th>
                 <th>Total</th>
@@ -592,10 +593,28 @@ export function CustomerInvoicesTab({ customer, properties = [], triggerCreateKe
             <tbody>
               {invoices.map((inv) => {
                 const hasMaterials = (inv.invoice_line_items || []).some((l) => l.category === 'materials');
+                const matchedProp = inv.property_id ? properties.find((p) => p.id === inv.property_id) : null;
                 return (
                   <tr key={inv.id}>
                     <td style={{ fontWeight: 600 }}><code>{inv.invoice_number}</code></td>
-                    <td>{new Date(inv.issue_date).toLocaleDateString()}</td>
+                    <td>
+                      {matchedProp ? (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                          {matchedProp.property_code && (
+                            <Link
+                              to={`/admin/properties/${encodeURIComponent(matchedProp.id)}`}
+                              className="inline-block w-fit font-mono text-[11px] font-bold tracking-wider px-1.5 py-0.5 rounded bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/35 hover:bg-[#D4AF37]/25 no-underline"
+                            >
+                              {matchedProp.property_code}
+                            </Link>
+                          )}
+                          <span style={{ fontSize: '0.76rem', color: 'var(--text-sub)' }}>{formatPropertyAddress(matchedProp)}</span>
+                        </div>
+                      ) : (
+                        <span style={{ fontSize: '0.76rem', color: 'var(--text-sub)' }}>Account-Level</span>
+                      )}
+                    </td>
+                    <td>{formatDateSafe(inv.issue_date)}</td>
                     <td>{hasMaterials ? 'Includes Materials' : 'Labor / Fees'}</td>
                     <td style={{ fontWeight: 700, color: 'var(--admin-accent)' }}>{formatUSD(inv.total_due)}</td>
                     <td>

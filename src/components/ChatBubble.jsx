@@ -472,9 +472,10 @@ function ChatBubble({
             />
             <button
               type="submit"
-              className="min-h-[44px] bg-brand-gold text-[#0A0A0A] hover:opacity-90 font-bold px-4 py-2 rounded-lg transition-colors text-sm cursor-pointer"
+              disabled={sendingMsg || !input.trim()}
+              className="min-h-[44px] bg-brand-gold text-[#0A0A0A] hover:opacity-90 font-bold px-4 py-2 rounded-lg transition-colors text-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              Send
+              {sendingMsg ? '...' : 'Send'}
             </button>
           </form>
         </>
@@ -559,7 +560,7 @@ function ChatBubble({
 
       <button
         type="button"
-        className="relative w-12 h-12 md:w-14 md:h-14 rounded-full bg-brand-gold text-[#0A0A0A] hover:opacity-90 flex items-center justify-center text-wood-900 border-4 border-wood-900 shadow-[0_0_0_2px_rgba(255,95,31,0.3),_0_8px_24px_rgba(0,0,0,0.6)] hover:shadow-[0_0_0_4px_rgba(255,95,31,0.4),_0_12px_28px_rgba(0,0,0,0.8)] transition-all hover:scale-105 cursor-pointer"
+        className="relative w-12 h-12 md:w-14 md:h-14 rounded-full bg-brand-gold text-[#0A0A0A] hover:opacity-90 flex items-center justify-center border-4 border-[#0A0A0A] shadow-[0_0_0_2px_rgba(255,95,31,0.3),_0_8px_24px_rgba(0,0,0,0.6)] hover:shadow-[0_0_0_4px_rgba(255,95,31,0.4),_0_12px_28px_rgba(0,0,0,0.8)] transition-all hover:scale-105 cursor-pointer"
         onClick={() => {
           const next = !open;
           setOpenState(next);
@@ -572,7 +573,7 @@ function ChatBubble({
         data-track="Live Chat: Toggle"
       >
         {displayedUnreadCount > 0 && (
-          <span className="absolute top-0 right-0 w-4 h-4 bg-red-500 border-2 border-wood-900 rounded-full animate-pulse"></span>
+          <span className="absolute top-0 right-0 w-4 h-4 bg-red-500 border-2 border-[#0A0A0A] rounded-full animate-pulse"></span>
         )}
         <svg viewBox="0 0 24 24" className="w-8 h-8 fill-current" xmlns="http://www.w3.org/2000/svg">
           <path d="M20 2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h14l4 4V4c0-1.1-.9-2-2-2zm0 15.17L18.83 16H4V4h16v13.17zM7 9h2v2H7V9zm4 0h2v2h-2V9zm4 0h2v2h-2V9z"/>

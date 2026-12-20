@@ -67,13 +67,31 @@ export function NotificationsPanel({ userId, onNavigateNotification, open: contr
       return () => { active = false; };
     }
 
+    let ownCrmCustomerId = null;
+
     async function loadNotifications() {
       try {
-        const { data, error } = await supabase
+        const { data: crmRow } = await supabase
+          .from('customers')
+          .select('id')
+          .eq('auth_user_id', userId)
+          .limit(1)
+          .maybeSingle();
+        ownCrmCustomerId = crmRow?.id || null;
+
+        let query = supabase
           .from('client_notifications')
           .select('*')
           .order('created_at', { ascending: false })
           .limit(50);
+
+        if (ownCrmCustomerId) {
+          query = query.or(`auth_user_id.eq.${userId},customer_id.eq.${ownCrmCustomerId}`);
+        } else {
+          query = query.eq('auth_user_id', userId);
+        }
+
+        const { data, error } = await query;
         if (!active) return;
         if (error) {
           console.warn('Notifications unavailable:', error.message);
@@ -93,6 +111,12 @@ export function NotificationsPanel({ userId, onNavigateNotification, open: contr
 
     let channel = null;
     try {
+      const belongsToCurrentUser = (row) =>
+        Boolean(
+          row &&
+          (row.auth_user_id === userId || (ownCrmCustomerId && row.customer_id === ownCrmCustomerId))
+        );
+
       channel = supabase
         .channel(`client-notifications-${userId}-${instanceId}`)
         .on(
@@ -105,8 +129,10 @@ export function NotificationsPanel({ userId, onNavigateNotification, open: contr
           (payload) => {
             if (!active) return;
             if (payload.eventType === 'INSERT' && payload.new) {
+              if (!belongsToCurrentUser(payload.new)) return;
               setNotifications((prev) => [payload.new, ...prev.filter((n) => n.id !== payload.new.id)].slice(0, 50));
             } else if (payload.eventType === 'UPDATE' && payload.new) {
+              if (!belongsToCurrentUser(payload.new)) return;
               setNotifications((prev) => prev.map((n) => (n.id === payload.new.id ? payload.new : n)));
             } else if (payload.eventType === 'DELETE' && payload.old) {
               setNotifications((prev) => prev.filter((n) => n.id !== payload.old.id));

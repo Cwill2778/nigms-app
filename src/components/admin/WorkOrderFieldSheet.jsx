@@ -8,16 +8,15 @@ import { triggerPortalPrint } from '../../utils/print';
 import { SITE_CONFIG } from '../../config/site';
 import { useBusinessAddress } from '../../hooks/useBusinessAddress';
 import { getEffectiveHourlyRate, STANDARD_HOURLY_RATE } from '../../utils/pricing';
-import { syncInvoiceToVerifiedHistory } from '../../utils/verifiedHistorySync';
+import { syncInvoiceToVerifiedHistory, resolvePortalPropertyIdForCrmProperty } from '../../utils/verifiedHistorySync';
 import { sanitizeAndWatermarkImage } from '../../utils/imageSanitizer';
 import { resolveUploadContentType } from '../../utils/photoAttachments';
-import { resolveSignedUrl } from '../../lib/storageUrls';
+import { resolveSignedUrl, resolveSignedUrlsBatch } from '../../lib/storageUrls';
 
 const FLOYD_COUNTY_TAX_RATE = 0.07;
 
 function generateInvoiceNumber() {
-  const d = new Date();
-  const ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+  const ymd = getEasternDateISO().replace(/-/g, '');
   const rand = Math.random().toString(36).substring(2, 6).toUpperCase();
   return `NIPS-INV-${ymd}-${rand}`;
 }
@@ -47,6 +46,7 @@ export function WorkOrderFieldSheet({ order, onUpdateField, currentAdmin = null 
       return [];
     }
   });
+  const [photoSignedUrls, setPhotoSignedUrls] = useState({});
   const [generatingInvoice, setGeneratingInvoice] = useState(false);
   const [deductingHours, setDeductingHours] = useState(false);
   const [isPrinting, setIsPrinting] = useState(false);
@@ -73,6 +73,16 @@ export function WorkOrderFieldSheet({ order, onUpdateField, currentAdmin = null 
     loadMaterials();
     return () => { active = false; };
   }, [order.id, storageKey]);
+
+  useEffect(() => {
+    let active = true;
+    const paths = photos.map((p) => p.storagePath).filter(Boolean);
+    if (paths.length === 0) return () => { active = false; };
+    resolveSignedUrlsBatch(paths, 'property-records', order.customer_id || null).then((map) => {
+      if (active) setPhotoSignedUrls(map);
+    });
+    return () => { active = false; };
+  }, [photos, order.customer_id]);
 
   async function handleAddMaterial(e) {
     e.preventDefault();
@@ -108,7 +118,13 @@ export function WorkOrderFieldSheet({ order, onUpdateField, currentAdmin = null 
   function persistChecklist(next) {
     setChecklist(next);
     localStorage.setItem(`${storageKey}_checklist`, JSON.stringify(next));
-    supabase.from('work_orders').update({ checklist: next }).eq('id', order.id).then(() => {});
+    supabase
+      .from('work_orders')
+      .update({ checklist: next })
+      .eq('id', order.id)
+      .then(({ error }) => {
+        if (error) console.warn('work_orders checklist save warning:', error.message);
+      });
   }
 
   function handleAddCheckItem(e) {
@@ -153,35 +169,72 @@ export function WorkOrderFieldSheet({ order, onUpdateField, currentAdmin = null 
 
       const url = await resolveSignedUrl(path, 'property-records', 600, order.customer_id || null);
 
-      // Link to property's Vault service log if property exists
+      // Link to property's Vault service log by resolving the matching customer_properties.id
+      let linkedToVault = false;
       if (order.property_id) {
-        const { data: rec } = await supabase
-          .from('property_records')
-          .insert({
-            property_id: order.property_id,
-            service_type: 'Repair',
-            service_date: getEasternDateISO(),
-            description: `${order.title} (${stage.toUpperCase()} photo)`,
-            performed_by: order.assigned_technician || 'Nailed It Property Solutions',
-            verified: true,
-          })
+        let portalPropId = null;
+        const { data: directPortal } = await supabase
+          .from('customer_properties')
           .select('id')
+          .eq('id', order.property_id)
           .maybeSingle();
 
-        if (rec?.id) {
-          await supabase.from('record_attachments').insert({
-            record_id: rec.id,
-            file_path: path,
-            file_type: file.type || 'image/jpeg',
-            label: `${stage.toUpperCase()} - ${order.title}`,
-          });
+        if (directPortal?.id) {
+          portalPropId = directPortal.id;
+        } else if (order.customer_id) {
+          const [{ data: custRow }, { data: crmProp }] = await Promise.all([
+            supabase.from('customers').select('*').eq('id', order.customer_id).maybeSingle(),
+            supabase.from('properties').select('*').eq('id', order.property_id).maybeSingle(),
+          ]);
+          if (custRow && crmProp) {
+            const resolved = await resolvePortalPropertyIdForCrmProperty(custRow, crmProp);
+            portalPropId = resolved?.portalPropId || null;
+          }
+        }
+
+        if (portalPropId) {
+          const { data: rec, error: recErr } = await supabase
+            .from('property_records')
+            .insert({
+              property_id: portalPropId,
+              service_type: 'Repair',
+              service_date: getEasternDateISO(),
+              description: `${order.title} (${stage.toUpperCase()} photo)`,
+              performed_by: order.assigned_technician || 'Nailed It Property Solutions',
+              verified: true,
+            })
+            .select('id')
+            .maybeSingle();
+
+          if (recErr) {
+            console.error('WorkOrderFieldSheet property_records insert error:', recErr);
+          } else if (rec?.id) {
+            const { error: attErr } = await supabase.from('record_attachments').insert({
+              record_id: rec.id,
+              file_path: path,
+              file_type: resolveUploadContentType(sanitizedFile),
+              label: `${stage.toUpperCase()} - ${order.title}`,
+            });
+            if (attErr) {
+              console.error('WorkOrderFieldSheet record_attachments insert error:', attErr);
+            } else {
+              linkedToVault = true;
+            }
+          }
         }
       }
 
-      const nextPhotos = [...photos, { id: crypto.randomUUID(), stage, url, name: file.name }];
+      const nextPhotos = [...photos, { id: crypto.randomUUID(), stage, storagePath: path, name: sanitizedFile.name || file.name }];
       setPhotos(nextPhotos);
+      if (url) {
+        setPhotoSignedUrls((prev) => ({ ...prev, [path]: url }));
+      }
       localStorage.setItem(`${storageKey}_photos`, JSON.stringify(nextPhotos));
-      toast.success(`${stage.toUpperCase()} photo uploaded and linked to Vault.`);
+      toast.success(
+        linkedToVault
+          ? `${stage.toUpperCase()} photo uploaded and linked to Vault.`
+          : `${stage.toUpperCase()} photo uploaded (no linked client Vault property yet).`
+      );
     } catch (err) {
       toast.error(err.message || 'Photo upload failed.');
     } finally {
@@ -207,7 +260,7 @@ export function WorkOrderFieldSheet({ order, onUpdateField, currentAdmin = null 
       const laborRateCents = Math.round(rateInfo.rate * 100);
       const laborAmountCents = hours > 0
         ? Math.round(hours * laborRateCents)
-        : Math.round((Number(order.estimated_cost) || 0) * 100);
+        : Math.round(Number(order.estimated_cost) || 0);
 
       const lineItems = [];
       let subtotalCents = 0;
@@ -396,11 +449,21 @@ export function WorkOrderFieldSheet({ order, onUpdateField, currentAdmin = null 
           </div>
           {photos.length > 0 && (
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-              {photos.map((p) => (
-                <a key={p.id} href={p.url} target="_blank" rel="noopener noreferrer" style={{ fontSize: '0.72rem', color: 'var(--admin-accent)' }}>
-                  [{p.stage.toUpperCase()}] {p.name}
-                </a>
-              ))}
+              {photos.map((p) => {
+                const href = (p.storagePath && photoSignedUrls[p.storagePath]) || p.url || '#';
+                return (
+                  <a
+                    key={p.id}
+                    href={href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(e) => { if (href === '#') e.preventDefault(); }}
+                    style={{ fontSize: '0.72rem', color: 'var(--admin-accent)' }}
+                  >
+                    [{p.stage.toUpperCase()}] {p.name}
+                  </a>
+                );
+              })}
             </div>
           )}
         </div>

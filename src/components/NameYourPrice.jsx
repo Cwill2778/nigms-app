@@ -97,13 +97,12 @@ function NameYourPrice({ hideTitle = false }) {
         customer_phone: data.phone?.trim() || null,
         customer_email: data.email?.trim() || null,
         description: data.description.trim(),
-        offered_price: data.price * 100, // store in cents
+        offered_price: Math.round(Number(data.price) * 100), // store in cents
         attachments: attachmentPaths.length > 0 ? attachmentPaths : [],
         terms_accepted: true,
       });
 
       if (insertError) throw insertError;
-      if (window.rkp) window.rkp('event', 'CONTACT');
 
       toast.success('Request Submitted Successfully!');
       setSubmitted(true);

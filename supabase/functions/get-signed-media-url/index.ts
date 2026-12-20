@@ -7,6 +7,15 @@ const corsHeaders = {
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SIGNED_URL_EXPIRES_SECONDS = 600; // 10 minutes
+const ALLOWED_BUCKETS = new Set(["property-records", "nyp-attachments"]);
+
+function isSafeStoragePath(filePath: string): boolean {
+  if (!filePath || filePath.startsWith("/") || filePath.includes("\\") || filePath.includes("\0")) {
+    return false;
+  }
+  const segments = filePath.split("/");
+  return segments.every((seg) => seg !== "" && seg !== "." && seg !== "..");
+}
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -33,7 +42,7 @@ async function isClientAuthorizedForPath(
   crmCustomerId: string | null,
   filePath: string
 ): Promise<boolean> {
-  if (!filePath) return false;
+  if (!isSafeStoragePath(filePath)) return false;
   if (filePath.startsWith(`work-orders/${userId}/`) || filePath.startsWith(`${userId}/`)) {
     return true;
   }
@@ -76,6 +85,9 @@ Deno.serve(async (req) => {
   try {
     const payload = await req.json().catch(() => ({}));
     const bucketName = String(payload?.bucket_name || "property-records").trim();
+    if (!ALLOWED_BUCKETS.has(bucketName)) {
+      return jsonResponse({ error: "Unsupported storage bucket." }, 400);
+    }
     const singlePath = typeof payload?.file_path === "string" ? payload.file_path.trim() : "";
     const batchPaths: string[] = Array.isArray(payload?.paths)
       ? payload.paths.map((p: unknown) => String(p || "").trim()).filter(Boolean)
@@ -135,10 +147,11 @@ Deno.serve(async (req) => {
 
     let crmCustomerId: string | null = null;
     if (!isStaff) {
-      const { data: crmRow } = await supabaseAdmin
-        .from("customers")
-        .select("id")
-        .or(`auth_user_id.eq.${user.id},email.ilike.${user.email || ""}`)
+      const userEmail = (user.email || "").trim();
+      const crmQuery = supabaseAdmin.from("customers").select("id");
+      const { data: crmRow } = await (userEmail
+        ? crmQuery.or(`auth_user_id.eq.${user.id},email.ilike.${userEmail}`)
+        : crmQuery.eq("auth_user_id", user.id))
         .limit(1)
         .maybeSingle();
       crmCustomerId = crmRow?.id ? String(crmRow.id) : null;
@@ -149,8 +162,8 @@ Deno.serve(async (req) => {
     let anyDenied = false;
 
     for (const fp of requestedPaths) {
-      let allowed = isStaff;
-      if (!allowed) {
+      let allowed = isSafeStoragePath(fp) && isStaff;
+      if (isSafeStoragePath(fp) && !allowed) {
         const customerMatches = !customerId || customerId === user.id || (crmCustomerId && customerId === crmCustomerId);
         if (customerMatches) {
           allowed = await isClientAuthorizedForPath(supabaseAdmin, user.id, crmCustomerId, fp);

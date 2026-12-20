@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { supabase } from '../lib/supabase';
 import usePageMeta from '../hooks/usePageMeta';
 import { CURRENT_TERMS_VERSION } from './Terms';
+import { validateStrongPassword, PASSWORD_POLICY_HINT } from '../utils/passwordPolicy';
 
 function ClaimAccount() {
   usePageMeta(
@@ -49,6 +50,13 @@ function ClaimAccount() {
           setPreview(data);
         }
         setLoading(false);
+      })
+      .catch((err) => {
+        console.error('Claim preview lookup failed:', err);
+        if (active) {
+          setPreview({ valid: false });
+          setLoading(false);
+        }
       });
 
     return () => { active = false; };
@@ -62,8 +70,9 @@ function ClaimAccount() {
       setError('Please enter your email address.');
       return;
     }
-    if (password.length < 8) {
-      setError('Password must be at least 8 characters long.');
+    const pwError = validateStrongPassword(password);
+    if (pwError) {
+      setError(pwError);
       return;
     }
     if (password !== confirmPassword) {
@@ -222,9 +231,9 @@ function ClaimAccount() {
                     type={showPassword ? 'text' : 'password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Minimum 8 characters"
+                    placeholder="Create a strong password"
                     required
-                    minLength={8}
+                    minLength={10}
                     className="w-full min-h-[44px] bg-[#0A0A0A] border border-white/20 rounded-lg pl-4 pr-12 py-2.5 text-base text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold font-body"
                   />
                   <button
@@ -236,6 +245,7 @@ function ClaimAccount() {
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
+                <p className="text-[11px] text-[#94A3B8] mt-1">{PASSWORD_POLICY_HINT}.</p>
               </div>
 
               <div>
@@ -250,7 +260,7 @@ function ClaimAccount() {
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="Re-enter password"
                     required
-                    minLength={8}
+                    minLength={10}
                     className="w-full min-h-[44px] bg-[#0A0A0A] border border-white/20 rounded-lg pl-4 pr-12 py-2.5 text-base text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold font-body"
                   />
                   <button

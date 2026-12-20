@@ -1,5 +1,6 @@
 import { useState, useRef } from 'react';
 import { Check, ArrowRight } from 'lucide-react';
+import { toast } from 'sonner';
 import useScrollReveal from '../hooks/useScrollReveal';
 import usePageMeta from '../hooks/usePageMeta';
 import { supabase } from '../lib/supabase';
@@ -58,6 +59,7 @@ function Careers() {
 
   const formSectionRef = useRef(null);
   const [step, setStep] = useState(0);
+  const [submitting, setSubmitting] = useState(false);
   const [formData, setFormData] = useState({
     firstName: '',
     lastName: '',
@@ -116,40 +118,52 @@ function Careers() {
   const nextStep = () => setStep((s) => Math.min(s + 1, STEPS.length - 1));
   const prevStep = () => setStep((s) => Math.max(s - 1, 0));
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitting) return;
+    setSubmitting(true);
+
     const submission = new FormData();
     Object.entries(formData).forEach(([key, val]) => {
       submission.append(key, Array.isArray(val) ? val.join(', ') : val);
     });
 
-    supabase.from('career_applications').insert({
-      data: formData,
-      status: 'new',
-    }).then();
+    try {
+      const [{ error: dbErr }, formRes] = await Promise.all([
+        supabase.from('career_applications').insert({
+          data: formData,
+          status: 'new',
+        }),
+        fetch('https://formspree.io/f/xrewzpvl', {
+          method: 'POST',
+          body: submission,
+          headers: { Accept: 'application/json' },
+        }).catch(() => null),
+      ]);
 
-    fetch('https://formspree.io/f/xrewzpvl', {
-      method: 'POST',
-      body: submission,
-      headers: { Accept: 'application/json' },
-    })
-      .then((res) => {
-        if (res.ok) {
-          alert('Application submitted! We will be in touch if there is a fit.');
-          setStep(0);
-          setFormData({
-            firstName: '', lastName: '', email: '', phone: '',
-            contactMethod: '', city: '', zip: '', workAuth: '', over18: '',
-            hasLicense: '', employmentType: '', position: '', experience: '',
-            skills: [], hasTools: '', certifications: '', startDate: '',
-            availability: [], lastJob: '', references: '', acknowledge: false,
-            signature: '', signDate: '',
-          });
-        } else {
-          alert('Something went wrong. Please try again.');
-        }
-      })
-      .catch(() => alert('Something went wrong. Please try again.'));
+      if (dbErr) {
+        console.error('Career application DB save error:', dbErr);
+      }
+
+      if (!dbErr || formRes?.ok) {
+        toast.success('Application submitted! We will be in touch if there is a fit.');
+        setStep(0);
+        setFormData({
+          firstName: '', lastName: '', email: '', phone: '',
+          contactMethod: '', city: '', zip: '', workAuth: '', over18: '',
+          hasLicense: '', employmentType: '', position: '', experience: '',
+          skills: [], hasTools: '', certifications: '', startDate: '',
+          availability: [], lastJob: '', references: '', acknowledge: false,
+          signature: '', signDate: '',
+        });
+      } else {
+        toast.error(dbErr?.message || 'Something went wrong submitting your application. Please try again or call (706) 237-8184.');
+      }
+    } catch (err) {
+      toast.error(err?.message || 'Something went wrong. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const inputClasses = 'w-full bg-[#0A0A0A] border border-white/15 rounded-md p-3 text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold transition-colors mb-4 [color-scheme:dark]';
@@ -458,7 +472,9 @@ function Careers() {
               </p>
               <div className="flex justify-between mt-8">
                 <button type="button" className={btnBackClasses} onClick={prevStep}>&larr; Back</button>
-                <button type="submit" className={btnClasses} disabled={!formData.acknowledge}>Submit Application</button>
+                <button type="submit" className={btnClasses} disabled={!formData.acknowledge || submitting}>
+                  {submitting ? 'Submitting...' : 'Submit Application'}
+                </button>
               </div>
             </>
           )}

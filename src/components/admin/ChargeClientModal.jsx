@@ -345,7 +345,10 @@ export function ChargeClientModal({ customer: initialCustomer, customersList = [
                     min="0.50"
                     placeholder="150.00"
                     value={customDollars}
-                    onChange={(e) => setCustomDollars(e.target.value)}
+                    onChange={(e) => {
+                      setCustomDollars(e.target.value);
+                      if (customHours) setCustomHours('');
+                    }}
                     required
                   />
                 </div>

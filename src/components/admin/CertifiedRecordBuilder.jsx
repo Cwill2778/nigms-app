@@ -10,8 +10,7 @@ import { useBusinessAddress } from '../../hooks/useBusinessAddress';
 import { getTierMeta, normalizeTier } from '../../utils/tier';
 
 function generateRecordId() {
-  const d = new Date();
-  const ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+  const ymd = getEasternDateISO().replace(/-/g, '');
   const rand = Math.random().toString(36).substring(2, 6).toUpperCase();
   return `NIPS-REC-${ymd}-${rand}`;
 }
@@ -168,9 +167,11 @@ export function CertifiedRecordBuilder({
         'Valued Client';
       const primaryProp = combinedProps[0];
       const defaultStreet = crmCustomer?.mailing_address || primaryProp?.address_line1 || primaryProp?.address_line_1 || '';
-      const defaultCsz = primaryProp
-        ? `${primaryProp.city || 'Rome'}, ${primaryProp.state || 'GA'} ${primaryProp.zip_code || ''}`.trim()
-        : 'Rome, GA';
+      const defaultCsz = crmCustomer?.mailing_address
+        ? `${crmCustomer.mailing_city || 'Rome'}, ${crmCustomer.mailing_state || 'GA'} ${crmCustomer.mailing_zip || ''}`.trim()
+        : primaryProp
+          ? `${primaryProp.city || 'Rome'}, ${primaryProp.state || 'GA'} ${primaryProp.zip_code || primaryProp.zip || ''}`.trim()
+          : 'Rome, GA';
 
       setRecipientName(fullName);
       setMailingStreet(defaultStreet);

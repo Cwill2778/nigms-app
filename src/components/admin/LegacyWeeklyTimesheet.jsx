@@ -23,6 +23,8 @@ import { PrintPortal } from '../print/PrintPortal';
 import { triggerPortalPrint } from '../../utils/print';
 import { DEFAULT_BUSINESS_ADDRESS } from '../../hooks/useBusinessAddress';
 import { CHARLES_SIGNATURE_SRC } from '../dashboard/CharlesSignature';
+import { resolveUploadContentType } from '../../utils/photoAttachments';
+import { sanitizeAndWatermarkImage } from '../../utils/imageSanitizer';
 
 const PAYMENT_METHODS = ['Check', 'Cash', 'CashApp', 'Zelle', 'Venmo', 'Card', 'ACH / Bank Transfer'];
 
@@ -616,11 +618,13 @@ export function LegacyWeeklyTimesheet({ customer, properties = [] }) {
     if (!file || !customer?.id) return;
     setUploadingCheck(true);
     try {
-      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+      const sanitizedFile = await sanitizeAndWatermarkImage(file, { mode: 'public_clean' });
+      const safeName = (sanitizedFile.name || file.name || 'check.jpg').replace(/[^a-zA-Z0-9._-]/g, '_');
       const path = `timesheets/${customer.id}/${timesheetCode}/${Date.now()}-${safeName}`;
-      const { error } = await supabase.storage.from('property-records').upload(path, file, {
+      const { error } = await supabase.storage.from('property-records').upload(path, sanitizedFile, {
         cacheControl: '3600',
         upsert: false,
+        contentType: resolveUploadContentType(sanitizedFile),
       });
       if (error) throw error;
       setCheckImagePath(path);

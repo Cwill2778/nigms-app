@@ -1,8 +1,9 @@
 import { useState, useEffect, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import { Plus, Wrench } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
-import { formatPropertyAddress } from '../../utils/propertyLabel';
+import { formatPropertyAddress, formatPropertyOption } from '../../utils/propertyLabel';
 
 const STATUS_COLORS = {
   pending: '#ff8a00',
@@ -110,7 +111,7 @@ export function CustomerWorkOrdersTab({ customer, properties = [] }) {
               <select value={form.property_id} onChange={(e) => setForm({ ...form, property_id: e.target.value })}>
                 <option value="">No specific property</option>
                 {properties.map((p) => (
-                  <option key={p.id} value={p.id}>{formatPropertyAddress(p)}</option>
+                  <option key={p.id} value={p.id}>{formatPropertyOption(p, true)}</option>
                 ))}
               </select>
             </div>
@@ -167,7 +168,19 @@ export function CustomerWorkOrdersTab({ customer, properties = [] }) {
                 <tr key={wo.id}>
                   <td>{new Date(wo.created_at).toLocaleDateString()}</td>
                   <td style={{ fontWeight: 600 }}>{wo.title}</td>
-                  <td>{formatPropertyAddress(wo.properties) || '—'}</td>
+                  <td>
+                    {wo.properties?.property_code && (
+                      <div style={{ marginBottom: '2px' }}>
+                        <Link
+                          to={`/admin/properties/${encodeURIComponent(wo.properties.id || wo.property_id)}`}
+                          className="font-mono text-[11px] font-bold tracking-wider px-1.5 py-0.5 rounded bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/35 hover:bg-[#D4AF37]/25 no-underline"
+                        >
+                          {wo.properties.property_code}
+                        </Link>
+                      </div>
+                    )}
+                    <span>{formatPropertyAddress(wo.properties) || '—'}</span>
+                  </td>
                   <td>{wo.assigned_technician || 'Unassigned'}</td>
                   <td>{wo.estimated_hours ?? '—'} / {wo.actual_hours ?? '—'}</td>
                   <td>{wo.scheduled_date || 'Unscheduled'}</td>

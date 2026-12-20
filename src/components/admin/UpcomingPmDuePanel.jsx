@@ -55,7 +55,7 @@ export function UpcomingPmDuePanel({ onScheduled }) {
     const cutoffIso = getEasternDateISO(cutoff);
 
     const [{ data: subCusts }, { data: propsData }, { data: assetsData }, { data: schedData }] = await Promise.all([
-      supabase.from('customers').select('id, first_name, last_name, subscription_tier, subscription_start, created_at').neq('subscription_tier', 'none'),
+      supabase.from('customers').select('id, first_name, last_name, subscription_tier, created_at').neq('subscription_tier', 'none'),
       supabase.from('properties').select('id, owner_id, address_line_1, zone'),
       supabase.from('assets').select('id, property_id, name, category, maintenance_interval_months, next_service_due, properties(owner_id, address_line_1, zone, customers:owner_id(id, first_name, last_name))'),
       supabase.from('maintenance_schedules').select('*').eq('status', 'active'),
@@ -78,7 +78,7 @@ export function UpcomingPmDuePanel({ onScheduled }) {
       const existingSched = schedByCustomer[c.id];
       let nextDueStr = existingSched?.next_due_date;
       if (!nextDueStr) {
-        const base = new Date(c.subscription_start || c.created_at || Date.now());
+        const base = new Date(c.created_at || Date.now());
         const now = new Date();
         while (base < now) {
           base.setMonth(base.getMonth() + interval);

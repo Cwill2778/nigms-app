@@ -9,9 +9,10 @@ export function formatPropertyAddress(prop) {
 export function formatPropertyOption(prop, includeCityOrZone = false) {
   const base = formatPropertyAddress(prop);
   if (!base) return '';
-  if (!includeCityOrZone) return base;
+  const codePrefix = prop?.property_code ? `[${prop.property_code}] ` : '';
+  if (!includeCityOrZone) return `${codePrefix}${base}`;
   const extra = prop.city || prop.zone || '';
-  return extra ? `${base}, ${extra}` : base;
+  return extra ? `${codePrefix}${base}, ${extra}` : `${codePrefix}${base}`;
 }
 
 export function isMultiUnitProperty(prop) {

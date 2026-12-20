@@ -59,7 +59,7 @@ export const HERO_DEALS = [
     code: 'BONUSHR',
     title: 'Get 1 Free Bonus Hour on 5-Hr & 10-Hr Labor Packs',
     description:
-      'Lock in discounted skilled labor rates—banked hours never expire and track live in your Client Portal.',
+      'Lock in discounted skilled labor rates—banked hours stay valid for 12 months and track live in your Client Portal.',
     ctaLabel: 'View Labor Packs & Plans',
     to: '/plans',
     bgImage: '/images/hero-deals/labor-pack-bonus.jpg',

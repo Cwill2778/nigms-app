@@ -30,7 +30,7 @@ function Terms() {
           <h2 className="text-2xl md:text-3xl text-brand-gold font-heading font-bold uppercase tracking-wider mb-4 border-b border-white/10 pb-4">
             General Website Terms of Use
           </h2>
-          <p className="text-sm text-[#CBD5E1] font-number tracking-widest uppercase mb-6">Effective Date: October 2026</p>
+          <p className="text-sm text-[#CBD5E1] font-number tracking-widest uppercase mb-6">Effective Date: December 2026</p>
 
           <div className="space-y-5 text-[#e2e8f0] leading-relaxed text-sm md:text-base">
             <p>

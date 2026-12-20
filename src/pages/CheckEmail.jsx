@@ -37,7 +37,7 @@ function CheckEmail() {
     } catch (err) {
       console.error('Resend error:', err);
       if (err.message?.toLowerCase().includes('error sending confirmation email') || err.status === 500) {
-        toast.error('Supabase email limit reached (max 3/hr) or custom SMTP failed. Disable "Confirm email" in Supabase settings or configure custom SMTP.');
+        toast.error('Email delivery is temporarily busy. Please try again in a few minutes or call/text (706) 237-8184 for immediate help.');
       } else {
         toast.error(err.message || 'Failed to resend activation link.');
       }
@@ -96,7 +96,7 @@ function CheckEmail() {
             )}
 
             <Link
-              to="/login"
+              to={safeRedirect !== '/dashboard' ? `/login?redirect=${encodeURIComponent(safeRedirect)}` : '/login'}
               className="w-full gold-gradient text-[#0A0A0A] font-body font-bold uppercase tracking-widest px-8 py-3 rounded-md transition-transform hover:scale-[1.02] block text-sm shadow-lg"
             >
               Back to Sign In

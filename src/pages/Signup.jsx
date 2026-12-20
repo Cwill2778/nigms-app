@@ -81,7 +81,7 @@ function Signup() {
     } catch (error) {
       console.error('Signup error:', error);
       if (error.message?.toLowerCase().includes('error sending confirmation email') || error.status === 500) {
-        setError('Supabase email service limit reached (max 3/hr) or custom SMTP credentials failed. In your Supabase Dashboard -> Authentication -> Providers -> Email, disable "Confirm email" or set up custom SMTP.');
+        setError('Email delivery is temporarily busy. Please try again in a few minutes or call/text (706) 237-8184 for immediate help.');
       } else {
         setError(error.message);
       }
@@ -188,7 +188,7 @@ function Signup() {
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="Re-enter your password"
                   required
-                  minLength={8}
+                  minLength={10}
                   className="w-full bg-[#0A0A0A] border border-white/20 rounded-md pl-4 pr-12 py-3 text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold font-body"
                 />
                 <button
@@ -230,7 +230,13 @@ function Signup() {
 
           <div className="mt-6 pt-6 border-t border-white/10 text-center">
             <p className="text-[#CBD5E1] font-body text-sm">
-              Already have an account? <Link to="/login" className="text-brand-gold hover:text-white transition-colors ml-2 font-bold tracking-wider uppercase">Sign In</Link>
+              Already have an account?{' '}
+              <Link
+                to={safeRedirect !== '/dashboard' ? `/login?redirect=${encodeURIComponent(safeRedirect)}` : '/login'}
+                className="text-brand-gold hover:text-white transition-colors ml-2 font-bold tracking-wider uppercase"
+              >
+                Sign In
+              </Link>
             </p>
           </div>
         </div>

@@ -110,10 +110,6 @@ export default function WinterFreezePrep() {
         console.warn('Supabase contact_submissions insert warning:', dbErr);
       }
 
-      if (window.rkp) {
-        window.rkp('event', 'CONTACT');
-      }
-
       const res = await fetch('https://formspree.io/f/xqeooyyl', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },

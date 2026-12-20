@@ -204,13 +204,12 @@ export default function SetPassword() {
 
       // Stamp password_set_at and mark invite active in admin_profiles (best-effort)
       try {
-        await supabase.rpc('complete_staff_password_setup');
-      } catch {
-        try {
+        const { error: setupErr } = await supabase.rpc('complete_staff_password_setup');
+        if (setupErr) {
           await supabase.rpc('complete_staff_invite');
-        } catch {
-          // Non-blocking if migration hasn't been applied yet
         }
+      } catch {
+        // Non-blocking if migration hasn't been applied yet
       }
 
       setCompleted(true);

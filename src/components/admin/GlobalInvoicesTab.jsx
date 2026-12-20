@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import { Eye, CheckCircle2, Ban, Send, Printer } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
@@ -7,6 +8,8 @@ import { PrintPortal } from '../print/PrintPortal';
 import { triggerPortalPrint } from '../../utils/print';
 import { SITE_CONFIG } from '../../config/site';
 import { useBusinessAddress } from '../../hooks/useBusinessAddress';
+import { formatPropertyAddress } from '../../utils/propertyLabel';
+import { syncInvoicePayment } from '../../utils/paymentSync';
 
 const STATUS_COLORS = {
   draft: '#6b7280',
@@ -21,6 +24,7 @@ function formatUSD(val) {
 
 export function GlobalInvoicesTab() {
   const [invoices, setInvoices] = useState([]);
+  const [propertyById, setPropertyById] = useState({});
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('all');
   const [viewingInvoice, setViewingInvoice] = useState(null);
@@ -29,44 +33,75 @@ export function GlobalInvoicesTab() {
 
   const fetchAllInvoices = useCallback(async () => {
     setLoading(true);
-    const { data, error } = await supabase
-      .from('invoices')
-      .select('*, customers(first_name, last_name, email, account_number), invoice_line_items(*)')
-      .order('created_at', { ascending: false });
-    if (error) {
-      toast.error(`Error loading invoices: ${error.message}`);
-    } else {
-      setInvoices(data || []);
+    const [invRes, crmPropsRes, portalPropsRes] = await Promise.allSettled([
+      supabase
+        .from('invoices')
+        .select('*, customers(first_name, last_name, email, account_number), invoice_line_items(*)')
+        .order('created_at', { ascending: false }),
+      supabase.from('properties').select('*'),
+      supabase.from('customer_properties').select('*'),
+    ]);
+    if (invRes.status === 'fulfilled' && invRes.value.error) {
+      toast.error(`Error loading invoices: ${invRes.value.error.message}`);
+    } else if (invRes.status === 'fulfilled') {
+      setInvoices(invRes.value.data || []);
     }
+    const pMap = {};
+    if (portalPropsRes.status === 'fulfilled' && !portalPropsRes.value.error) {
+      for (const p of portalPropsRes.value.data || []) pMap[p.id] = p;
+    }
+    if (crmPropsRes.status === 'fulfilled' && !crmPropsRes.value.error) {
+      for (const p of crmPropsRes.value.data || []) pMap[p.id] = p;
+    }
+    setPropertyById(pMap);
     setLoading(false);
   }, []);
 
   useEffect(() => {
     let active = true;
-    supabase
-      .from('invoices')
-      .select('*, customers(first_name, last_name, email, account_number), invoice_line_items(*)')
-      .order('created_at', { ascending: false })
-      .then(({ data, error }) => {
-        if (!active) return;
-        if (error) {
-          toast.error(`Error loading invoices: ${error.message}`);
-        } else {
-          setInvoices(data || []);
-        }
-        setLoading(false);
-      });
+    Promise.allSettled([
+      supabase
+        .from('invoices')
+        .select('*, customers(first_name, last_name, email, account_number), invoice_line_items(*)')
+        .order('created_at', { ascending: false }),
+      supabase.from('properties').select('*'),
+      supabase.from('customer_properties').select('*'),
+    ]).then(([invRes, crmPropsRes, portalPropsRes]) => {
+      if (!active) return;
+      if (invRes.status === 'fulfilled' && invRes.value.error) {
+        toast.error(`Error loading invoices: ${invRes.value.error.message}`);
+      } else if (invRes.status === 'fulfilled') {
+        setInvoices(invRes.value.data || []);
+      }
+      const pMap = {};
+      if (portalPropsRes.status === 'fulfilled' && !portalPropsRes.value.error) {
+        for (const p of portalPropsRes.value.data || []) pMap[p.id] = p;
+      }
+      if (crmPropsRes.status === 'fulfilled' && !crmPropsRes.value.error) {
+        for (const p of crmPropsRes.value.data || []) pMap[p.id] = p;
+      }
+      setPropertyById(pMap);
+      setLoading(false);
+    });
     return () => { active = false; };
   }, []);
 
   async function updateInvoiceStatus(inv, nextStatus) {
-    const { error } = await supabase
+    const { data: updatedInv, error } = await supabase
       .from('invoices')
       .update({ status: nextStatus, updated_at: new Date().toISOString() })
-      .eq('id', inv.id);
+      .eq('id', inv.id)
+      .select('*')
+      .single();
     if (error) {
       toast.error(error.message);
     } else {
+      await syncInvoicePayment({
+        customer: inv.customers
+          ? { id: inv.customer_id, ...inv.customers }
+          : { id: inv.customer_id, account_number: inv.account_number },
+        invoice: updatedInv,
+      });
       toast.success(`Invoice ${inv.invoice_number} marked ${nextStatus.toUpperCase()}.`);
       fetchAllInvoices();
     }
@@ -166,16 +201,31 @@ export function GlobalInvoicesTab() {
         <>
           {/* Mobile Stacked Cards */}
           <div className="md:hidden space-y-3">
-            {filtered.map((inv) => (
+            {filtered.map((inv) => {
+              const invProp = inv.property_id ? propertyById[inv.property_id] : null;
+              return (
               <div key={`m-${inv.id}`} className="bg-[#111111] border border-white/10 rounded-xl p-4 space-y-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="font-mono text-xs font-bold text-[#C5A059] truncate">{inv.invoice_number}</div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-mono text-xs font-bold text-[#C5A059] truncate">{inv.invoice_number}</span>
+                      {invProp?.property_code && (
+                        <Link
+                          to={`/admin/properties/${encodeURIComponent(invProp.id)}`}
+                          className="font-mono text-[10px] font-bold tracking-wider px-1.5 py-0.5 rounded bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/35 no-underline"
+                        >
+                          {invProp.property_code}
+                        </Link>
+                      )}
+                    </div>
                     <div className="text-sm font-bold text-white truncate">
                       {inv.customers ? `${inv.customers.first_name} ${inv.customers.last_name}` : inv.account_number}
                     </div>
                     {inv.customers?.email && (
                       <div className="text-xs text-[#A0A0A0] truncate">{inv.customers.email}</div>
+                    )}
+                    {invProp && (
+                      <div className="text-[11px] text-[#CBD5E1] truncate mt-0.5">{formatPropertyAddress(invProp)}</div>
                     )}
                   </div>
                   <div className="text-right shrink-0">
@@ -212,7 +262,8 @@ export function GlobalInvoicesTab() {
                   )}
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
 
           {/* Desktop Table */}
@@ -222,6 +273,7 @@ export function GlobalInvoicesTab() {
               <tr>
                 <th>Invoice #</th>
                 <th>Customer</th>
+                <th>Property</th>
                 <th>Issue Date</th>
                 <th>Due Date</th>
                 <th>Total</th>
@@ -230,13 +282,32 @@ export function GlobalInvoicesTab() {
               </tr>
             </thead>
             <tbody>
-              {filtered.map((inv) => (
+              {filtered.map((inv) => {
+                const invProp = inv.property_id ? propertyById[inv.property_id] : null;
+                return (
                 <tr key={inv.id}>
                   <td style={{ fontFamily: 'monospace', fontWeight: 700, color: 'var(--admin-accent)' }}>{inv.invoice_number}</td>
                   <td>
                     {inv.customers ? `${inv.customers.first_name} ${inv.customers.last_name}` : inv.account_number}
                     {inv.customers?.email && (
                       <div style={{ fontSize: '0.72rem', color: 'var(--admin-text-sub)' }}>{inv.customers.email}</div>
+                    )}
+                  </td>
+                  <td>
+                    {invProp ? (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                        {invProp.property_code && (
+                          <Link
+                            to={`/admin/properties/${encodeURIComponent(invProp.id)}`}
+                            className="inline-block w-fit font-mono text-[11px] font-bold tracking-wider px-1.5 py-0.5 rounded bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/35 hover:bg-[#D4AF37]/25 no-underline"
+                          >
+                            {invProp.property_code}
+                          </Link>
+                        )}
+                        <span style={{ fontSize: '0.74rem', color: 'var(--admin-text-sub)' }}>{formatPropertyAddress(invProp)}</span>
+                      </div>
+                    ) : (
+                      <span style={{ fontSize: '0.74rem', color: 'var(--admin-text-sub)' }}>—</span>
                     )}
                   </td>
                   <td>{inv.issue_date ? new Date(`${inv.issue_date}T12:00:00`).toLocaleDateString() : '—'}</td>
@@ -268,7 +339,8 @@ export function GlobalInvoicesTab() {
                     )}
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
             </table>
           </div>

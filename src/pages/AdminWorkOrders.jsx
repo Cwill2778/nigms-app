@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react';
-import { Calendar, List, Trash2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Calendar, List, Trash2, Phone, ShieldCheck, AlertTriangle, ExternalLink } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { SERVICE_ZONES } from '../config/serviceZones';
 import { DispatchCalendar } from '../components/admin/DispatchCalendar';
 import { WorkOrderFieldSheet } from '../components/admin/WorkOrderFieldSheet';
 import { UpcomingPmDuePanel } from '../components/admin/UpcomingPmDuePanel';
-import { formatPropertyAddress } from '../utils/propertyLabel';
+import { formatPropertyAddress, formatPropertyOption } from '../utils/propertyLabel';
 import { maskCompletedAccessNotes } from '../utils/accessMasking';
 
 const STATUS_COLORS = { pending: '#ff8a00', scheduled: '#2196f3', in_progress: '#9c27b0', completed: '#4caf50', cancelled: '#999', on_hold: '#ff9800' };
@@ -15,6 +16,8 @@ const PRIORITIES = ['routine', 'important', 'urgent', 'emergency'];
 
 export function WorkOrdersPanel({ currentAdmin = null }) {
   const [orders, setOrders] = useState([]);
+  const [portalProperties, setPortalProperties] = useState([]);
+  const [activeTenants, setActiveTenants] = useState([]);
   const [loading, setLoading] = useState(true);
   const [customers, setCustomers] = useState([]);
   const [properties, setProperties] = useState([]);
@@ -43,12 +46,45 @@ export function WorkOrdersPanel({ currentAdmin = null }) {
 
   async function fetchOrders() {
     setLoading(true);
-    const { data } = await supabase
-      .from('work_orders')
-      .select('*, customers(first_name, last_name), properties(*)')
-      .order('created_at', { ascending: false });
-    setOrders(data || []);
+    const [ordersRes, portalPropsRes, tenantsRes] = await Promise.allSettled([
+      supabase
+        .from('work_orders')
+        .select('*, customers(first_name, last_name), properties(*)')
+        .order('created_at', { ascending: false }),
+      supabase.from('customer_properties').select('*'),
+      supabase.from('property_tenants').select('*').eq('is_active', true),
+    ]);
+    setOrders(ordersRes.status === 'fulfilled' && !ordersRes.value.error ? ordersRes.value.data || [] : []);
+    setPortalProperties(portalPropsRes.status === 'fulfilled' && !portalPropsRes.value.error ? portalPropsRes.value.data || [] : []);
+    setActiveTenants(tenantsRes.status === 'fulfilled' && !tenantsRes.value.error ? tenantsRes.value.data || [] : []);
     setLoading(false);
+  }
+
+  function resolveOrderContext(wo) {
+    if (!wo) return { prop: null, propertyCode: null, profileId: null, tenant: null };
+    const crmProp = wo.properties || null;
+    const directPortal = portalProperties.find((cp) => cp.id === wo.property_id) || null;
+    const pairedPortal = directPortal || (crmProp
+      ? portalProperties.find(
+          (cp) =>
+            (crmProp.property_code && cp.property_code === crmProp.property_code) ||
+            ((cp.address_line1 || '').trim().toLowerCase() === (crmProp.address_line_1 || '').trim().toLowerCase() &&
+              (cp.unit_label || '').trim().toLowerCase() === (crmProp.unit_label || '').trim().toLowerCase())
+        )
+      : null);
+
+    const prop = crmProp || pairedPortal || null;
+    const propertyCode = crmProp?.property_code || pairedPortal?.property_code || null;
+    const profileId = crmProp?.id || pairedPortal?.id || wo.property_id || null;
+
+    const tenant = activeTenants.find(
+      (t) =>
+        (crmProp?.id && t.crm_property_id === crmProp.id) ||
+        (wo.property_id && (t.property_id === wo.property_id || t.crm_property_id === wo.property_id)) ||
+        (pairedPortal?.id && t.property_id === pairedPortal.id)
+    ) || null;
+
+    return { prop, propertyCode, profileId, tenant };
   }
 
   async function fetchCustomers() {
@@ -206,24 +242,76 @@ export function WorkOrdersPanel({ currentAdmin = null }) {
           <p className="empty-state">No work orders found.</p>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            {filtered.map((wo) => (
-              <div key={wo.id} onClick={() => openDetail(wo)} style={{ background: selected?.id === wo.id ? 'var(--admin-accent-glow)' : 'var(--admin-panel)', padding: '16px', borderRadius: '6px', border: `1px solid ${selected?.id === wo.id ? 'var(--admin-accent)' : 'var(--admin-border)'}`, borderLeft: `4px solid ${PRIORITY_COLORS[wo.priority] || 'var(--admin-border)'}`, cursor: 'pointer' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px', gap: '8px' }}>
-                  <h4 style={{ margin: 0, fontSize: '1rem', color: 'var(--admin-text)' }}>{wo.title}</h4>
-                  <span style={{ fontSize: '0.7rem', padding: '2px 6px', borderRadius: '3px', background: STATUS_COLORS[wo.status] || '#555', color: '#fff', fontWeight: 'bold', whiteSpace: 'nowrap' }}>{wo.status.toUpperCase().replace('_', ' ')}</span>
+            {filtered.map((wo) => {
+              const { prop, propertyCode, profileId, tenant } = resolveOrderContext(wo);
+              const telHref = tenant?.phone ? `tel:${String(tenant.phone).replace(/[^+\d]/g, '')}` : null;
+              return (
+                <div key={wo.id} onClick={() => openDetail(wo)} style={{ background: selected?.id === wo.id ? 'var(--admin-accent-glow)' : 'var(--admin-panel)', padding: '16px', borderRadius: '6px', border: `1px solid ${selected?.id === wo.id ? 'var(--admin-accent)' : 'var(--admin-border)'}`, borderLeft: `4px solid ${PRIORITY_COLORS[wo.priority] || 'var(--admin-border)'}`, cursor: 'pointer' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px', gap: '8px', alignItems: 'flex-start' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', minWidth: 0 }}>
+                      {propertyCode && profileId && (
+                        <Link
+                          to={`/admin/properties/${encodeURIComponent(profileId)}`}
+                          onClick={(e) => e.stopPropagation()}
+                          className="font-mono text-[11px] font-bold tracking-wider px-2 py-0.5 rounded bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/40 hover:bg-[#D4AF37]/25 transition-colors no-underline"
+                          title="Open Property Profile"
+                        >
+                          {propertyCode}
+                        </Link>
+                      )}
+                      <h4 style={{ margin: 0, fontSize: '1rem', color: 'var(--admin-text)' }}>{wo.title}</h4>
+                    </div>
+                    <span style={{ fontSize: '0.7rem', padding: '2px 6px', borderRadius: '3px', background: STATUS_COLORS[wo.status] || '#555', color: '#fff', fontWeight: 'bold', whiteSpace: 'nowrap' }}>{wo.status.toUpperCase().replace('_', ' ')}</span>
+                  </div>
+                  <p style={{ margin: '0 0 8px 0', fontSize: '0.8rem', color: 'var(--admin-text-sub)' }}>
+                    {prop ? formatPropertyAddress(prop) : 'No Property'} {prop?.zone || prop?.area ? `(${prop.zone || prop.area})` : ''} | {wo.customers?.first_name} {wo.customers?.last_name}
+                  </p>
+                  {tenant && (
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className={`mb-2.5 px-3 py-2 rounded-lg border flex flex-wrap items-center justify-between gap-2 text-xs ${
+                        tenant.allow_direct_maintenance_contact
+                          ? 'bg-emerald-950/35 border-emerald-500/35 text-emerald-100'
+                          : 'bg-amber-950/35 border-amber-500/35 text-amber-100'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-bold text-white">Tenant: {tenant.full_name}</span>
+                        {telHref && (
+                          <a
+                            href={telHref}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-black/40 border border-white/15 text-[#D4AF37] font-semibold hover:underline no-underline"
+                          >
+                            <Phone size={11} />
+                            {tenant.phone}
+                          </a>
+                        )}
+                      </div>
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider border ${
+                          tenant.allow_direct_maintenance_contact
+                            ? 'bg-emerald-950/80 border-emerald-400/40 text-emerald-300'
+                            : 'bg-amber-950/80 border-amber-400/40 text-amber-300'
+                        }`}
+                      >
+                        {tenant.allow_direct_maintenance_contact ? (
+                          <><ShieldCheck size={11} /> Direct Contact Authorized</>
+                        ) : (
+                          <><AlertTriangle size={11} /> Contact Owner First</>
+                        )}
+                      </span>
+                    </div>
+                  )}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.75rem', flexWrap: 'wrap', gap: '8px' }}>
+                    <span style={{ color: 'var(--admin-accent)' }}>
+                      {wo.assigned_technician ? `Tech: ${wo.assigned_technician}` : 'Unassigned'}
+                      {wo.estimated_hours ? ` · ${wo.estimated_hours} hrs` : ''}
+                    </span>
+                    <span>{wo.scheduled_date ? `Scheduled: ${wo.scheduled_date}` : new Date(wo.created_at).toLocaleDateString()}</span>
+                  </div>
                 </div>
-                <p style={{ margin: '0 0 8px 0', fontSize: '0.8rem', color: 'var(--admin-text-sub)' }}>
-                  {wo.properties ? formatPropertyAddress(wo.properties) : 'No Property'} {wo.properties?.zone ? `(${wo.properties.zone})` : ''} | {wo.customers?.first_name} {wo.customers?.last_name}
-                </p>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.75rem', flexWrap: 'wrap', gap: '8px' }}>
-                  <span style={{ color: 'var(--admin-accent)' }}>
-                    {wo.assigned_technician ? `Tech: ${wo.assigned_technician}` : 'Unassigned'}
-                    {wo.estimated_hours ? ` · ${wo.estimated_hours} hrs` : ''}
-                  </span>
-                  <span>{wo.scheduled_date ? `Scheduled: ${wo.scheduled_date}` : new Date(wo.created_at).toLocaleDateString()}</span>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
@@ -252,7 +340,7 @@ export function WorkOrdersPanel({ currentAdmin = null }) {
                       <label>Property *</label>
                       <select value={form.property_id} onChange={(e) => setForm({ ...form, property_id: e.target.value, asset_id: '' })} required disabled={!form.customer_id}>
                         <option value="">Select Property...</option>
-                        {properties.map((p) => <option key={p.id} value={p.id}>{formatPropertyAddress(p)} ({p.zone})</option>)}
+                        {properties.map((p) => <option key={p.id} value={p.id}>{formatPropertyOption(p, true)}{p.zone ? ` (${p.zone})` : ''}</option>)}
                       </select>
                     </div>
                   </div>
@@ -297,9 +385,12 @@ export function WorkOrdersPanel({ currentAdmin = null }) {
               </>
             )}
 
-            {view === 'detail' && selected && (
+            {view === 'detail' && selected && (() => {
+              const { prop: selProp, propertyCode: selCode, profileId: selProfileId, tenant: selTenant } = resolveOrderContext(selected);
+              const selTelHref = selTenant?.phone ? `tel:${String(selTenant.phone).replace(/[^+\d]/g, '')}` : null;
+              return (
               <>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '24px', borderBottom: '1px solid var(--admin-border)', paddingBottom: '16px', gap: '12px', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '18px', borderBottom: '1px solid var(--admin-border)', paddingBottom: '16px', gap: '12px', flexWrap: 'wrap' }}>
                   <div style={{ flex: '1 1 280px' }}>
                     <input
                       type="text"
@@ -313,9 +404,18 @@ export function WorkOrdersPanel({ currentAdmin = null }) {
                       aria-label="Work order title"
                       style={{ width: '100%', fontSize: '1.25rem', fontWeight: 700, padding: '6px 10px', marginBottom: '8px', background: 'var(--admin-bg)', color: 'var(--admin-text)', border: '1px solid var(--admin-border)', borderRadius: '4px' }}
                     />
-                    <div style={{ display: 'flex', gap: '12px', fontSize: '0.8rem', flexWrap: 'wrap' }}>
-                      <span style={{ color: PRIORITY_COLORS[selected.priority] }}>{selected.priority.toUpperCase()}</span>
-                      <span>{selected.properties ? formatPropertyAddress(selected.properties) : 'No Property'}</span>
+                    <div style={{ display: 'flex', gap: '10px', fontSize: '0.8rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                      <span style={{ color: PRIORITY_COLORS[selected.priority], fontWeight: 700 }}>{selected.priority.toUpperCase()}</span>
+                      {selCode && selProfileId && (
+                        <Link
+                          to={`/admin/properties/${encodeURIComponent(selProfileId)}`}
+                          className="inline-flex items-center gap-1 font-mono text-[11px] font-bold tracking-wider px-2 py-0.5 rounded bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/40 hover:bg-[#D4AF37]/25 no-underline"
+                        >
+                          {selCode}
+                          <ExternalLink size={10} />
+                        </Link>
+                      )}
+                      <span>{selProp ? formatPropertyAddress(selProp) : 'No Property'}</span>
                       <span>{selected.customers?.first_name} {selected.customers?.last_name}</span>
                     </div>
                   </div>
@@ -329,6 +429,67 @@ export function WorkOrdersPanel({ currentAdmin = null }) {
                     <button className="btn-sm" onClick={() => setView('list')}>Close</button>
                   </div>
                 </div>
+
+                {selTenant && (
+                  <div
+                    className={`mb-5 p-4 rounded-xl border ${
+                      selTenant.allow_direct_maintenance_contact
+                        ? 'bg-emerald-950/25 border-emerald-500/40'
+                        : 'bg-amber-950/25 border-amber-500/40'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-bold uppercase tracking-wider text-[#D4AF37]">
+                          Tenant &amp; Maintenance Call Info
+                        </span>
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider border ${
+                            selTenant.allow_direct_maintenance_contact
+                              ? 'bg-emerald-950/80 border-emerald-400/40 text-emerald-300'
+                              : 'bg-amber-950/80 border-amber-400/40 text-amber-300'
+                          }`}
+                        >
+                          {selTenant.allow_direct_maintenance_contact ? (
+                            <><ShieldCheck size={11} /> Direct Contact Authorized</>
+                          ) : (
+                            <><AlertTriangle size={11} /> Contact Owner First</>
+                          )}
+                        </span>
+                      </div>
+                      {selProfileId && (
+                        <Link
+                          to={`/admin/properties/${encodeURIComponent(selProfileId)}`}
+                          className="text-xs font-semibold text-[#D4AF37] hover:underline no-underline"
+                        >
+                          Full Property Profile →
+                        </Link>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-4 text-sm text-white">
+                      <span className="font-bold">{selTenant.full_name}</span>
+                      {selTelHref && (
+                        <a
+                          href={selTelHref}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 font-semibold text-xs hover:bg-emerald-500/30 no-underline"
+                        >
+                          <Phone size={12} /> Call {selTenant.phone}
+                        </a>
+                      )}
+                      <span className="text-xs text-[#CBD5E1]">
+                        Prefers: <strong className="uppercase text-white">{selTenant.preferred_contact_method || 'phone'}</strong>
+                      </span>
+                      <span className="text-xs text-[#CBD5E1]">
+                        Entry Notice: <strong className="text-white">{selTenant.entry_notice_hours ?? 24} hrs</strong>
+                      </span>
+                    </div>
+                    {selTenant.access_notes && (
+                      <p className="mt-2 mb-0 text-xs text-[#CBD5E1] bg-black/30 rounded-lg px-3 py-2 border border-white/10">
+                        <strong className="text-[#D4AF37]">Access / Pet Notes:</strong> {selTenant.access_notes}
+                      </p>
+                    )}
+                  </div>
+                )}
 
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '24px' }}>
                   <div>
@@ -424,7 +585,8 @@ export function WorkOrdersPanel({ currentAdmin = null }) {
                 </div>
                 <WorkOrderFieldSheet order={selected} onUpdateField={updateField} currentAdmin={currentAdmin} />
               </>
-            )}
+              );
+            })()}
 
           </div>
         </div>

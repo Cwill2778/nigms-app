@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { getEasternDateISO } from '../utils/date';
 import { UpcomingPmDuePanel } from '../components/admin/UpcomingPmDuePanel';
-import { formatPropertyAddress } from '../utils/propertyLabel';
+import { formatPropertyAddress, formatPropertyOption } from '../utils/propertyLabel';
 import { sanitizeAndWatermarkImage } from '../utils/imageSanitizer';
 import { resolveUploadContentType } from '../utils/photoAttachments';
 import { resolveSignedUrl } from '../lib/storageUrls';
@@ -142,7 +143,11 @@ export function AssetsPanel({ currentAdmin = null }) {
     if (dueOnly && !isOverdue(a.next_service_due) && !isDueSoon(a.next_service_due)) return false;
     if (searchTerm) {
       const term = searchTerm.toLowerCase();
-      return a.name.toLowerCase().includes(term) || (a.properties?.address_line_1 || '').toLowerCase().includes(term);
+      return (
+        a.name.toLowerCase().includes(term) ||
+        (a.properties?.address_line_1 || '').toLowerCase().includes(term) ||
+        (a.properties?.property_code || '').toLowerCase().includes(term)
+      );
     }
     return true;
   });
@@ -169,7 +174,7 @@ export function AssetsPanel({ currentAdmin = null }) {
               <label>Property *</label>
               <select value={form.property_id} onChange={(e) => setForm({ ...form, property_id: e.target.value })} required>
                 <option value="">Select property</option>
-                {properties.map((p) => <option key={p.id} value={p.id}>{formatPropertyAddress(p)} — {p.zone}</option>)}
+                {properties.map((p) => <option key={p.id} value={p.id}>{formatPropertyOption(p, true)}{p.zone ? ` — ${p.zone}` : ''}</option>)}
               </select>
             </div>
           </div>
@@ -258,7 +263,19 @@ export function AssetsPanel({ currentAdmin = null }) {
               <tr key={a.id}>
                 <td style={{ fontWeight: 600 }}>{a.name}</td>
                 <td>{a.category}</td>
-                <td>{a.properties ? formatPropertyAddress(a.properties) : '—'}</td>
+                <td>
+                  {a.properties?.property_code && (
+                    <div style={{ marginBottom: '2px' }}>
+                      <Link
+                        to={`/admin/properties/${encodeURIComponent(a.properties.id || a.property_id)}`}
+                        className="font-mono text-[11px] font-bold tracking-wider px-1.5 py-0.5 rounded bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/35 hover:bg-[#D4AF37]/25 no-underline"
+                      >
+                        {a.properties.property_code}
+                      </Link>
+                    </div>
+                  )}
+                  <span>{a.properties ? formatPropertyAddress(a.properties) : '—'}</span>
+                </td>
                 <td><span className="customer-badge" style={{ background: CONDITION_COLORS[a.condition] }}>{a.condition}</span></td>
                 <td style={{ color: isOverdue(a.next_service_due) ? '#f44336' : isDueSoon(a.next_service_due) ? '#ff9800' : 'var(--text-sub)', fontWeight: isOverdue(a.next_service_due) ? 700 : 400 }}>
                   {a.next_service_due || '—'}

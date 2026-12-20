@@ -181,7 +181,6 @@ function Contact() {
 
       const { error } = await supabase.from('contact_submissions').insert(dbData);
       if (error) console.warn('Supabase contact_submissions insert warning:', error);
-      if (window.rkp) window.rkp('event', 'CONTACT');
 
       const res = await fetch('https://formspree.io/f/xqeooyyl', {
         method: 'POST',

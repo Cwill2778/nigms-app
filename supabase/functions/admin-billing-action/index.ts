@@ -53,6 +53,72 @@ function generateInvoiceNumber(): string {
   return `NIPS-INV-${ymd}-${rand}`;
 }
 
+function normalizeSubscriptionStatus(status: string | null | undefined): string {
+  const s = (status || "active").toLowerCase();
+  if (s === "canceled") return "cancelled";
+  return s;
+}
+
+function formatOfflineMethodLabel(method: string): string {
+  const map: Record<string, string> = {
+    cash: "Cash",
+    check: "Check",
+    cashapp: "CashApp",
+    zelle: "Zelle",
+    venmo: "Venmo",
+    other: "Other",
+  };
+  return map[method.toLowerCase()] || method;
+}
+
+async function resolvePortalPropertyId(
+  supabaseAdmin: ReturnType<typeof createClient>,
+  rawPropertyId: string | null | undefined,
+  portalCustomerId: string | null | undefined
+): Promise<string | null> {
+  if (!rawPropertyId) return null;
+  const { data: directPortal } = await supabaseAdmin
+    .from("customer_properties")
+    .select("id")
+    .eq("id", rawPropertyId)
+    .maybeSingle();
+  if (directPortal?.id) return directPortal.id;
+
+  if (!portalCustomerId) return null;
+  const { data: crmProp } = await supabaseAdmin
+    .from("properties")
+    .select("*")
+    .eq("id", rawPropertyId)
+    .maybeSingle();
+  if (!crmProp) return null;
+
+  if (crmProp.property_code) {
+    const { data: byCode } = await supabaseAdmin
+      .from("customer_properties")
+      .select("id")
+      .eq("customer_id", portalCustomerId)
+      .eq("property_code", crmProp.property_code)
+      .maybeSingle();
+    if (byCode?.id) return byCode.id;
+  }
+
+  if (crmProp.address_line_1) {
+    const { data: byAddr } = await supabaseAdmin
+      .from("customer_properties")
+      .select("*")
+      .eq("customer_id", portalCustomerId)
+      .ilike("address_line1", crmProp.address_line_1.trim());
+    const targetUnit = (crmProp.unit_label || "").trim().toLowerCase();
+    const match = (byAddr || []).find(
+      (row: { id: string; unit_label?: string | null }) =>
+        (row.unit_label || "").trim().toLowerCase() === targetUnit
+    );
+    if (match?.id) return match.id;
+  }
+
+  return null;
+}
+
 async function resolveStripePriceId(stripe: Stripe, idOrProduct: string): Promise<string> {
   if (idOrProduct.startsWith("price_")) return idOrProduct;
   const product = await stripe.products.retrieve(idOrProduct, { expand: ["default_price"] });
@@ -451,6 +517,62 @@ Deno.serve(async (req) => {
             .eq("id", cust.id);
         }
 
+        // Sync offline invoice payment into canonical payment_records & Live Ops feed
+        const methodLabel = formatOfflineMethodLabel(method);
+        const { error: payRecErr } = await supabaseAdmin
+          .from("payment_records")
+          .upsert(
+            {
+              customer_id: cust.id,
+              client_account_number: cust.account_number || null,
+              source_type: "invoice",
+              source_id: targetInvoiceId,
+              invoice_id: targetInvoiceId,
+              reference_label: targetInvoiceNumber || `INV-${String(targetInvoiceId).slice(0, 8).toUpperCase()}`,
+              description: referenceNote ? String(referenceNote).trim() : description,
+              amount_cents: chargeCents,
+              payment_method: methodLabel,
+              payment_source: "offline",
+              status: "paid",
+              paid_at: paidAt,
+              updated_at: paidAt,
+            },
+            { onConflict: "source_type,source_id" }
+          );
+        if (payRecErr) {
+          console.error("admin-billing-action payment_records upsert error:", payRecErr);
+        }
+
+        try {
+          const { data: existingFeed } = await supabaseAdmin
+            .from("admin_activity_feed")
+            .select("id")
+            .eq("event_type", "offline_payment")
+            .contains("metadata", { source_type: "invoice", source_id: targetInvoiceId })
+            .limit(1);
+          if (!existingFeed || existingFeed.length === 0) {
+            const clientName = `${cust.first_name || ""} ${cust.last_name || ""}`.trim() || String(cust.email || "Client");
+            const acct = cust.account_number ? ` (${cust.account_number})` : "";
+            await supabaseAdmin.from("admin_activity_feed").insert({
+              event_type: "offline_payment",
+              title: `Offline Payment (${methodLabel}): ${clientName}${acct}`,
+              subtitle: targetInvoiceNumber || description,
+              amount_cents: chargeCents,
+              customer_id: cust.id,
+              metadata: {
+                source_type: "invoice",
+                source_id: targetInvoiceId,
+                payment_method: methodLabel,
+                payment_source: "offline",
+                reference_label: targetInvoiceNumber || null,
+                client_account_number: cust.account_number || null,
+              },
+            });
+          }
+        } catch (feedErr) {
+          console.warn("admin-billing-action offline activity feed warning:", feedErr);
+        }
+
         return jsonResponse({
           ok: true,
           mode: "offline",
@@ -589,12 +711,17 @@ Deno.serve(async (req) => {
             .eq("id", cust.id);
 
           if (cust.auth_user_id) {
-            await supabaseAdmin.from("customer_subscriptions").upsert(
+            const resolvedPropertyId = await resolvePortalPropertyId(
+              supabaseAdmin,
+              propertyId || null,
+              String(cust.auth_user_id)
+            );
+            const { error: subUpsertErr } = await supabaseAdmin.from("customer_subscriptions").upsert(
               {
                 customer_id: cust.auth_user_id,
-                property_id: propertyId || null,
+                property_id: resolvedPropertyId,
                 tier_id: planId,
-                status: sub.status,
+                status: normalizeSubscriptionStatus(sub.status),
                 stripe_customer_id: stripeCustomerId,
                 stripe_subscription_id: sub.id,
                 current_period_start: new Date(sub.current_period_start * 1000).toISOString(),
@@ -604,6 +731,9 @@ Deno.serve(async (req) => {
               },
               { onConflict: "stripe_subscription_id" }
             );
+            if (subUpsertErr) {
+              console.error("admin-billing-action customer_subscriptions upsert error:", subUpsertErr);
+            }
           }
 
           return jsonResponse({

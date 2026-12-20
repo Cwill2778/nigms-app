@@ -489,9 +489,12 @@ Deno.serve(async (req) => {
       }
 
       try {
-        await supabaseAdmin.auth.admin.signOut(targetUserId, "global");
-      } catch (signOutErr) {
-        console.warn("auth.admin.signOut fallback:", signOutErr);
+        // Ban in Supabase Auth so existing sessions cannot refresh and revoked staff cannot sign back in
+        await supabaseAdmin.auth.admin.updateUserById(targetUserId, {
+          ban_duration: "876000h",
+        });
+      } catch (banErr) {
+        console.warn("auth.admin.updateUserById revoke ban warning:", banErr);
       }
 
       return jsonResponse({ ok: true, member: updated });
@@ -517,6 +520,14 @@ Deno.serve(async (req) => {
 
       if (restErr) {
         return jsonResponse({ error: `Failed to restore access: ${restErr.message}` }, 500);
+      }
+
+      try {
+        await supabaseAdmin.auth.admin.updateUserById(targetUserId, {
+          ban_duration: "none",
+        });
+      } catch (unbanErr) {
+        console.warn("auth.admin.updateUserById restore unban warning:", unbanErr);
       }
 
       return jsonResponse({ ok: true, member: updated });

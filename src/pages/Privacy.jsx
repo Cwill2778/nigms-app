@@ -24,7 +24,7 @@ function Privacy() {
       <section className="bg-[#111111] p-8 md:p-12 rounded-xl border border-white/10 shadow-[8px_8px_16px_rgba(0,0,0,0.6)] reveal space-y-8 leading-relaxed text-sm text-[#e2e8f0]">
         <div className="border-b border-white/10 pb-4">
           <p className="text-xs text-brand-gold font-number uppercase tracking-widest">
-            Last Updated: October 2026 &bull; Nailed It Property Solutions LLC
+            Last Updated: December 2026 &bull; Nailed It Property Solutions LLC
           </p>
         </div>
 

@@ -9,8 +9,8 @@ import working3 from '../assets/charlesAtWorkIII.jpg';
 function AboutUs() {
   useScrollToTop();
   usePageMeta(
-    'About Nailed It Property Solutions | Licensed & Insured Rome Handyman',
-    'Discover why Rome & Floyd County, GA trusts Nailed It Property Solutions LLC for licensed, insured, and transparent home repairs and property maintenance.'
+    'About Nailed It Property Solutions | Insured & Trusted Rome Property Maintenance',
+    'Discover why Rome & Floyd County, GA trusts Nailed It Property Solutions LLC for insured, transparent home repairs and property maintenance.'
   );
 
   return (
