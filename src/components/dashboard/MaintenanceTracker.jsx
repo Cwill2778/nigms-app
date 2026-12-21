@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Calendar, Wrench } from 'lucide-react';
+import { Calendar, FileSignature, Wrench } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
 import { formatDateSafe } from '../../utils/date';
 import { formatPropertyOption } from '../../utils/propertyLabel';
+import { QuoteApprovalCard } from './QuoteApprovalCard';
 
 const REQUEST_STATUS_STYLES = {
   pending: { label: 'Submitted', cls: 'bg-amber-950/50 text-amber-300 border-amber-500/40' },
@@ -30,6 +31,13 @@ export function MaintenanceTracker({
   const pendingApprovals = submissions
     .filter((s) => s.status === 'countered')
     .map((s) => ({ ...s, _source: 'nyp' }));
+
+  const sentBundledQuotes = serviceRequests.filter(
+    (r) => r.quote_approval_status === 'sent'
+  );
+  const signedBundledQuotes = serviceRequests.filter(
+    (r) => r.quote_approval_status === 'approved' && r.quote_approved_at
+  );
 
   async function handleDecision(item, decision, notes = '') {
     setProcessingId(item.id);
@@ -77,6 +85,48 @@ export function MaintenanceTracker({
           + Submit Service Request
         </button>
       </div>
+
+      {/* BUNDLED FLAT-RATE ESTIMATES READY FOR DIGITAL APPROVAL */}
+      {sentBundledQuotes.length > 0 && (
+        <div className="space-y-4">
+          <h3 className="text-lg font-heading font-bold uppercase tracking-wider text-[#D4AF37] flex items-center gap-2">
+            <FileSignature className="w-5 h-5 shrink-0" />
+            <span>
+              Review &amp; Approve Estimate{sentBundledQuotes.length === 1 ? '' : 's'} ({sentBundledQuotes.length})
+            </span>
+          </h3>
+          <div className="space-y-4">
+            {sentBundledQuotes.map((quote) => (
+              <QuoteApprovalCard
+                key={quote.id}
+                quote={quote}
+                property={properties.find((p) => p.id === quote.property_id) || null}
+                onApproved={onRefresh}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* RECENTLY SIGNED BUNDLED ESTIMATES */}
+      {signedBundledQuotes.length > 0 && (
+        <div className="space-y-4">
+          <h3 className="text-lg font-heading font-bold uppercase tracking-wider text-emerald-300 flex items-center gap-2">
+            <FileSignature className="w-5 h-5 shrink-0" />
+            <span>Approved &amp; Signed Estimates ({signedBundledQuotes.length})</span>
+          </h3>
+          <div className="space-y-4">
+            {signedBundledQuotes.map((quote) => (
+              <QuoteApprovalCard
+                key={quote.id}
+                quote={quote}
+                property={properties.find((p) => p.id === quote.property_id) || null}
+                onApproved={onRefresh}
+              />
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* CLIENT COUNTER-OFFER APPROVALS */}
       {pendingApprovals.length > 0 && (

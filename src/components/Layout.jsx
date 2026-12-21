@@ -3,7 +3,7 @@ import { Outlet } from 'react-router-dom';
 import Header from './Header';
 import Footer from './Footer';
 import ChatBubble from './ChatBubble';
-import MobileBottomBar from './MobileBottomBar';
+import MobileActionBar from './MobileActionBar';
 import CookieNotice from './CookieNotice';
 import useScrollToTop from '../hooks/useScrollToTop';
 import usePageTracker from '../hooks/usePageTracker';
@@ -28,15 +28,15 @@ function Layout() {
   const [chatOpen, setChatOpen] = useState(false);
 
   return (
-    <div className="min-h-screen flex flex-col w-full relative overflow-x-clip">
+    <div className="min-h-screen flex flex-col w-full relative overflow-x-clip pb-20 md:pb-0">
       <Header onMenuOpenChange={setMobileMenuOpen} />
-      <main className="flex-1 w-full page-fade-in">
+      <main className="flex-1 w-full page-fade-in pb-20 md:pb-0">
         <Outlet />
       </main>
       <CookieNotice />
       <Footer />
       <ChatBubble onOpenChange={setChatOpen} />
-      <MobileBottomBar hidden={mobileMenuOpen || chatOpen} />
+      <MobileActionBar hidden={mobileMenuOpen || chatOpen} />
     </div>
   );
 }

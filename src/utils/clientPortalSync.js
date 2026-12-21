@@ -214,3 +214,199 @@ export function resolvePropertyOccupancy(prop, activeTenant = null, localMeta = 
 
   return { key: 'vacant', label: 'Vacant', tone: 'neutral' };
 }
+
+/**
+ * Fetches the signed-in client's canonical `labor_hour_transactions` ledger rows
+ * ordered newest-first, matching auth.uid() and canonical CRM customer IDs.
+ */
+export async function fetchCanonicalLaborLedger(userId, crmCustomerId = null, limit = 50) {
+  if (!userId) return [];
+
+  try {
+    let query = supabase
+      .from('labor_hour_transactions')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(limit);
+
+    if (crmCustomerId && crmCustomerId !== userId) {
+      query = query.or(`customer_id.eq.${crmCustomerId},customer_id.eq.${userId}`);
+    } else if (crmCustomerId) {
+      query = query.eq('customer_id', crmCustomerId);
+    }
+
+    const { data, error } = await query;
+    if (!error && Array.isArray(data) && data.length > 0) {
+      return data;
+    }
+
+    // Fallback: rely directly on client-scoped RLS policy in case customer_id matched via email/account_number
+    const { data: rlsData, error: rlsErr } = await supabase
+      .from('labor_hour_transactions')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(limit);
+    if (!rlsErr && Array.isArray(rlsData)) {
+      return rlsData;
+    }
+  } catch (err) {
+    console.warn('fetchCanonicalLaborLedger warning:', err);
+  }
+
+  return [];
+}
+
+/**
+ * Single source of truth for labor hour totals shared by Dashboard Welcome Hub
+ * and SubscriptionManager so both always read from the same `labor_hour_transactions`
+ * balance source without drift.
+ */
+export function computeCanonicalLaborSummary({
+  laborLedger = [],
+  laborBlocks = [],
+  includedTierHours = 0,
+}) {
+  const sortedLedger = Array.isArray(laborLedger)
+    ? [...laborLedger].sort((a, b) => new Date(b?.created_at || 0) - new Date(a?.created_at || 0))
+    : [];
+
+  const hasLedger = sortedLedger.length > 0;
+  const blockTotal = (Array.isArray(laborBlocks) ? laborBlocks : []).reduce(
+    (sum, b) => sum + Math.max(0, Number(b?.total_hours || 0)),
+    0
+  );
+  const blockUsed = (Array.isArray(laborBlocks) ? laborBlocks : []).reduce(
+    (sum, b) => sum + Math.max(0, Number(b?.used_hours || 0)),
+    0
+  );
+  const blockRemaining = (Array.isArray(laborBlocks) ? laborBlocks : []).reduce(
+    (sum, b) => sum + Math.max(0, Number(b?.total_hours || 0) - Number(b?.used_hours || 0)),
+    0
+  );
+
+  const tierHours = Math.max(0, Number(includedTierHours || 0));
+
+  if (hasLedger) {
+    const latestRow = sortedLedger[0];
+    const deltaSum = sortedLedger.reduce((sum, tx) => sum + Number(tx?.hours_delta || 0), 0);
+    const availableHours = Math.max(
+      0,
+      latestRow?.running_balance !== null && latestRow?.running_balance !== undefined
+        ? Number(latestRow.running_balance)
+        : deltaSum
+    );
+    const ledgerCredited = sortedLedger.reduce(
+      (sum, tx) => sum + (Number(tx?.hours_delta || 0) > 0 ? Number(tx.hours_delta) : 0),
+      0
+    );
+    const ledgerUsed = sortedLedger.reduce(
+      (sum, tx) => sum + (Number(tx?.hours_delta || 0) < 0 ? Math.abs(Number(tx.hours_delta)) : 0),
+      0
+    );
+
+    const totalHours = Math.max(tierHours, availableHours + ledgerUsed, ledgerCredited);
+    const usedHours =
+      ledgerUsed > 0
+        ? ledgerUsed
+        : Math.max(0, totalHours - availableHours);
+    const usagePercentage =
+      totalHours > 0 ? Math.min(100, Math.round((usedHours / totalHours) * 100)) : 0;
+
+    return {
+      source: 'ledger',
+      hasLedger: true,
+      availableHours,
+      totalHours,
+      usedHours,
+      usagePercentage,
+      blockRemaining,
+    };
+  }
+
+  if (blockTotal > 0) {
+    const totalHours = Math.max(tierHours, blockTotal);
+    const usedHours = Math.min(totalHours, blockUsed);
+    const availableHours = Math.max(0, blockRemaining);
+    const usagePercentage =
+      totalHours > 0 ? Math.min(100, Math.round((usedHours / totalHours) * 100)) : 0;
+    return {
+      source: 'blocks',
+      hasLedger: false,
+      availableHours,
+      totalHours,
+      usedHours,
+      usagePercentage,
+      blockRemaining,
+    };
+  }
+
+  return {
+    source: 'tier',
+    hasLedger: false,
+    availableHours: 0,
+    totalHours: tierHours,
+    usedHours: 0,
+    usagePercentage: 0,
+    blockRemaining: 0,
+  };
+}
+
+/**
+ * Fetches all client-owned Vault records (`public.property_records`) using the
+ * canonical SECURITY DEFINER RPC first, then falling back cleanly to RLS-scoped
+ * queries without over-filtering by a partial local property ID list.
+ */
+export async function fetchCanonicalVaultRecords({
+  selectedPropertyId = 'all',
+  properties = [],
+}) {
+  const propMap = new Map((Array.isArray(properties) ? properties : []).map((p) => [p.id, p]));
+  const hydrateRows = (rows) =>
+    (Array.isArray(rows) ? rows : []).map((rec) => ({
+      ...rec,
+      customer_properties: rec.customer_properties || propMap.get(rec.property_id) || null,
+      record_attachments: Array.isArray(rec.record_attachments) ? rec.record_attachments : [],
+    }));
+
+  // 1. Canonical SECURITY DEFINER RPC (bridges auth.uid(), customers.id, account_number, invoices & timesheets)
+  try {
+    const { data: rpcRows, error: rpcErr } = await supabase.rpc('get_my_vault_records', {
+      p_property_id: selectedPropertyId && selectedPropertyId !== 'all' ? selectedPropertyId : null,
+    });
+    if (!rpcErr && Array.isArray(rpcRows)) {
+      return hydrateRows(rpcRows);
+    }
+  } catch {
+    // RPC may not be deployed yet; continue to RLS-scoped table query
+  }
+
+  // 2. Direct RLS-scoped query with wildcard embedded selects (never hardcoding optional columns)
+  let query = supabase
+    .from('property_records')
+    .select('*, customer_properties(*), record_attachments(*)')
+    .order('service_date', { ascending: false });
+
+  if (selectedPropertyId && selectedPropertyId !== 'all') {
+    query = query.eq('property_id', selectedPropertyId);
+  }
+
+  const { data, error } = await query;
+  if (!error) {
+    return hydrateRows(data || []);
+  }
+
+  // 3. Fallback without embedded joins in case attachment/property embed errors
+  let fallbackQuery = supabase
+    .from('property_records')
+    .select('*')
+    .order('service_date', { ascending: false });
+
+  if (selectedPropertyId && selectedPropertyId !== 'all') {
+    fallbackQuery = fallbackQuery.eq('property_id', selectedPropertyId);
+  }
+
+  const { data: plainRows, error: plainErr } = await fallbackQuery;
+  if (plainErr) throw plainErr;
+  return hydrateRows(plainRows || []);
+}
+

@@ -88,6 +88,13 @@ const ROUTES = [
     body: 'Real feedback from homeowners and landlords across Rome and Floyd County, Georgia.',
   },
   {
+    route: '/review',
+    title: 'Share Your Feedback | Nailed It Property Solutions (Rome, GA)',
+    description: 'Rate your recent visit with Nailed It Property Solutions in Rome & Floyd County, GA. Share a Google review or send direct feedback to Charles Willis.',
+    h1: 'How did Nailed It Property Solutions do on your recent visit?',
+    body: 'Rate your recent property maintenance or repair visit in Rome & Floyd County, GA. Share a Google review or send direct feedback to Charles Willis.',
+  },
+  {
     route: '/faq',
     title: 'FAQ | Nailed It Property Solutions | Rome, GA',
     description: 'Find answers to common questions about estimates, maintenance subscriptions, our Budget Estimator, and our Rome, GA service area.',

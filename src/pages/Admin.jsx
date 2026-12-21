@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
 import {
-  LayoutDashboard, Inbox, Wrench, Users, ShieldCheck, Box, CreditCard,
+  LayoutDashboard, Inbox, Wrench, Truck, Users, ShieldCheck, Box, CreditCard,
   UserCog, FileText, Settings as SettingsIcon, ExternalLink, Search, X, Trash2, UserPlus, Radio, BarChart2,
   Eye, EyeOff, Copy, Phone, MapPin, ArrowLeft, LayoutGrid, ChevronDown, LogOut, Info, AlertTriangle
 } from 'lucide-react';
@@ -10,6 +10,7 @@ import { supabase } from '../lib/supabase';
 import { resolveSignedUrlsBatch } from '../lib/storageUrls';
 import { subscribeToPush, registerServiceWorker } from '../lib/pushNotifications';
 import { WorkOrdersPanel } from './AdminWorkOrders';
+import { FieldTechMode } from './admin/FieldTechMode';
 import { AssetsPanel } from './AdminAssets';
 import { PropertyRecordsPanel } from '../components/admin/PropertyRecordsPanel';
 import { LiveOpsPanel } from '../components/admin/LiveOpsPanel';
@@ -51,6 +52,7 @@ const NAV_GROUPS = [
       { id: 'analytics', label: 'Analytics', icon: BarChart2 },
       { id: 'inbox', label: 'Inbox', icon: Inbox },
       { id: 'dispatch', label: 'Dispatch', icon: Wrench },
+      { id: 'field', label: 'Field Mode', icon: Truck },
     ],
   },
   {
@@ -72,7 +74,7 @@ const NAV_GROUPS = [
   },
 ];
 
-const VALID_TABS = new Set(['live-ops', 'dashboard', 'analytics', 'inbox', 'dispatch', 'crm', 'records', 'assets', 'billing', 'team', 'content', 'settings']);
+const VALID_TABS = new Set(['live-ops', 'dashboard', 'analytics', 'inbox', 'dispatch', 'field', 'crm', 'records', 'assets', 'billing', 'team', 'content', 'settings']);
 
 function Admin() {
   const location = useLocation();
@@ -916,6 +918,7 @@ function Admin() {
                 {tab === 'records' && <PropertyRecordsPanel />}
                 {tab === 'assets' && <AssetsPanel currentAdmin={adminProfile} />}
                 {tab === 'dispatch' && <WorkOrdersPanel currentAdmin={adminProfile} />}
+                {tab === 'field' && <FieldTechMode adminProfile={adminProfile} />}
                 {tab === 'billing' && (
                   <BillingPanel
                     subtab={subtab}

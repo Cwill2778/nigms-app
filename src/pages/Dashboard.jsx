@@ -48,6 +48,8 @@ import {
   isMultiUnitProperty,
 } from '../utils/propertyLabel';
 import {
+  computeCanonicalLaborSummary,
+  fetchCanonicalLaborLedger,
   formatMonthlyAmount,
   formatPhoneNumber,
   mergeCanonicalSubscriptions,
@@ -93,7 +95,7 @@ function Dashboard() {
   const [submissions, setSubmissions] = useState([]);
   const [serviceRequests, setServiceRequests] = useState([]);
   const [laborBlocks, setLaborBlocks] = useState([]);
-  const [laborLedgerBalance, setLaborLedgerBalance] = useState(null);
+  const [laborLedger, setLaborLedger] = useState([]);
   const [pendingInvoices, setPendingInvoices] = useState([]);
   const [hasLegacyRate, setHasLegacyRate] = useState(false);
   const [globalPropertyId, setGlobalPropertyId] = useState('all');
@@ -212,9 +214,7 @@ function Dashboard() {
 
       const [profileRes, propsRes, subsRes, nypsRes, blocksRes, legacyRateRes] = await Promise.allSettled([
         supabase.from('customer_profiles').select('*').eq('id', userId).maybeSingle(),
-        customerIdOrFilter
-          ? supabase.from('customer_properties').select('*').or(customerIdOrFilter).order('created_at', { ascending: true })
-          : supabase.from('customer_properties').select('*').eq('customer_id', userId).order('created_at', { ascending: true }),
+        supabase.from('customer_properties').select('*').order('created_at', { ascending: true }),
         customerIdOrFilter
           ? supabase.from('customer_subscriptions').select('*, subscription_tiers(*)').or(customerIdOrFilter)
           : supabase.from('customer_subscriptions').select('*, subscription_tiers(*)').eq('customer_id', userId),
@@ -239,7 +239,7 @@ function Dashboard() {
         woOrClauses.push(`property_id.in.(${ownPropIds.join(',')})`);
       }
 
-      const [tenantsRes, invRes, ledgerRes, woRes] = await Promise.allSettled([
+      const [tenantsRes, invRes, ledgerRows, woRes] = await Promise.allSettled([
         ownPropIds.length > 0
           ? supabase
               .from('property_tenants')
@@ -260,22 +260,12 @@ function Dashboard() {
               .eq('customer_id', userId)
               .in('status', ['draft', 'sent'])
               .order('created_at', { ascending: false }),
-        customerIdOrFilter
-          ? supabase
-              .from('labor_hour_transactions')
-              .select('running_balance')
-              .or(customerIdOrFilter)
-              .order('created_at', { ascending: false })
-              .limit(1)
-          : supabase
-              .from('labor_hour_transactions')
-              .select('running_balance')
-              .eq('customer_id', ownCrmCustomerId || userId)
-              .order('created_at', { ascending: false })
-              .limit(1),
+        fetchCanonicalLaborLedger(userId, ownCrmCustomerId, 50),
         supabase
           .from('work_orders')
-          .select('id, title, status, priority, property_id, scheduled_date, arrival_window, created_at, completed_at')
+          .select(
+            'id, title, description, status, priority, property_id, scheduled_date, arrival_window, created_at, completed_at, quote_scope, quote_exclusions, quote_total_cents, quote_approved_at, quote_signer_name, quote_signature_data, quote_approval_status'
+          )
           .or(woOrClauses.join(','))
           .order('created_at', { ascending: false })
           .limit(40),
@@ -329,11 +319,10 @@ function Dashboard() {
       setSubmissions(settledData(nypsRes) ?? []);
       setServiceRequests(settledData(woRes) ?? []);
       setLaborBlocks(settledData(blocksRes) ?? []);
-      const ledgerRows = settledData(ledgerRes);
-      setLaborLedgerBalance(
-        Array.isArray(ledgerRows) && ledgerRows.length > 0
-          ? Number(ledgerRows[0].running_balance ?? 0)
-          : null
+      setLaborLedger(
+        ledgerRows?.status === 'fulfilled' && Array.isArray(ledgerRows.value)
+          ? ledgerRows.value
+          : []
       );
       setPendingInvoices(settledData(invRes) ?? []);
       setHasLegacyRate(Boolean(settledData(legacyRateRes) || canonicalCrmCustomer?.is_grandfathered));
@@ -391,7 +380,9 @@ function Dashboard() {
     return null;
   }
 
-  const pendingApprovalsCount = submissions.filter((s) => s.status === 'countered').length;
+  const pendingApprovalsCount =
+    submissions.filter((s) => s.status === 'countered').length +
+    serviceRequests.filter((r) => r.quote_approval_status === 'sent').length;
 
   const clientFullName = [profile?.first_name, profile?.last_name].filter(Boolean).join(' ').trim();
   const clientInitials = clientFullName
@@ -790,6 +781,7 @@ function Dashboard() {
               subscriptions={subscriptions}
               properties={properties}
               laborBlocks={laborBlocks}
+              laborLedger={laborLedger}
               userId={session.user.id}
               userEmail={session.user.email || ''}
               crmCustomer={crmCustomer}
@@ -836,7 +828,7 @@ function Dashboard() {
               serviceRequests={serviceRequests}
               pendingInvoices={pendingInvoices}
               laborBlocks={laborBlocks}
-              laborLedgerBalance={laborLedgerBalance}
+              laborLedger={laborLedger}
               onSelectTab={handleSelectTab}
               onRequestRepair={() => setShowRequestModal(true)}
               onOpenMessages={() => {
@@ -966,7 +958,7 @@ function WelcomeTab({
   serviceRequests = [],
   pendingInvoices = [],
   laborBlocks = [],
-  laborLedgerBalance = null,
+  laborLedger = [],
   onSelectTab,
   onRequestRepair,
   onOpenMessages,
@@ -999,17 +991,47 @@ function WelcomeTab({
     (r) => !['completed', 'cancelled', 'declined'].includes(String(r.status || '').toLowerCase())
   );
   const totalOpenRequests = pendingQuoteRequests.length + openServiceRequests.length;
-  const blockHoursRemaining = laborBlocks.reduce(
-    (sum, b) => sum + Math.max(0, Number(b.total_hours || 0) - Number(b.used_hours || 0)),
-    0
-  );
-  const bankedLaborHours = laborLedgerBalance !== null ? laborLedgerBalance : blockHoursRemaining;
+  const laborSummary = computeCanonicalLaborSummary({
+    laborLedger,
+    laborBlocks,
+    includedTierHours: primarySub?.subscription_tiers?.included_labor_hours || 0,
+  });
+  const bankedLaborHours = laborSummary.availableHours;
   const totalBalanceDue = pendingInvoices.reduce((sum, inv) => sum + Number(inv.total_due || 0), 0);
-  const pendingApprovalsCount = submissions.filter((s) => s.status === 'countered').length;
+  const sentQuotes = serviceRequests.filter((r) => r.quote_approval_status === 'sent');
+  const pendingApprovalsCount =
+    submissions.filter((s) => s.status === 'countered').length + sentQuotes.length;
   const formattedPlanRate = formatMonthlyAmount(primarySub?.subscription_tiers?.price_cents || 0);
 
   return (
     <div className="space-y-4 pb-20 md:pb-0">
+      {/* 0. ONE-TAP ESTIMATE APPROVAL BANNER */}
+      {sentQuotes.length > 0 && (
+        <div className="bg-[#D4AF37]/15 border-2 border-[#D4AF37] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg">
+          <div className="space-y-1">
+            <span className="text-[11px] font-black uppercase tracking-widest text-[#D4AF37] block">
+              Action Required &bull; Digital Sign-Off
+            </span>
+            <h3 className="text-lg sm:text-xl font-heading font-bold uppercase tracking-wider text-white m-0">
+              {sentQuotes.length} {sentQuotes.length === 1 ? 'Estimate Ready' : 'Estimates Ready'} for Your Approval
+            </h3>
+            <p className="text-xs sm:text-sm text-[#CBD5E1] m-0">
+              {sentQuotes[0]?.title || 'Bundled flat-rate service estimate'}
+              {sentQuotes[0]?.quote_total_cents != null
+                ? ` — ${(Number(sentQuotes[0].quote_total_cents) / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' })} flat-rate`
+                : ''}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onSelectTab('tracker')}
+            className="min-h-[44px] w-full sm:w-auto shrink-0 bg-[#D4AF37] hover:opacity-90 text-[#0A0A0A] font-heading font-bold uppercase tracking-wider text-xs px-5 py-3 rounded-xl shadow-md cursor-pointer"
+          >
+            Review &amp; Approve Estimate &rarr;
+          </button>
+        </div>
+      )}
+
       {/* 1. HIGH-CONTRAST BALANCE DUE — PAY NOW BANNER */}
       {pendingInvoices.length > 0 && (
         <div className="bg-amber-950/35 border-2 border-amber-400/70 rounded-2xl p-4 sm:p-5 space-y-3 shadow-lg">
@@ -1150,7 +1172,7 @@ function WelcomeTab({
             {totalOpenRequests}
           </p>
           <p className="text-[#CBD5E1] group-hover:text-white font-bold uppercase tracking-wider text-[11px] transition-colors">
-            Submitted Requests
+            Open Requests
           </p>
         </button>
 

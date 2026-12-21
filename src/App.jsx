@@ -23,6 +23,7 @@ import WhatWeDo from './pages/WhatWeDo';
 import Services from './pages/Services';
 import AboutUs from './pages/AboutUs';
 import Reviews from './pages/Reviews';
+import ReviewFunnel from './pages/ReviewFunnel';
 import Contact from './pages/Contact';
 import Careers from './pages/Careers';
 import FAQ from './pages/FAQ';
@@ -84,6 +85,7 @@ function App() {
 
             {/* Other Existing Pages */}
             <Route path="reviews" element={<Reviews />} />
+            <Route path="review" element={<ReviewFunnel />} />
             <Route path="contact" element={<Contact />} />
             <Route path="careers" element={<Careers />} />
             <Route path="faq" element={<FAQ />} />

@@ -16,7 +16,6 @@ import {
   Wrench,
   Zap,
 } from 'lucide-react';
-import { supabase } from '../../lib/supabase';
 import { resolveSignedUrl } from '../../lib/storageUrls';
 import { toast } from 'sonner';
 import { PrintPortal } from '../print/PrintPortal';
@@ -30,6 +29,7 @@ import {
 } from '../../utils/propertyLabel';
 import { useBusinessAddress } from '../../hooks/useBusinessAddress';
 import { getEasternDateISO, formatDateSafe } from '../../utils/date';
+import { fetchCanonicalVaultRecords } from '../../utils/clientPortalSync';
 
 function getServiceCategoryIcon(serviceType = '') {
   const lower = String(serviceType || '').toLowerCase();
@@ -71,27 +71,13 @@ export function MaintenanceVault({ properties = [], userProfile, globalPropertyI
     return () => { active = false; };
   }, [selectedPropertyId, showPrintModal]);
 
-  const ownPropIdsKey = properties.map((p) => p.id).filter(Boolean).join(',');
-
   const fetchRecords = useCallback(async () => {
     setLoading(true);
     try {
-      const ownPropIds = ownPropIdsKey ? ownPropIdsKey.split(',') : [];
-
-      let query = supabase
-        .from('property_records')
-        .select('*, customer_properties(id, label, property_code, address_line1, unit_label, city, state, zip), record_attachments(*)')
-        .order('service_date', { ascending: false });
-
-      if (selectedPropertyId !== 'all') {
-        query = query.eq('property_id', selectedPropertyId);
-      } else if (ownPropIds.length > 0) {
-        query = query.in('property_id', ownPropIds);
-      }
-
-      const { data, error } = await query;
-      if (error) throw error;
-      const rows = data || [];
+      const rows = await fetchCanonicalVaultRecords({
+        selectedPropertyId,
+        properties,
+      });
       setRecords(rows);
 
       const allPaths = rows.flatMap((r) => (r.record_attachments || []).map((a) => a.file_path).filter(Boolean));
@@ -101,6 +87,8 @@ export function MaintenanceVault({ properties = [], userProfile, globalPropertyI
           uniquePaths.map(async (p) => [p, await resolveSignedUrl(p, 'property-records', 3600)])
         );
         setSignedUrlMap(Object.fromEntries(entries));
+      } else {
+        setSignedUrlMap({});
       }
     } catch (err) {
       console.error('Error fetching vault records:', err);
@@ -108,7 +96,7 @@ export function MaintenanceVault({ properties = [], userProfile, globalPropertyI
     } finally {
       setLoading(false);
     }
-  }, [selectedPropertyId, ownPropIdsKey]);
+  }, [selectedPropertyId, properties]);
 
   useEffect(() => {
     let active = true;

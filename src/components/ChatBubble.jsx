@@ -486,7 +486,7 @@ function ChatBubble({
               className="inline-flex items-center justify-center gap-1.5 text-[11px] text-[#9CA3AF] hover:text-brand-gold no-underline transition-colors"
             >
               <Phone className="w-3 h-3 text-brand-gold" />
-              <span>Urgent 24/7 emergency? Call {SITE_CONFIG.phone}</span>
+              <span>Urgent 24/7 emergency? Call {SITE_CONFIG.phoneDisplay}</span>
             </a>
           )}
         </form>
@@ -506,8 +506,8 @@ function ChatBubble({
                 </p>
                 <p className="text-[11px] text-[#9CA3AF] m-0">
                   Need 24/7 emergency dispatch? Call{' '}
-                  <a href={SITE_CONFIG.phoneHref} className="text-brand-gold font-semibold no-underline hover:underline">
-                    {SITE_CONFIG.phone}
+                  <a href={SITE_CONFIG.phoneHref} className="text-brand-gold font-semibold no-underline hover:underline whitespace-nowrap">
+                    {SITE_CONFIG.phoneDisplay}
                   </a>
                   .
                 </p>

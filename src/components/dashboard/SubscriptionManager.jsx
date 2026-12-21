@@ -6,6 +6,8 @@ import { toast } from 'sonner';
 import { SITE_CONFIG } from '../../config/site';
 import { formatPropertyOption } from '../../utils/propertyLabel';
 import {
+  computeCanonicalLaborSummary,
+  fetchCanonicalLaborLedger,
   formatMonthlyAmount,
   getCurrentCalendarSeason,
   resolveCanonicalPortalCustomer,
@@ -151,6 +153,7 @@ export function SubscriptionManager({
   subscriptions = [],
   properties = [],
   laborBlocks = [],
+  laborLedger: initialLaborLedger = null,
   userId,
   userEmail = '',
   crmCustomer: initialCrmCustomer = null,
@@ -159,9 +162,16 @@ export function SubscriptionManager({
   const [activeSeason, setActiveSeason] = useState(() => getCurrentCalendarSeason());
   const [completedItems, setCompletedItems] = useState({});
   const [checkingOutId, setCheckingOutId] = useState(null);
-  const [laborLedger, setLaborLedger] = useState([]);
-  const [loadingLedger, setLoadingLedger] = useState(true);
+  const [fetchedLedger, setFetchedLedger] = useState(() =>
+    Array.isArray(initialLaborLedger) ? initialLaborLedger : []
+  );
+  const [loadingLedger, setLoadingLedger] = useState(() => !Array.isArray(initialLaborLedger));
   const [mountNow] = useState(() => Date.now());
+
+  const laborLedger =
+    Array.isArray(initialLaborLedger) && initialLaborLedger.length > 0
+      ? initialLaborLedger
+      : fetchedLedger;
 
   // Unified property filter synced with the top Dashboard property selector
   const activeChecklistProperty =
@@ -177,6 +187,13 @@ export function SubscriptionManager({
         if (active) setLoadingLedger(false);
         return;
       }
+      if (Array.isArray(initialLaborLedger) && initialLaborLedger.length > 0) {
+        if (active) {
+          setFetchedLedger(initialLaborLedger);
+          setLoadingLedger(false);
+        }
+        return;
+      }
       try {
         let lookupEmail = (userEmail || '').trim();
         if (!lookupEmail && !initialCrmCustomer?.id) {
@@ -187,33 +204,18 @@ export function SubscriptionManager({
           ? initialCrmCustomer
           : await resolveCanonicalPortalCustomer(userId, lookupEmail);
         const ownCrmCustomerId = canonicalCustomer?.id || null;
-
-        let query = supabase
-          .from('labor_hour_transactions')
-          .select('*')
-          .order('created_at', { ascending: false })
-          .limit(25);
-
-        if (ownCrmCustomerId && ownCrmCustomerId !== userId) {
-          query = query.or(`customer_id.eq.${ownCrmCustomerId},customer_id.eq.${userId}`);
-        } else if (ownCrmCustomerId) {
-          query = query.eq('customer_id', ownCrmCustomerId);
-        } else {
-          query = query.eq('customer_id', userId);
-        }
-
-        const { data } = await query;
-        if (active) setLaborLedger(data ?? []);
+        const rows = await fetchCanonicalLaborLedger(userId, ownCrmCustomerId, 50);
+        if (active) setFetchedLedger(rows);
       } catch (err) {
         console.warn('Error loading labor ledger:', err);
-        if (active) setLaborLedger([]);
+        if (active) setFetchedLedger([]);
       } finally {
         if (active) setLoadingLedger(false);
       }
     }
     loadLaborLedger();
     return () => { active = false; };
-  }, [userId, userEmail, initialCrmCustomer]);
+  }, [userId, userEmail, initialCrmCustomer, initialLaborLedger]);
 
   useEffect(() => {
     let active = true;
@@ -273,21 +275,20 @@ export function SubscriptionManager({
   const currentTierId = activeSub?.tier_id || null;
   const currentTierObj = TIERS_DATA.find((t) => t.id === currentTierId);
 
-  const totalIncludedHours = currentTierObj?.hours || 0;
-  const totalBlockHours = laborBlocks.reduce((sum, b) => sum + Math.max(0, Number(b.total_hours) - Number(b.used_hours || 0)), 0);
-
-  // Decouple subscription included hours from separately purchased labor-block usage
-  const ledgerBalance = laborLedger.length > 0 ? Number(laborLedger[0].running_balance ?? 0) : null;
-  const remainingIncludedRaw =
-    totalIncludedHours > 0
-      ? ledgerBalance !== null
-        ? Math.min(totalIncludedHours, Math.max(0, ledgerBalance - totalBlockHours))
-        : totalIncludedHours
-      : 0;
-  const usedHoursRaw = totalIncludedHours > 0 ? Math.max(0, totalIncludedHours - remainingIncludedRaw) : 0;
-  const usedHours = usedHoursRaw.toFixed(1);
-  const remainingHours = remainingIncludedRaw.toFixed(1);
-  const usagePercentage = totalIncludedHours > 0 ? Math.round((usedHoursRaw / totalIncludedHours) * 100) : 0;
+  const laborSummary = computeCanonicalLaborSummary({
+    laborLedger,
+    laborBlocks,
+    includedTierHours: currentTierObj?.hours || 0,
+  });
+  const totalIncludedHours = laborSummary.totalHours;
+  const totalBlockHours = laborSummary.blockRemaining;
+  const bankedBalanceHours = laborSummary.availableHours;
+  const usedHours = laborSummary.usedHours.toFixed(2);
+  const remainingHours = laborSummary.availableHours.toFixed(2);
+  const totalHoursLabel = Number.isInteger(totalIncludedHours)
+    ? String(totalIncludedHours)
+    : totalIncludedHours.toFixed(2);
+  const usagePercentage = laborSummary.usagePercentage;
 
   const daysRemaining = activeSub?.current_period_end
     ? Math.max(0, Math.ceil((new Date(activeSub.current_period_end) - mountNow) / (1000 * 60 * 60 * 24)))
@@ -352,10 +353,10 @@ export function SubscriptionManager({
               {formatMonthlyAmount((currentTierObj ? currentTierObj.price : 0) * 100)}
             </p>
             <p className="text-xs text-[#9CA3AF] mt-1">
-              {laborLedger.length > 0 && Number(laborLedger[0].running_balance ?? 0) > 0
-                ? `${Number(laborLedger[0].running_balance).toFixed(2)} banked labor hrs available`
+              {laborSummary.hasLedger || bankedBalanceHours > 0
+                ? `${bankedBalanceHours.toFixed(2)} banked labor hrs available`
                 : totalBlockHours > 0
-                  ? `${totalBlockHours.toFixed(1)} pre-purchased labor hrs available`
+                  ? `${totalBlockHours.toFixed(2)} pre-purchased labor hrs available`
                   : currentTierObj
                     ? 'Month-to-month · Cancel anytime with 30-day notice'
                     : 'No monthly commitment — pay only for services you book'}
@@ -379,11 +380,11 @@ export function SubscriptionManager({
             </div>
             <div className="text-right font-number">
               <span className="text-sm font-bold text-white">
-                {totalIncludedHours > 0 ? `${usedHours} of ${totalIncludedHours} hrs used` : '0 hrs included'}
+                {totalIncludedHours > 0 ? `${usedHours} of ${totalHoursLabel} hrs used` : '0 hrs included'}
               </span>
-              {totalIncludedHours > 0 && (
+              {(totalIncludedHours > 0 || laborSummary.hasLedger) && (
                 <span className="text-xs text-brand-gold block">
-                  {remainingHours} hrs remaining this cycle
+                  {remainingHours} hrs remaining{activeSub ? ' this cycle' : ''}
                 </span>
               )}
             </div>
@@ -419,7 +420,7 @@ export function SubscriptionManager({
               <PhoneCall className="w-3.5 h-3.5 text-brand-gold shrink-0 mt-0.5" />
               <span>
                 <strong className="text-white">24/7 Emergency Dispatch (${BASE_EMERGENCY_DISPATCH_FEE} base fee):</strong>{' '}
-                Call <a href={SITE_CONFIG.phoneHref} className="text-brand-gold font-semibold no-underline hover:underline whitespace-nowrap">{SITE_CONFIG.phone}</a> anytime &mdash; during business hours calls connect to our Rome dispatch desk, and after hours calls route directly to our on-call 24/7 emergency line. Advanced members save 50% ($75); Premier members pay $0.
+                Call <a href={SITE_CONFIG.phoneHref} className="text-brand-gold font-semibold no-underline hover:underline whitespace-nowrap">{SITE_CONFIG.phoneDisplay}</a> anytime &mdash; during business hours calls connect to our Rome dispatch desk, and after hours calls route directly to our on-call 24/7 emergency line. Advanced members save 50% ($75); Premier members pay $0.
               </span>
             </span>
           </div>
