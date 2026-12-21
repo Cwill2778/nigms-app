@@ -1,8 +1,15 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Radio, MapPin, DollarSign, Wrench, Users, Clock, Navigation, Briefcase } from 'lucide-react';
+import { Radio, MapPin, DollarSign, Wrench, Users, Clock, Navigation, Briefcase, Filter } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { SERVICE_ZONES } from '../../config/serviceZones';
-import { getTierMeta } from '../../utils/tier';
+import { getEasternDateISO } from '../../utils/date';
+import { formatHours } from '../../utils/adminDisplay';
+import {
+  fetchReconciledRevenue,
+  getExcludeTestAccountsPref,
+  setExcludeTestAccountsPref,
+  REVENUE_FILTER_EVENT,
+} from '../../utils/revenueLedger';
 
 const FEED_FILTERS = [
   { id: 'all', label: 'All' },
@@ -42,11 +49,19 @@ export function LiveOpsPanel({ adminProfile, onNavigate }) {
   const [feed, setFeed] = useState([]);
   const [techs, setTechs] = useState([]);
   const [openOrders, setOpenOrders] = useState([]);
-  const [paidInvoices, setPaidInvoices] = useState([]);
-  const [offlinePayments, setOfflinePayments] = useState([]);
-  const [mtdLaborHours, setMtdLaborHours] = useState(0);
-  const [mtdLaborPackCents, setMtdLaborPackCents] = useState(0);
-  const [activeSubMrrCents, setActiveSubMrrCents] = useState(0);
+  const [excludeTestAccounts, setExcludeTestAccounts] = useState(() => getExcludeTestAccountsPref());
+  const [revenueSummary, setRevenueSummary] = useState({
+    totalMtdCents: 0,
+    todayTotalCents: 0,
+    onlinePaidInvoicesCents: 0,
+    offlinePaymentsCents: 0,
+    subscriptionsCents: 0,
+    subscriptionsEstimatedFromMrr: false,
+    mtdLaborHours: 0,
+    filteredPaymentRecords: [],
+    testCustomerCount: 0,
+    testIdSet: new Set(),
+  });
   const [feedFilter, setFeedFilter] = useState('all');
   const [realtimeStatus, setRealtimeStatus] = useState('connecting'); // 'live' | 'connecting' | 'offline'
 
@@ -58,60 +73,48 @@ export function LiveOpsPanel({ adminProfile, onNavigate }) {
 
   const adminProfileId = adminProfile?.id;
 
-  const loadAll = useCallback(async () => {
-    const startOfMonth = new Date();
-    startOfMonth.setDate(1);
-    startOfMonth.setHours(0, 0, 0, 0);
+  useEffect(() => {
+    function handleFilterSync(e) {
+      if (typeof e?.detail?.excludeTestAccounts === 'boolean') {
+        setExcludeTestAccounts(e.detail.excludeTestAccounts);
+      }
+    }
+    window.addEventListener(REVENUE_FILTER_EVENT, handleFilterSync);
+    return () => window.removeEventListener(REVENUE_FILTER_EVENT, handleFilterSync);
+  }, []);
 
+  const loadAll = useCallback(async () => {
     const [
       { data: feedData },
       { data: techData },
       { data: woData },
-      { data: blockData },
-      { data: invData },
-      { data: offlinePayData },
-      { data: subCustData },
+      reconciled,
     ] = await Promise.all([
       supabase.from('admin_activity_feed').select('*').order('created_at', { ascending: false }).limit(60),
       supabase.from('tech_presence').select('*').order('updated_at', { ascending: false }),
-      supabase.from('work_orders').select('id, title, status, priority').not('status', 'in', '("completed","cancelled")').order('created_at', { ascending: false }),
-      supabase.from('labor_block_purchases').select('total_hours, amount_cents, created_at').gte('created_at', startOfMonth.toISOString()),
-      supabase.from('billing_invoices').select('amount_cents, billed_at, stripe_invoice_id, invoice_number').eq('status', 'paid').gte('billed_at', startOfMonth.toISOString()),
-      supabase.from('payment_records').select('*, customers(first_name, last_name, account_number)').eq('status', 'paid').gte('paid_at', startOfMonth.toISOString()).order('paid_at', { ascending: false }),
-      supabase.from('customers').select('subscription_tier, status').neq('subscription_tier', 'none'),
+      supabase
+        .from('work_orders')
+        .select('id, title, status, priority, assigned_technician, scheduled_date')
+        .not('status', 'in', '("completed","cancelled")')
+        .order('created_at', { ascending: false }),
+      fetchReconciledRevenue({ excludeTestAccounts }),
     ]);
 
     setFeed(feedData || []);
     setTechs(techData || []);
     setOpenOrders(woData || []);
-    setPaidInvoices(invData || []);
-    setOfflinePayments(offlinePayData || []);
-    const hoursSum = (blockData || []).reduce((acc, row) => acc + (Number(row.total_hours) || 0), 0);
-    setMtdLaborHours(hoursSum);
-
-    const packPriceByHours = { 5: 35000, 10: 70000, 20: 140000 };
-    const packCents = (blockData || []).reduce((acc, row) => {
-      if (row.amount_cents) return acc + Number(row.amount_cents);
-      return acc + (packPriceByHours[Number(row.total_hours)] || 0);
-    }, 0);
-    setMtdLaborPackCents(packCents);
-
-    const mrrCents = (subCustData || []).reduce((acc, c) => {
-      if (c.status && c.status !== 'active') return acc;
-      return acc + getTierMeta(c.subscription_tier).priceCents;
-    }, 0);
-    setActiveSubMrrCents(mrrCents);
+    setRevenueSummary(reconciled);
 
     if (adminProfileId && techData) {
       const mine = techData.find((t) => t.tech_id === adminProfileId);
       if (mine) {
         if (mine.current_zone) setMyZone(mine.current_zone);
-        if (mine.active_work_order_id) setMyJobId(mine.active_work_order_id);
+        setMyJobId(mine.active_work_order_id || '');
       }
     }
 
     setLoading(false);
-  }, [adminProfileId]);
+  }, [adminProfileId, excludeTestAccounts]);
 
   useEffect(() => {
     let active = true;
@@ -134,10 +137,16 @@ export function LiveOpsPanel({ adminProfile, onNavigate }) {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'payment_records' }, () => {
         if (active) loadAll();
       })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'invoices' }, () => {
+        if (active) loadAll();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'billing_invoices' }, () => {
+        if (active) loadAll();
+      })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'work_orders' }, () => {
         supabase
           .from('work_orders')
-          .select('id, title, status, priority')
+          .select('id, title, status, priority, assigned_technician, scheduled_date')
           .not('status', 'in', '("completed","cancelled")')
           .order('created_at', { ascending: false })
           .then(({ data }) => {
@@ -204,43 +213,37 @@ export function LiveOpsPanel({ adminProfile, onNavigate }) {
     if (error) {
       setStatusError(error.message);
     } else {
+      // Keep Dispatch work_orders assignee & status in sync with Live Ops active job
+      if (myJobId && (nextStatus === 'en_route' || nextStatus === 'on_site')) {
+        const selectedOrder = openOrders.find((wo) => wo.id === myJobId);
+        const woUpdates = { assigned_technician: displayName };
+        if (
+          nextStatus === 'on_site' &&
+          selectedOrder &&
+          ['pending', 'scheduled'].includes(selectedOrder.status)
+        ) {
+          woUpdates.status = 'in_progress';
+        }
+        await supabase.from('work_orders').update(woUpdates).eq('id', myJobId);
+      }
       loadAll();
     }
     setUpdatingStatus(false);
   }
 
-  // Live KPI calculations
-  const now = new Date();
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
-
-  const invoiceTodayCents = paidInvoices.reduce((sum, inv) => {
-    return new Date(inv.billed_at).getTime() >= startOfToday ? sum + (inv.amount_cents || 0) : sum;
-  }, 0);
-  const invoiceMtdCents = paidInvoices.reduce((sum, inv) => sum + (inv.amount_cents || 0), 0);
-
-  // Deduplicate offlinePayments against billing_invoices so nothing is double-counted
-  const dedupedOffline = offlinePayments.filter(
-    (pr) =>
-      !paidInvoices.some(
-        (bi) =>
-          (pr.invoice_id && bi.stripe_invoice_id === `offline-${pr.invoice_id}`) ||
-          (pr.reference_label && bi.invoice_number === pr.reference_label)
-      )
-  );
-  const offlineTodayCents = dedupedOffline.reduce((sum, pr) => {
-    const ts = new Date(pr.paid_at || pr.created_at).getTime();
-    return ts >= startOfToday ? sum + (pr.amount_cents || 0) : sum;
-  }, 0);
-  const offlineMtdCents = dedupedOffline.reduce((sum, pr) => sum + (pr.amount_cents || 0), 0);
+  // Reconciled KPI calculations (identical source of truth as Billing > Invoices & AR)
+  const todayIso = getEasternDateISO();
+  const visibleFeed = excludeTestAccounts
+    ? feed.filter((f) => !(f.customer_id && revenueSummary.testIdSet?.has(f.customer_id)))
+    : feed;
 
   const feedOfflineIds = new Set(
-    feed
+    visibleFeed
       .filter((f) => f.event_type === 'offline_payment' && f.metadata?.source_id)
       .map((f) => f.metadata.source_id)
   );
-  const synthesizedOfflineFeed = dedupedOffline
-    .filter((pr) => !feedOfflineIds.has(pr.source_id))
+  const synthesizedOfflineFeed = (revenueSummary.filteredPaymentRecords || [])
+    .filter((pr) => (pr.payment_source || 'offline') !== 'stripe' && !feedOfflineIds.has(pr.source_id))
     .map((pr) => {
       const custName = `${pr.customers?.first_name || ''} ${pr.customers?.last_name || ''}`.trim() || 'Client';
       const acct = pr.client_account_number || pr.customers?.account_number;
@@ -256,26 +259,13 @@ export function LiveOpsPanel({ adminProfile, onNavigate }) {
       };
     });
 
-  const unifiedFeed = [...feed, ...synthesizedOfflineFeed].sort(
+  const unifiedFeed = [...visibleFeed, ...synthesizedOfflineFeed].sort(
     (a, b) => new Date(b.created_at) - new Date(a.created_at)
   );
 
-  const stripeTodayCents = Math.max(
-    feed
-      .filter((f) => f.event_type !== 'offline_payment' && REVENUE_EVENT_TYPES.has(f.event_type) && f.amount_cents && new Date(f.created_at).getTime() >= startOfToday)
-      .reduce((s, f) => s + f.amount_cents, 0),
-    invoiceTodayCents
-  );
-  const stripeMtdCents = Math.max(
-    feed
-      .filter((f) => f.event_type !== 'offline_payment' && REVENUE_EVENT_TYPES.has(f.event_type) && f.amount_cents && new Date(f.created_at).getTime() >= startOfMonth)
-      .reduce((s, f) => s + f.amount_cents, 0),
-    invoiceMtdCents
-  );
-
-  const todayRevenueCents = stripeTodayCents + offlineTodayCents;
-  const collectedMtdCents = stripeMtdCents + offlineMtdCents;
-  const mtdRevenueCents = collectedMtdCents > 0 ? collectedMtdCents : (activeSubMrrCents + mtdLaborPackCents);
+  const todayRevenueCents = revenueSummary.todayTotalCents;
+  const mtdRevenueCents = revenueSummary.totalMtdCents;
+  const mtdLaborHours = revenueSummary.mtdLaborHours;
 
   const activeTechsCount = techs.filter((t) => ['available', 'en_route', 'on_site'].includes(t.status)).length;
 
@@ -288,8 +278,31 @@ export function LiveOpsPanel({ adminProfile, onNavigate }) {
     return true;
   });
 
-  const orderTitleById = Object.fromEntries(openOrders.map((o) => [o.id, o.title]));
+  const orderById = Object.fromEntries(openOrders.map((o) => [o.id, o]));
   const myPresence = techs.find((t) => t.tech_id === adminProfile?.id);
+
+  function getOrdersForTech(tech) {
+    const matched = [];
+    const seen = new Set();
+    if (tech.active_work_order_id && orderById[tech.active_work_order_id]) {
+      matched.push(orderById[tech.active_work_order_id]);
+      seen.add(tech.active_work_order_id);
+    }
+    const techFull = (tech.display_name || '').trim().toLowerCase();
+    const techFirst = techFull.split(/\s+/)[0] || '';
+    if (techFull) {
+      for (const wo of openOrders) {
+        if (seen.has(wo.id)) continue;
+        const assignee = (wo.assigned_technician || '').trim().toLowerCase();
+        if (!assignee) continue;
+        if (assignee === techFull || (techFirst.length >= 3 && assignee === techFirst) || assignee.startsWith(`${techFirst} `)) {
+          matched.push(wo);
+          seen.add(wo.id);
+        }
+      }
+    }
+    return matched;
+  }
 
   function handleFeedClick(item) {
     if (item.work_order_id) {
@@ -314,22 +327,53 @@ export function LiveOpsPanel({ adminProfile, onNavigate }) {
             Real-time revenue, leads, dispatch updates, and field technician presence.
           </p>
         </div>
-        <div
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '8px',
-            padding: '6px 12px',
-            borderRadius: '999px',
-            border: '1px solid var(--admin-border)',
-            background: 'var(--admin-panel)',
-            fontSize: '0.75rem',
-            fontWeight: 600,
-            color: realtimeStatus === 'live' ? '#10b981' : realtimeStatus === 'offline' ? '#f59e0b' : 'var(--admin-text-sub)',
-          }}
-        >
-          <Radio size={14} />
-          <span>{realtimeStatus === 'live' ? 'Live' : realtimeStatus === 'offline' ? 'Polling (20s)' : 'Connecting...'}</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          <label
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '7px',
+              padding: '6px 12px',
+              borderRadius: '999px',
+              border: `1px solid ${excludeTestAccounts ? 'rgba(212,175,55,0.45)' : 'var(--admin-border)'}`,
+              background: excludeTestAccounts ? 'rgba(212,175,55,0.1)' : 'var(--admin-panel)',
+              fontSize: '0.74rem',
+              fontWeight: 600,
+              color: excludeTestAccounts ? '#D4AF37' : 'var(--admin-text-sub)',
+              cursor: 'pointer',
+              userSelect: 'none',
+            }}
+            title="Exclude customers flagged as test accounts (is_test) or test emails from MTD revenue totals"
+          >
+            <input
+              type="checkbox"
+              checked={excludeTestAccounts}
+              onChange={(e) => {
+                setExcludeTestAccounts(e.target.checked);
+                setExcludeTestAccountsPref(e.target.checked);
+              }}
+              style={{ margin: 0, accentColor: '#D4AF37', cursor: 'pointer' }}
+            />
+            <Filter size={12} />
+            <span>Exclude Test Accounts</span>
+          </label>
+          <div
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '8px',
+              padding: '6px 12px',
+              borderRadius: '999px',
+              border: '1px solid var(--admin-border)',
+              background: 'var(--admin-panel)',
+              fontSize: '0.75rem',
+              fontWeight: 600,
+              color: realtimeStatus === 'live' ? '#10b981' : realtimeStatus === 'offline' ? '#f59e0b' : 'var(--admin-text-sub)',
+            }}
+          >
+            <Radio size={14} />
+            <span>{realtimeStatus === 'live' ? 'Live' : realtimeStatus === 'offline' ? 'Polling (20s)' : 'Connecting...'}</span>
+          </div>
         </div>
       </div>
 
@@ -338,7 +382,7 @@ export function LiveOpsPanel({ adminProfile, onNavigate }) {
         {[
           { label: "Today's Revenue", value: formatMoney(todayRevenueCents), icon: DollarSign, accent: '#10b981' },
           { label: 'MTD Revenue', value: formatMoney(mtdRevenueCents), icon: DollarSign, accent: 'var(--admin-accent)' },
-          { label: 'Labor Pack Hrs (MTD)', value: `${mtdLaborHours} hrs`, icon: Clock, accent: '#3b82f6' },
+          { label: 'Labor Pack Hrs (MTD)', value: formatHours(mtdLaborHours), icon: Clock, accent: '#3b82f6' },
           { label: 'Active Techs on Road', value: String(activeTechsCount), icon: Users, accent: '#f59e0b' },
           { label: 'Open Work Orders', value: String(openOrders.length), icon: Wrench, accent: '#ec4899' },
         ].map((kpi) => {
@@ -370,6 +414,40 @@ export function LiveOpsPanel({ adminProfile, onNavigate }) {
             </div>
           );
         })}
+      </div>
+
+      {/* Reconciled MTD Revenue Breakdown (shared with Billing > Invoices & AR) */}
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '10px',
+          padding: '10px 14px',
+          borderRadius: '6px',
+          background: 'var(--admin-panel)',
+          border: '1px solid var(--admin-border)',
+          fontSize: '0.78rem',
+        }}
+      >
+        <span style={{ color: 'var(--admin-text-sub)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.6px', fontSize: '0.7rem' }}>
+          MTD Revenue Breakdown
+        </span>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', alignItems: 'center' }}>
+          <span style={{ color: 'var(--admin-text-sub)' }}>
+            Online Paid Invoices:{' '}
+            <strong style={{ color: '#60a5fa' }}>{loading ? '—' : formatMoney(revenueSummary.onlinePaidInvoicesCents)}</strong>
+          </span>
+          <span style={{ color: 'var(--admin-text-sub)' }}>
+            Offline / Check Payments:{' '}
+            <strong style={{ color: '#10b981' }}>{loading ? '—' : formatMoney(revenueSummary.offlinePaymentsCents)}</strong>
+          </span>
+          <span style={{ color: 'var(--admin-text-sub)' }}>
+            Subscriptions{revenueSummary.subscriptionsEstimatedFromMrr ? ' (Active MRR)' : ''}:{' '}
+            <strong style={{ color: '#D4AF37' }}>{loading ? '—' : formatMoney(revenueSummary.subscriptionsCents)}</strong>
+          </span>
+        </div>
       </div>
 
       {/* Two-column Ops Grid (60% Activity / 40% Techs on the Road) */}
@@ -564,7 +642,7 @@ export function LiveOpsPanel({ adminProfile, onNavigate }) {
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               {techs.map((tech) => {
                 const meta = TECH_STATUSES.find((s) => s.id === tech.status) || TECH_STATUSES[3];
-                const jobTitle = tech.active_work_order_id ? orderTitleById[tech.active_work_order_id] : null;
+                const techOrders = getOrdersForTech(tech);
                 return (
                   <div
                     key={tech.tech_id}
@@ -602,9 +680,44 @@ export function LiveOpsPanel({ adminProfile, onNavigate }) {
                       </span>
                       <span>Checked in {formatRelativeTime(tech.updated_at)}</span>
                     </div>
-                    {jobTitle && (
-                      <div style={{ fontSize: '0.76rem', color: 'var(--admin-accent)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                        <Briefcase size={12} /> {jobTitle}
+                    {techOrders.length > 0 && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginTop: '2px' }}>
+                        {techOrders.slice(0, 3).map((wo) => {
+                          const woOverdue = wo.status === 'in_progress' && wo.scheduled_date && wo.scheduled_date < todayIso;
+                          return (
+                            <button
+                              key={wo.id}
+                              type="button"
+                              onClick={() => onNavigate?.('dispatch')}
+                              style={{
+                                background: 'transparent',
+                                border: 'none',
+                                padding: 0,
+                                textAlign: 'left',
+                                cursor: 'pointer',
+                                fontSize: '0.76rem',
+                                color: 'var(--admin-accent)',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '6px',
+                                flexWrap: 'wrap',
+                              }}
+                            >
+                              <Briefcase size={12} style={{ flexShrink: 0 }} />
+                              <span>{wo.title}</span>
+                              {woOverdue && (
+                                <span style={{ fontSize: '0.62rem', padding: '1px 5px', borderRadius: '3px', background: '#dc2626', color: '#fff', fontWeight: 700 }}>
+                                  OVERDUE
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                        {techOrders.length > 3 && (
+                          <span style={{ fontSize: '0.7rem', color: 'var(--admin-text-sub)' }}>
+                            +{techOrders.length - 3} more assigned in Dispatch
+                          </span>
+                        )}
                       </div>
                     )}
                   </div>

@@ -6,9 +6,9 @@ import usePageMeta from '../hooks/usePageMeta';
 
 const SERVICE_FAQS = [
   {
-    question: 'Do unused monthly hours roll over?',
+    question: 'How do annual banked labor hours work?',
     answer:
-      'Monthly subscription hours are built for scheduled preventative visits and reset each billing cycle. If you prefer hours that roll over, our pre-purchased Discounted Labor Blocks remain valid for a full 12 months.',
+      'Advanced ($129/mo) includes 5 Annual Banked Labor Hours and Premier ($199/mo) includes 8 Annual Banked Labor Hours to use throughout your annual plan year. If you want additional flexible hours without a subscription, our pre-purchased Discounted Labor Blocks remain valid for a full 12 months from purchase.',
   },
   {
     question: 'Are materials and replacement parts included?',
@@ -28,7 +28,7 @@ const SERVICE_FAQS = [
   {
     question: 'Are emergency or after-hours calls extra?',
     answer:
-      'Standard business hours are Monday–Friday 7:00 a.m.–7:00 p.m. and weekends 12:00 p.m.–5:00 p.m. After-hours emergency dispatches carry a priority dispatch rate, with discounted member pricing for active subscribers.',
+      'Standard business hours are Monday–Friday 7:00 a.m.–7:00 p.m. and weekends 12:00 p.m.–5:00 p.m. After-hours emergency dispatches carry a flat $150 after-hours dispatch fee ($75 for Advanced subscribers; 100% waived for Premier subscribers).',
   },
 ];
 

@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
 
 const fallbackTestimonials = [
-  { stars: 5, text: 'Charles replaced our water heater the same day we called. Fair price for such a rapid response.', name: 'Marcus Thompson' },
+  { stars: 5, text: 'Charles repaired our back deck steps and replaced two sticking exterior doors the same week we called. Fair price and spotless finish work.', name: 'Marcus Thompson' },
   { stars: 5, text: 'We had three different contractors ghost us before finding Nailed It. Charles showed up, gave us an honest quote, and did the work right.', name: 'Sandra & Bill Henderson' },
   { stars: 5, text: "The new subscription plan has made managing my rental properties totally stress-free. Best investment I've made all year.", name: 'David Reynolds' },
 ];

@@ -31,6 +31,6 @@ export const SITE_CONFIG = {
     facebook: 'https://www.facebook.com/profile.php?id=61591294116580',
     bbb: 'https://www.bbb.org/us/ga/rome/profile/property-maintenance/nailed-it-property-solutions-0483-80013717',
     angi: 'https://www.angi.com/companylist/us/ga/rome/nailed-it-property-solutions-reviews-163216925.htm',
-    linkedin: 'https://www.linkedin.com/jobs/view/preventative-maintenance-technician-at-nailed-it-property-solutions-4434977051',
+    linkedin: 'https://www.linkedin.com/company/nailed-it-property-solutions',
   },
 };

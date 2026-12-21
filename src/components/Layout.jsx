@@ -33,8 +33,8 @@ function Layout() {
       <main className="flex-1 w-full page-fade-in">
         <Outlet />
       </main>
-      <Footer />
       <CookieNotice />
+      <Footer />
       <ChatBubble onOpenChange={setChatOpen} />
       <MobileBottomBar hidden={mobileMenuOpen || chatOpen} />
     </div>

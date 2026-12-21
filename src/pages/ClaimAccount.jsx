@@ -150,7 +150,7 @@ function ClaimAccount() {
                 Sign In to Your Portal
               </Link>
               <a
-                href="tel:7062378184"
+                href="tel:+17062378184"
                 className="min-h-[44px] w-full inline-flex items-center justify-center gap-2 bg-[#161616] border border-white/15 text-white hover:text-brand-gold font-heading font-bold uppercase tracking-wider text-xs px-5 py-3 rounded-lg no-underline"
               >
                 <Phone className="w-4 h-4 text-brand-gold" />

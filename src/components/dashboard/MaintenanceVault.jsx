@@ -1,5 +1,21 @@
 import { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
+import {
+  Camera,
+  ClipboardCheck,
+  Droplets,
+  FileSpreadsheet,
+  FolderOpen,
+  Home,
+  Printer,
+  Receipt,
+  ScrollText,
+  Search,
+  ShieldCheck,
+  Snowflake,
+  Wrench,
+  Zap,
+} from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { resolveSignedUrl } from '../../lib/storageUrls';
 import { toast } from 'sonner';
@@ -7,13 +23,30 @@ import { PrintPortal } from '../print/PrintPortal';
 import { AuditBarcode } from './AuditBarcode';
 import { OfficialCertifiedRecordSheet } from '../print/OfficialCertifiedRecordSheet';
 import { triggerPortalPrint } from '../../utils/print';
-import { formatPropertyAddress } from '../../utils/propertyLabel';
+import {
+  formatPropertyAddress,
+  formatPropertyCityStateZip,
+  formatPropertyOption,
+} from '../../utils/propertyLabel';
 import { useBusinessAddress } from '../../hooks/useBusinessAddress';
 import { getEasternDateISO, formatDateSafe } from '../../utils/date';
 
-export function MaintenanceVault({ properties = [], userProfile }) {
-  const [selectedPropertyId, setSelectedPropertyId] = useState('all');
-  const [dossierPropertyId, setDossierPropertyId] = useState('all');
+function getServiceCategoryIcon(serviceType = '') {
+  const lower = String(serviceType || '').toLowerCase();
+  if (lower.includes('plumb')) return Droplets;
+  if (lower.includes('elec')) return Zap;
+  if (lower.includes('hvac') || lower.includes('heat') || lower.includes('cool')) return Snowflake;
+  if (lower.includes('roof') || lower.includes('gutter')) return Home;
+  if (lower.includes('inspect')) return Search;
+  return Wrench;
+}
+
+export function MaintenanceVault({ properties = [], userProfile, globalPropertyId = 'all' }) {
+  const selectedPropertyId =
+    globalPropertyId && globalPropertyId !== 'all' && properties.some((p) => p.id === globalPropertyId)
+      ? globalPropertyId
+      : 'all';
+  const [dossierPropertyId, setDossierPropertyId] = useState(selectedPropertyId);
   const [searchQuery, setSearchQuery] = useState('');
   const [serviceTypeFilter, setServiceTypeFilter] = useState('all');
   const [records, setRecords] = useState([]);
@@ -44,20 +77,15 @@ export function MaintenanceVault({ properties = [], userProfile }) {
     setLoading(true);
     try {
       const ownPropIds = ownPropIdsKey ? ownPropIdsKey.split(',') : [];
-      if (selectedPropertyId === 'all' && ownPropIds.length === 0) {
-        setRecords([]);
-        setSignedUrlMap({});
-        return;
-      }
 
       let query = supabase
         .from('property_records')
-        .select('*, customer_properties(id, label, address_line1, city, state, zip), record_attachments(*)')
+        .select('*, customer_properties(id, label, property_code, address_line1, unit_label, city, state, zip), record_attachments(*)')
         .order('service_date', { ascending: false });
 
       if (selectedPropertyId !== 'all') {
         query = query.eq('property_id', selectedPropertyId);
-      } else {
+      } else if (ownPropIds.length > 0) {
         query = query.in('property_id', ownPropIds);
       }
 
@@ -154,7 +182,7 @@ export function MaintenanceVault({ properties = [], userProfile }) {
             </span>
           </h2>
           <p className="text-sm text-[#a0a0a0] mt-1">
-            Certified, unassailable property care history for home sales, refinancing, and insurance validation. Your Property Vault &amp; photos are private to your account.
+            Certified, timestamped property care history for home sales, refinancing, and insurance validation. Your Property Vault &amp; photos are private to your account.
           </p>
           <p className="text-[11px] font-mono text-brand-gold/90 mt-2 tracking-wide">
             Private Vault &bull; Expiring Access Links &bull; Timestamped Proof of Work
@@ -162,21 +190,33 @@ export function MaintenanceVault({ properties = [], userProfile }) {
         </div>
 
         {/* EXPORT ACTION BUTTONS */}
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full lg:w-auto sm:min-w-[340px] shrink-0">
           <button
+            type="button"
             onClick={handleExportCSV}
-            className="flex items-center gap-2 bg-[#111111] hover:bg-white/5 border border-white/10 hover:border-brand-gold/50 text-white font-heading font-bold uppercase text-xs tracking-wider px-4 py-2.5 rounded-lg transition-all cursor-pointer"
-            title="Download records in CSV spreadsheet format"
+            disabled={filteredRecords.length === 0}
+            className="w-full min-h-[42px] flex items-center justify-center gap-2 bg-[#111111] hover:bg-white/5 border border-white/15 hover:border-brand-gold/50 text-white font-heading font-bold uppercase text-xs tracking-wider px-4 py-2.5 rounded-lg transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-[#111111] disabled:hover:border-white/15"
+            title={
+              filteredRecords.length === 0
+                ? 'No verified records available to export yet.'
+                : 'Download records in CSV spreadsheet format'
+            }
           >
-            <span>📊</span>
+            <FileSpreadsheet className="w-4 h-4 text-brand-gold shrink-0" />
             <span>Export CSV</span>
           </button>
           <button
+            type="button"
             onClick={() => setShowPrintModal(true)}
-            className="flex items-center gap-2 bg-brand-gold hover:opacity-90 text-[#0A0A0A] font-heading font-bold uppercase text-xs tracking-wider px-4 py-2.5 rounded-lg transition-all shadow-[0_0_15px_rgba(255,95,31,0.25)] cursor-pointer"
-            title="Generate printable certified property dossier"
+            disabled={records.length === 0}
+            className="w-full min-h-[42px] flex items-center justify-center gap-2 bg-brand-gold hover:opacity-90 text-[#0A0A0A] font-heading font-bold uppercase text-xs tracking-wider px-4 py-2.5 rounded-lg transition-all shadow-md cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:opacity-45"
+            title={
+              records.length === 0
+                ? 'No verified records logged yet to generate a Certified Dossier.'
+                : 'Generate printable certified property dossier'
+            }
           >
-            <span>📜</span>
+            <ScrollText className="w-4 h-4 shrink-0" />
             <span>Certified Dossier</span>
           </button>
         </div>
@@ -188,7 +228,9 @@ export function MaintenanceVault({ properties = [], userProfile }) {
           <p className="text-xs text-[#a0a0a0] uppercase tracking-wider font-bold mb-1">Total Verified Records</p>
           <div className="flex items-baseline gap-2">
             <span className="text-3xl font-heading font-bold text-white">{filteredRecords.length}</span>
-            <span className="text-xs text-green-400 font-bold">({verifiedCount} Certified)</span>
+            <span className={`text-xs font-bold ${verifiedCount > 0 ? 'text-green-400' : 'text-[#9CA3AF]'}`}>
+              ({verifiedCount} Certified)
+            </span>
           </div>
         </div>
 
@@ -200,40 +242,29 @@ export function MaintenanceVault({ properties = [], userProfile }) {
         </div>
 
         <div className="bg-[#111111] border border-white/10 p-5 rounded-xl">
-          <p className="text-xs text-[#a0a0a0] uppercase tracking-wider font-bold mb-1">Compliance & Warranty Integrity</p>
-          <div className="flex items-center gap-2 text-green-400 font-bold text-sm mt-2">
-            <svg className="w-5 h-5 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-            </svg>
+          <p className="text-xs text-[#a0a0a0] uppercase tracking-wider font-bold mb-1">Compliance &amp; Warranty Integrity</p>
+          <div
+            className={`flex items-center gap-2 font-bold text-sm mt-2 ${
+              loading || records.length === 0 ? 'text-[#9CA3AF]' : 'text-green-400'
+            }`}
+          >
+            <ShieldCheck
+              className={`w-5 h-5 shrink-0 ${
+                loading || records.length === 0 ? 'text-[#9CA3AF]' : 'text-green-400'
+              }`}
+            />
             <span>{loading ? 'Checking records...' : records.length === 0 ? 'No Records Logged Yet' : '100% Inspected & Signed Off'}</span>
           </div>
         </div>
       </div>
 
-      {/* FILTER & SEARCH BAR */}
+      {/* FILTER & SEARCH BAR (USES UNIFIED TOP-BAR PROPERTY FILTER) */}
       <div className="bg-[#111111] border border-white/10 p-4 rounded-xl flex flex-col md:flex-row gap-4 justify-between items-stretch md:items-center">
-        {/* PROPERTY DROPDOWN */}
-        <div className="w-full md:w-64">
-          <label className="block text-xs uppercase tracking-wider text-[#a0a0a0] font-bold mb-1">Property</label>
-          <select
-            value={selectedPropertyId}
-            onChange={(e) => setSelectedPropertyId(e.target.value)}
-            className="w-full bg-[#0A0A0A] border border-white/10 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:ring-1 focus:ring-brand-gold"
-          >
-            <option value="all">All Properties ({properties.length})</option>
-            {properties.map((p) => (
-              <option key={p.id} value={p.id}>
-                {formatPropertyAddress(p)} - {p.city}
-              </option>
-            ))}
-          </select>
-        </div>
-
         {/* SEARCH INPUT */}
         <div className="flex-1">
           <label className="block text-xs uppercase tracking-wider text-[#a0a0a0] font-bold mb-1">Search Vault</label>
           <div className="relative">
-            <span className="absolute left-3 top-2.5 text-white/30 text-sm">🔍</span>
+            <Search className="w-4 h-4 text-brand-gold/80 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               placeholder="Search by repair, technician, contractor, or parts..."
@@ -245,7 +276,7 @@ export function MaintenanceVault({ properties = [], userProfile }) {
         </div>
 
         {/* SERVICE TYPE FILTER */}
-        <div className="w-full md:w-48">
+        <div className="w-full md:w-56">
           <label className="block text-xs uppercase tracking-wider text-[#a0a0a0] font-bold mb-1">Category</label>
           <select
             value={serviceTypeFilter}
@@ -255,9 +286,9 @@ export function MaintenanceVault({ properties = [], userProfile }) {
             <option value="all">All Categories</option>
             <option value="plumbing">Plumbing</option>
             <option value="electrical">Electrical</option>
-            <option value="hvac">HVAC & Cooling</option>
-            <option value="roofing">Roofing & Gutters</option>
-            <option value="carpentry">Carpentry & Decks</option>
+            <option value="hvac">HVAC &amp; Cooling</option>
+            <option value="roofing">Roofing &amp; Gutters</option>
+            <option value="carpentry">Carpentry &amp; Decks</option>
             <option value="inspection">Safety Inspections</option>
             <option value="preventative">Preventative Care</option>
           </select>
@@ -268,22 +299,27 @@ export function MaintenanceVault({ properties = [], userProfile }) {
       {loading ? (
         <div className="py-16 text-center">
           <div className="w-8 h-8 border-2 border-brand-gold border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-          <p className="text-white/60 font-mono text-sm">Decrypting and loading verified property records...</p>
+          <p className="text-white/70 font-mono text-sm">Loading verified property records...</p>
         </div>
       ) : filteredRecords.length === 0 ? (
         <div className="bg-[#111111] border border-white/10 rounded-xl p-12 text-center">
-          <span className="text-4xl block mb-3">📁</span>
+          <div className="w-12 h-12 rounded-xl bg-brand-gold/10 border border-brand-gold/30 flex items-center justify-center mx-auto mb-3 text-brand-gold">
+            <FolderOpen className="w-6 h-6" />
+          </div>
           <h3 className="text-lg font-heading font-bold text-white uppercase tracking-wider mb-2">No Records Found</h3>
           <p className="text-[#a0a0a0] text-sm max-w-md mx-auto">
             {searchQuery || serviceTypeFilter !== 'all'
               ? 'No service logs match your search filters. Try clearing filters.'
-              : 'Maintenance logs and contractor sign-offs for your property will appear here as work orders are completed.'}
+              : `Maintenance logs and contractor sign-offs for ${
+                  properties.length > 1 && selectedPropertyId === 'all' ? 'your properties' : 'your property'
+                } will appear here as completed services are logged.`}
           </p>
         </div>
       ) : (
         <div className="space-y-4">
           {filteredRecords.map((record) => {
             const isExpanded = expandedRecordId === record.id;
+            const CategoryIcon = getServiceCategoryIcon(record.service_type);
             const recordDate = formatDateSafe(record.service_date, {
               year: 'numeric',
               month: 'long',
@@ -301,12 +337,8 @@ export function MaintenanceVault({ properties = [], userProfile }) {
                   onClick={() => setExpandedRecordId(isExpanded ? null : record.id)}
                 >
                   <div className="flex items-start gap-4">
-                    <div className="w-12 h-12 rounded-lg bg-brand-gold/10 border border-brand-gold/20 flex items-center justify-center text-brand-gold text-xl flex-shrink-0">
-                      {record.service_type?.toLowerCase().includes('plumb') ? '🚰' :
-                       record.service_type?.toLowerCase().includes('elec') ? '⚡' :
-                       record.service_type?.toLowerCase().includes('hvac') || record.service_type?.toLowerCase().includes('heat') ? '❄️' :
-                       record.service_type?.toLowerCase().includes('roof') ? '🏠' :
-                       record.service_type?.toLowerCase().includes('inspect') ? '🔍' : '🛠️'}
+                    <div className="w-12 h-12 rounded-lg bg-brand-gold/10 border border-brand-gold/25 flex items-center justify-center text-brand-gold flex-shrink-0">
+                      <CategoryIcon className="w-5 h-5" />
                     </div>
                     <div>
                       <div className="flex flex-wrap items-center gap-2 mb-1">
@@ -327,7 +359,7 @@ export function MaintenanceVault({ properties = [], userProfile }) {
                       </div>
                       <h3 className="text-lg font-bold text-white">{record.description}</h3>
                       <p className="text-xs text-[#a0a0a0] mt-1">
-                        {record.customer_properties?.address_line1 || 'Property'}, {record.customer_properties?.city || 'Rome'} • Performed by <strong className="text-white">{record.performed_by || 'Nailed It Team'}</strong>
+                        {formatPropertyOption(record.customer_properties, true) || 'Property'} &bull; Performed by <strong className="text-white">{record.performed_by || 'Nailed It Team'}</strong>
                       </p>
                     </div>
                   </div>
@@ -362,8 +394,8 @@ export function MaintenanceVault({ properties = [], userProfile }) {
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                       <div className="bg-[#111111] p-5 rounded-lg border border-white/5 space-y-3">
                         <h4 className="text-xs uppercase tracking-wider font-bold text-brand-gold flex items-center gap-2">
-                          <span>📋</span>
-                          <span>Work Order &amp; Contractor Verification</span>
+                          <ClipboardCheck className="w-4 h-4 shrink-0" />
+                          <span>Service &amp; Contractor Verification</span>
                         </h4>
                         <div className="space-y-2 text-sm text-[#a0a0a0]">
                           <p><strong className="text-white">Contractor:</strong> {record.performed_by || 'Nailed It Property Solutions LLC'}</p>
@@ -382,8 +414,8 @@ export function MaintenanceVault({ properties = [], userProfile }) {
 
                       <div className="bg-[#111111] p-5 rounded-lg border border-white/5 space-y-3">
                         <h4 className="text-xs uppercase tracking-wider font-bold text-brand-gold flex items-center gap-2">
-                          <span>🧾</span>
-                          <span>Parts & Labor Allocation</span>
+                          <Receipt className="w-4 h-4 shrink-0" />
+                          <span>Parts &amp; Labor Allocation</span>
                         </h4>
                         <div className="space-y-2 text-sm text-[#a0a0a0]">
                           <div className="flex justify-between border-b border-white/5 pb-1">
@@ -405,8 +437,8 @@ export function MaintenanceVault({ properties = [], userProfile }) {
                     {/* 2. PHOTO GALLERY (BEFORE / AFTER & INSPECTION PROOF) */}
                     <div>
                       <h4 className="text-xs uppercase tracking-wider font-bold text-white mb-3 flex items-center gap-2">
-                        <span>📸</span>
-                        <span>Inspection & Verification Gallery</span>
+                        <Camera className="w-4 h-4 text-brand-gold shrink-0" />
+                        <span>Inspection &amp; Verification Gallery</span>
                       </h4>
 
                       {record.record_attachments && record.record_attachments.length > 0 ? (
@@ -479,7 +511,7 @@ export function MaintenanceVault({ properties = [], userProfile }) {
               {/* ACTION BAR (HIDDEN IN PRINT) */}
               <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-white/10 pb-4 print:hidden">
                 <div className="flex items-center gap-2 text-brand-gold font-bold uppercase text-xs tracking-wider">
-                  <span>🛡️</span>
+                  <ShieldCheck className="w-4 h-4 shrink-0" />
                   <span>Official Upkeep Document Ready</span>
                 </div>
 
@@ -495,17 +527,18 @@ export function MaintenanceVault({ properties = [], userProfile }) {
                       <option value="all">Portfolio (All Managed Properties)</option>
                       {properties.map((p) => (
                         <option key={p.id} value={p.id}>
-                          {formatPropertyAddress(p)}
+                          {formatPropertyOption(p)}
                         </option>
                       ))}
                     </select>
                   </div>
 
                   <button
+                    type="button"
                     onClick={handlePrintDossier}
-                    className="bg-brand-gold text-[#0A0A0A] font-heading font-bold uppercase tracking-wider text-xs px-5 py-2.5 rounded-lg hover:opacity-90 transition-all flex items-center gap-2 shadow-[0_0_15px_rgba(255,95,31,0.25)] cursor-pointer"
+                    className="bg-brand-gold text-[#0A0A0A] font-heading font-bold uppercase tracking-wider text-xs px-5 py-2.5 rounded-lg hover:opacity-90 transition-all flex items-center gap-2 shadow-md cursor-pointer"
                   >
-                    <span>🖨️</span>
+                    <Printer className="w-4 h-4 shrink-0" />
                     <span>Print / Save as PDF</span>
                   </button>
                   <button
@@ -558,7 +591,7 @@ export function MaintenanceVault({ properties = [], userProfile }) {
                     mailingStreet={dossierTargetProperty ? formatPropertyAddress(dossierTargetProperty) : 'Address on file'}
                     mailingCityStateZip={
                       dossierTargetProperty
-                        ? `${dossierTargetProperty.city || 'Rome'}, ${dossierTargetProperty.state || 'GA'} ${dossierTargetProperty.zip || ''}`.trim()
+                        ? formatPropertyCityStateZip(dossierTargetProperty)
                         : 'Rome, GA'
                     }
                     propertyDisplayAddress={propertyDisplayAddress}

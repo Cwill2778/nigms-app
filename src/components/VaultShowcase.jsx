@@ -125,8 +125,8 @@ function VaultShowcase() {
                   <Cpu className="w-3.5 h-3.5" />
                   <span>Asset Record</span>
                 </div>
-                <p className="text-white font-semibold">Rheem 50-Gal Water Heater</p>
-                <p className="text-[#CBD5E1] font-number mt-1">S/N: RH-88412-GA &bull; Checked</p>
+                <p className="text-white font-semibold">GE 30&quot; Electric Range &amp; Hood</p>
+                <p className="text-[#CBD5E1] font-number mt-1">Model: JB645RKSS &bull; Installed &amp; Logged</p>
               </div>
 
               <div className="bg-[#111111] border border-white/10 rounded-lg p-3">

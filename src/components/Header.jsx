@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Phone, LogOut, Menu, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { SITE_CONFIG } from '../config/site';
+import { signOutAndClearPortalState } from '../utils/authSession';
 import PwaInstallControl from './PwaInstallControl';
 import logo from '../assets/logo.png';
 
@@ -24,7 +25,7 @@ function Header({ onMenuOpenChange }) {
   }, []);
 
   const handleLogout = async () => {
-    await supabase.auth.signOut();
+    await signOutAndClearPortalState();
     closeMenu();
     navigate('/login');
   };
@@ -106,7 +107,7 @@ function Header({ onMenuOpenChange }) {
               )}
 
               <a
-                href="tel:7062378184"
+                href="tel:+17062378184"
                 className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/15 hover:border-brand-gold/50 text-xs font-number font-semibold text-white transition-colors whitespace-nowrap"
                 title="Call or Text 24/7"
               >
@@ -164,8 +165,8 @@ function Header({ onMenuOpenChange }) {
               onClick={closeMenu}
               className="min-h-[48px] flex items-center justify-between px-4 py-3 rounded-xl bg-[#0A0A0A]/60 border border-white/5 text-sm font-body font-bold tracking-widest text-white hover:text-brand-gold transition-colors uppercase"
             >
-              <span>Name Your Price</span>
-              <span className="text-[10px] text-[#CBD5E1]">Budget Estimator</span>
+              <span>Budget Estimator</span>
+              <span className="text-[10px] text-[#CBD5E1]">Set Your Target</span>
             </Link>
             <Link
               to="/services"

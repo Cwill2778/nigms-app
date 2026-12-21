@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
 import { getEffectiveHourlyRate, STANDARD_HOURLY_RATE } from '../../utils/pricing';
 import { formatPropertyOption } from '../../utils/propertyLabel';
+import { formatDisplayEmail, getRealEmail } from '../../utils/adminDisplay';
 
 const ITEM_GROUPS = [
   { id: 'plan', label: 'Maintenance Plan' },
@@ -183,7 +184,7 @@ export function ChargeClientModal({ customer: initialCustomer, customersList = [
             <h3 style={{ margin: 0 }}>Charge Client</h3>
             {activeCustomer && (
               <p style={{ margin: '2px 0 0', fontSize: '0.78rem', color: 'var(--text-sub)' }}>
-                {activeCustomer.first_name} {activeCustomer.last_name} ({activeCustomer.email})
+                {activeCustomer.first_name} {activeCustomer.last_name} ({formatDisplayEmail(activeCustomer.email)})
                 {legacyRateInfo.isGrandfathered && (
                   <span style={{ marginLeft: '8px', padding: '1px 6px', borderRadius: '4px', background: 'rgba(245,158,11,0.2)', color: '#fbbf24', border: '1px solid rgba(245,158,11,0.45)', fontWeight: 700, fontSize: '0.7rem' }}>
                     Legacy Rate: ${legacyRateInfo.rate.toFixed(2)}/hr
@@ -203,7 +204,7 @@ export function ChargeClientModal({ customer: initialCustomer, customersList = [
                 <option value="">Choose client...</option>
                 {customersList.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.first_name} {c.last_name} ({c.account_number || c.email})
+                    {c.first_name} {c.last_name} ({c.account_number || formatDisplayEmail(c.email)})
                   </option>
                 ))}
               </select>
@@ -488,9 +489,9 @@ export function ChargeClientModal({ customer: initialCustomer, customersList = [
                 >
                   <ExternalLink size={12} /> Open Link
                 </a>
-                {activeCustomer?.email && (
+                {getRealEmail(activeCustomer?.email) && (
                   <a
-                    href={`mailto:${activeCustomer.email}?subject=${encodeURIComponent('Invoice Payment Link — Nailed It Property Solutions')}&body=${encodeURIComponent(`Hello ${activeCustomer.first_name || 'Client'},\n\nPlease use this secure Stripe link to complete your payment:\n${resultLink}\n\nThank you,\nNailed It Property Solutions`)}`}
+                    href={`mailto:${getRealEmail(activeCustomer.email)}?subject=${encodeURIComponent('Invoice Payment Link — Nailed It Property Solutions')}&body=${encodeURIComponent(`Hello ${activeCustomer.first_name || 'Client'},\n\nPlease use this secure Stripe link to complete your payment:\n${resultLink}\n\nThank you,\nNailed It Property Solutions`)}`}
                     className="btn-sm"
                     style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', textDecoration: 'none' }}
                   >

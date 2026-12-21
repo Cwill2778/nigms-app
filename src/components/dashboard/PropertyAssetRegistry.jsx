@@ -3,7 +3,7 @@ import { Home, Wrench, Plus, Pencil, Trash2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 import { AuditBarcode } from './AuditBarcode';
-import { formatPropertyAddress } from '../../utils/propertyLabel';
+import { formatPropertyAddress, formatPropertyOption } from '../../utils/propertyLabel';
 import { formatDateSafe } from '../../utils/date';
 
 const EQUIPMENT_CATEGORIES = [
@@ -189,6 +189,9 @@ export function PropertyAssetRegistry({ properties = [], globalPropertyId }) {
   }
 
   const selectedProperty = properties.find((p) => p.id === selectedPropertyId) || properties[0];
+  const activeWarrantyCount = equipmentList.filter(
+    (e) => e.warranty_expiration && new Date(e.warranty_expiration) > new Date()
+  ).length;
 
   return (
     <div className="space-y-8">
@@ -210,11 +213,12 @@ export function PropertyAssetRegistry({ properties = [], globalPropertyId }) {
           <select
             value={selectedPropertyId}
             onChange={(e) => setSelectedPropertyId(e.target.value)}
+            aria-label="Select property for equipment catalog"
             className="bg-[#0A0A0A] border border-white/15 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:border-brand-gold"
           >
             {properties.map((p) => (
               <option key={p.id} value={p.id}>
-                {formatPropertyAddress(p)} ({p.city})
+                {formatPropertyOption(p, true)}
               </option>
             ))}
           </select>
@@ -238,8 +242,8 @@ export function PropertyAssetRegistry({ properties = [], globalPropertyId }) {
         </div>
         <div className="bg-[#0A0A0A] border border-white/10 p-5 rounded-xl">
           <p className="text-xs uppercase tracking-wider text-[#CBD5E1] font-bold mb-1">Active Manufacturer Warranties</p>
-          <p className="text-3xl font-number font-bold text-green-400">
-            {equipmentList.filter((e) => e.warranty_expiration && new Date(e.warranty_expiration) > new Date()).length}
+          <p className={`text-3xl font-number font-bold ${activeWarrantyCount > 0 ? 'text-green-400' : 'text-[#9CA3AF]'}`}>
+            {activeWarrantyCount}
           </p>
         </div>
         <div className="bg-[#0A0A0A] border border-white/10 p-5 rounded-xl">

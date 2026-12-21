@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, useMemo } from 'react';
 import { Wrench, Upload, X, AlertTriangle, Image as ImageIcon, Lock } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
-import { formatPropertyAddress } from '../../utils/propertyLabel';
+import { formatPropertyOption } from '../../utils/propertyLabel';
 import {
   formatFileSize,
   processPickedAttachments,
@@ -203,7 +203,7 @@ export function RequestRepairModal({
               >
                 {properties.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {formatPropertyAddress(p)} ({p.city})
+                    {formatPropertyOption(p, true)}
                   </option>
                 ))}
               </select>

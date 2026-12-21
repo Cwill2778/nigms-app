@@ -6,10 +6,37 @@ const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
 const VISITOR_KEY = 'nips_visitor_id';
 const SESSION_KEY = 'nips_analytics_session_id';
 const SESSION_START_KEY = 'nips_analytics_started_at';
+const SESSION_LAST_ACTIVITY_KEY = 'nips_analytics_last_activity';
+const SESSION_ACTIVE_MS_KEY = 'nips_analytics_active_ms';
+const STAFF_BYPASS_HINT_KEY = 'nips_analytics_staff_bypass';
+
+// Cap active session duration & idle gap at 30 minutes (1800s) so idle tabs never skew averages
+export const MAX_INACTIVITY_MS = 30 * 60 * 1000;
+export const MAX_SESSION_DURATION_SECONDS = 30 * 60;
+
+const IGNORED_SYSTEM_PREFIXES = ['/admin', '/.well-known', '/apple-app-site-association'];
+const IGNORED_SYSTEM_EXACT = new Set(['/robots.txt', '/sitemap.xml']);
+
+export const INTERNAL_PORTAL_CLICK_LABELS = new Set([
+  'command center',
+  'portal navigation menu',
+  'admin navigation menu',
+  'close navigation menu',
+  'sign out',
+  'log out',
+  'logout',
+  'admin',
+  'client portal',
+  'portal sections',
+  'view density',
+  'compact',
+  'comfortable',
+]);
 
 let eventQueue = [];
 let flushTimer = null;
 let isAdminBypass = false;
+let adminBypassResolved = false;
 let currentPagePath = null;
 let currentPageEnteredAt = Date.now();
 let reachedMilestones = new Set();
@@ -30,6 +57,19 @@ function safeStorageSet(storage, key, val) {
   }
 }
 
+function safeStorageRemove(storage, key) {
+  try {
+    storage.removeItem(key);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+// Synchronously honor prior staff-session hint on boot until async verification finishes
+if (typeof sessionStorage !== 'undefined' && safeStorageGet(sessionStorage, STAFF_BYPASS_HINT_KEY) === '1') {
+  isAdminBypass = true;
+}
+
 function getVisitorId() {
   let id = safeStorageGet(localStorage, VISITOR_KEY);
   if (!id) {
@@ -39,20 +79,51 @@ function getVisitorId() {
   return id;
 }
 
-function getSessionId() {
-  let id = safeStorageGet(sessionStorage, SESSION_KEY);
-  if (!id) {
-    id = crypto.randomUUID();
-    safeStorageSet(sessionStorage, SESSION_KEY, id);
-    safeStorageSet(sessionStorage, SESSION_START_KEY, String(Date.now()));
-  }
+function resetAnalyticsSession(now) {
+  const id = crypto.randomUUID();
+  safeStorageSet(sessionStorage, SESSION_KEY, id);
+  safeStorageSet(sessionStorage, SESSION_START_KEY, String(now));
+  safeStorageSet(sessionStorage, SESSION_LAST_ACTIVITY_KEY, String(now));
+  safeStorageSet(sessionStorage, SESSION_ACTIVE_MS_KEY, '0');
+  safeStorageSet(sessionStorage, 'nips_analytics_landing', window.location.pathname || '/');
   return id;
 }
 
+function touchSessionActivity() {
+  const now = Date.now();
+  let id = safeStorageGet(sessionStorage, SESSION_KEY);
+  const lastRaw = safeStorageGet(sessionStorage, SESSION_LAST_ACTIVITY_KEY);
+  const lastActivity = lastRaw ? Number(lastRaw) : 0;
+
+  if (!id || (lastActivity > 0 && now - lastActivity > MAX_INACTIVITY_MS)) {
+    id = resetAnalyticsSession(now);
+    return id;
+  }
+
+  const prevActive = Number(safeStorageGet(sessionStorage, SESSION_ACTIVE_MS_KEY) || 0);
+  const delta = lastActivity > 0 ? Math.max(0, Math.min(now - lastActivity, MAX_INACTIVITY_MS)) : 0;
+  const nextActive = Math.min(prevActive + delta, MAX_SESSION_DURATION_SECONDS * 1000);
+
+  safeStorageSet(sessionStorage, SESSION_ACTIVE_MS_KEY, String(nextActive));
+  safeStorageSet(sessionStorage, SESSION_LAST_ACTIVITY_KEY, String(now));
+  return id;
+}
+
+function getSessionId() {
+  return touchSessionActivity();
+}
+
 function getSessionDurationSeconds() {
-  const raw = safeStorageGet(sessionStorage, SESSION_START_KEY);
-  const start = raw ? Number(raw) : Date.now();
-  return Math.max(0, Math.round((Date.now() - start) / 1000));
+  const now = Date.now();
+  const lastRaw = safeStorageGet(sessionStorage, SESSION_LAST_ACTIVITY_KEY);
+  const lastActivity = lastRaw ? Number(lastRaw) : now;
+  const idleDelta = Math.max(0, now - lastActivity);
+
+  // If the tab sat idle longer than 30 min, freeze duration at recorded active time
+  const storedActiveMs = Number(safeStorageGet(sessionStorage, SESSION_ACTIVE_MS_KEY) || 0);
+  const extraMs = idleDelta <= MAX_INACTIVITY_MS ? idleDelta : 0;
+  const totalSeconds = Math.round((storedActiveMs + extraMs) / 1000);
+  return Math.max(0, Math.min(MAX_SESSION_DURATION_SECONDS, totalSeconds));
 }
 
 function detectDeviceType() {
@@ -91,7 +162,7 @@ function getSessionPayload(exitPath) {
   const params = new URLSearchParams(window.location.search);
   const landingKey = 'nips_analytics_landing';
   let landing = safeStorageGet(sessionStorage, landingKey);
-  if (!landing) {
+  if (!landing || isIgnoredAnalyticsPath(landing)) {
     landing = window.location.pathname || '/';
     safeStorageSet(sessionStorage, landingKey, landing);
   }
@@ -113,45 +184,136 @@ function getSessionPayload(exitPath) {
   };
 }
 
+export function isIgnoredAnalyticsPath(path) {
+  const lower = String(path || '').trim().toLowerCase();
+  if (!lower) return true;
+  if (IGNORED_SYSTEM_EXACT.has(lower)) return true;
+  if (IGNORED_SYSTEM_PREFIXES.some((prefix) => lower.startsWith(prefix))) return true;
+  return false;
+}
+
+export function isInternalPortalClick(label, href = '', pagePath = '') {
+  const normLabel = String(label || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const normHref = String(href || '').trim().toLowerCase();
+  const normPath = String(pagePath || '').trim().toLowerCase();
+
+  if (normPath.startsWith('/admin') || normPath.startsWith('/dashboard')) return true;
+  if (normHref.startsWith('/admin')) return true;
+  if (INTERNAL_PORTAL_CLICK_LABELS.has(normLabel)) return true;
+  if (
+    normLabel.includes('portal navigation') ||
+    normLabel.includes('admin navigation') ||
+    normLabel.includes('command center') ||
+    normLabel === 'sign out' ||
+    normLabel === 'log out'
+  ) {
+    return true;
+  }
+  return false;
+}
+
+export function truncateInteractionLabel(raw, maxLen = 60) {
+  const cleaned = String(raw || '').replace(/\s+/g, ' ').trim();
+  if (!cleaned) return '';
+  if (cleaned.length <= maxLen) return cleaned;
+  const sliced = cleaned.slice(0, maxLen - 1);
+  const lastSpace = sliced.lastIndexOf(' ');
+  const cut = lastSpace >= Math.floor(maxLen * 0.55) ? sliced.slice(0, lastSpace) : sliced;
+  return `${cut.trimEnd()}…`;
+}
+
+function extractReadableText(el) {
+  if (!el) return '';
+  if (typeof document !== 'undefined' && typeof document.createTreeWalker === 'function') {
+    const parts = [];
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        const parent = node.parentElement;
+        if (!parent) return NodeFilter.FILTER_REJECT;
+        const tag = parent.tagName?.toUpperCase();
+        if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'SVG' || tag === 'NOSCRIPT') {
+          return NodeFilter.FILTER_REJECT;
+        }
+        if (parent.closest?.('[aria-hidden="true"], svg, .sr-only')) {
+          return NodeFilter.FILTER_REJECT;
+        }
+        const txt = (node.nodeValue || '').replace(/\s+/g, ' ').trim();
+        return txt ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+      },
+    });
+    let current = walker.nextNode();
+    while (current) {
+      const txt = (current.nodeValue || '').replace(/\s+/g, ' ').trim();
+      if (txt) parts.push(txt);
+      current = walker.nextNode();
+    }
+    if (parts.length > 0) {
+      return parts.join(' ').replace(/\s+/g, ' ').trim();
+    }
+  }
+  return (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+}
+
 export async function refreshAdminTrackingBypass() {
   try {
     const { data: { session } } = await supabase.auth.getSession();
     if (!session?.user) {
       isAdminBypass = false;
+      adminBypassResolved = true;
+      safeStorageRemove(sessionStorage, STAFF_BYPASS_HINT_KEY);
+      if (eventQueue.length > 0) flushAnalytics(false);
       return false;
     }
-    const { data } = await supabase
+
+    const { data, error } = await supabase
       .from('admin_profiles')
-      .select('id')
+      .select('id, is_active')
       .eq('user_id', session.user.id)
       .maybeSingle();
-    isAdminBypass = Boolean(data);
+
+    const isStaff = !error && Boolean(data);
+    isAdminBypass = isStaff;
+    adminBypassResolved = true;
+
     if (isAdminBypass) {
+      safeStorageSet(sessionStorage, STAFF_BYPASS_HINT_KEY, '1');
       eventQueue = [];
+      if (flushTimer) {
+        clearTimeout(flushTimer);
+        flushTimer = null;
+      }
+    } else {
+      safeStorageRemove(sessionStorage, STAFF_BYPASS_HINT_KEY);
+      if (eventQueue.length > 0) flushAnalytics(false);
     }
     return isAdminBypass;
   } catch {
-    return false;
+    adminBypassResolved = true;
+    return isAdminBypass;
   }
 }
 
-const IGNORED_SYSTEM_PREFIXES = ['/admin', '/.well-known', '/apple-app-site-association'];
-const IGNORED_SYSTEM_EXACT = new Set(['/robots.txt', '/sitemap.xml']);
-
 function shouldSkipTracking(pathOverride) {
   const path = (pathOverride ?? window.location.pathname ?? '').toLowerCase();
-  if (!path || IGNORED_SYSTEM_EXACT.has(path)) return true;
-  if (IGNORED_SYSTEM_PREFIXES.some((prefix) => path.startsWith(prefix))) return true;
+  if (isIgnoredAnalyticsPath(path)) return true;
   if (isAdminBypass) return true;
   if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return true;
   return false;
 }
 
 export function flushAnalytics(useKeepalive = false) {
-  if (shouldSkipTracking() || eventQueue.length === 0) return;
+  if (!adminBypassResolved || shouldSkipTracking() || eventQueue.length === 0) return;
 
-  const batch = eventQueue.splice(0, eventQueue.length);
+  const batch = eventQueue
+    .splice(0, eventQueue.length)
+    .filter((ev) => !isIgnoredAnalyticsPath(ev.page_path));
+
+  if (batch.length === 0) return;
+
   const sessionPayload = getSessionPayload(currentPagePath || window.location.pathname);
+  if (isIgnoredAnalyticsPath(sessionPayload.landing_page) || isIgnoredAnalyticsPath(sessionPayload.exit_page)) {
+    return;
+  }
 
   fetch(`${SUPABASE_URL}/rest/v1/rpc/record_site_analytics`, {
     method: 'POST',
@@ -172,7 +334,10 @@ export function flushAnalytics(useKeepalive = false) {
 
 function enqueueEvent(ev) {
   if (shouldSkipTracking(ev.page_path)) return;
+  touchSessionActivity();
   eventQueue.push(ev);
+
+  if (!adminBypassResolved) return;
 
   if (eventQueue.length >= 10) {
     flushAnalytics(false);
@@ -190,7 +355,8 @@ function enqueueEvent(ev) {
 export function trackPageChange(nextPath) {
   const now = Date.now();
   if (currentPagePath && currentPagePath !== nextPath && !shouldSkipTracking(currentPagePath)) {
-    const dwell = Math.max(0, Math.round((now - currentPageEnteredAt) / 1000));
+    const rawDwell = Math.max(0, Math.round((now - currentPageEnteredAt) / 1000));
+    const dwell = Math.min(MAX_SESSION_DURATION_SECONDS, rawDwell);
     enqueueEvent({
       event_type: 'page_exit',
       page_path: currentPagePath,
@@ -211,17 +377,24 @@ export function trackPageChange(nextPath) {
 }
 
 export function trackClickElement(el) {
-  if (!el || shouldSkipTracking()) return;
-  const label =
+  const path = window.location.pathname || '/';
+  if (!el || shouldSkipTracking(path)) return;
+  if (el.closest?.('.admin, .admin-shell, [data-analytics-ignore="true"]')) return;
+
+  const rawLabel =
     el.getAttribute('data-track') ||
     el.getAttribute('aria-label') ||
-    (el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 80) ||
+    extractReadableText(el) ||
     el.tagName.toLowerCase();
+
+  const label = truncateInteractionLabel(rawLabel, 60);
   const href = el.getAttribute('href') || null;
+
+  if (!label || isInternalPortalClick(label, href || '', path)) return;
 
   enqueueEvent({
     event_type: 'click',
-    page_path: window.location.pathname || '/',
+    page_path: path,
     element_label: label,
     target_href: href,
   });
@@ -250,13 +423,14 @@ export function trackFormEvent(eventType, label) {
   enqueueEvent({
     event_type: eventType,
     page_path: window.location.pathname || '/',
-    element_label: label,
+    element_label: truncateInteractionLabel(label, 60),
   });
 }
 
 export function handlePageHideOrHidden() {
   if (!currentPagePath || shouldSkipTracking(currentPagePath)) return;
-  const dwell = Math.max(0, Math.round((Date.now() - currentPageEnteredAt) / 1000));
+  const rawDwell = Math.max(0, Math.round((Date.now() - currentPageEnteredAt) / 1000));
+  const dwell = Math.min(MAX_SESSION_DURATION_SECONDS, rawDwell);
   enqueueEvent({
     event_type: 'page_exit',
     page_path: currentPagePath,

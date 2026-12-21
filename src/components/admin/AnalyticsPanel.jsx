@@ -1,6 +1,12 @@
 import { useState, useEffect, useCallback } from 'react';
 import { BarChart2, Users, Clock, LogOut, MousePointerClick, Smartphone, Globe, RefreshCw } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import {
+  MAX_SESSION_DURATION_SECONDS,
+  isIgnoredAnalyticsPath,
+  isInternalPortalClick,
+  truncateInteractionLabel,
+} from '../../lib/analytics';
 
 const RANGES = [
   { id: 'today', label: 'Today' },
@@ -8,14 +14,22 @@ const RANGES = [
   { id: '30d', label: 'Last 30 Days' },
 ];
 
-const IGNORED_EXACT_PATHS = new Set(['/robots.txt', '/sitemap.xml']);
-const IGNORED_PREFIXES = ['/.well-known', '/apple-app-site-association'];
-
 function isIgnoredProbePath(path) {
   if (!path) return false;
-  const lower = path.toLowerCase();
-  if (IGNORED_EXACT_PATHS.has(lower)) return true;
-  return IGNORED_PREFIXES.some((prefix) => lower.startsWith(prefix));
+  return isIgnoredAnalyticsPath(path);
+}
+
+function capDurationSeconds(seconds) {
+  return Math.max(0, Math.min(MAX_SESSION_DURATION_SECONDS, Math.round(seconds || 0)));
+}
+
+function formatCleanClickLabel(rawLabel) {
+  const normalized = String(rawLabel || '')
+    // Separate accidentally glued adjacent text nodes from historical clicks (e.g. "CallNow" -> "Call Now")
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return truncateInteractionLabel(normalized || 'Unnamed click', 60);
 }
 
 function formatDuration(seconds) {
@@ -81,18 +95,36 @@ export function AnalyticsPanel() {
     return () => { active = false; };
   }, [fetchAnalytics]);
 
-  // Summary metrics
-  const uniqueVisitors = new Set(sessions.map((s) => s.visitor_id)).size;
-  const totalSessions = sessions.length;
+  // Exclude any historical /admin or probe sessions from visitor metrics
+  const filteredSessions = sessions.filter((s) => {
+    const landing = (s.landing_page || '').toLowerCase();
+    const exit = (s.exit_page || '').toLowerCase();
+    if (landing.startsWith('/admin') || exit.startsWith('/admin')) return false;
+    if (isIgnoredProbePath(landing) && isIgnoredProbePath(exit)) return false;
+    return true;
+  });
+
+  // Exclude /admin events and internal portal UI clicks from visitor metrics
+  const filteredEvents = events.filter((e) => {
+    if (isIgnoredProbePath(e.page_path)) return false;
+    if (e.event_type === 'click' && isInternalPortalClick(e.element_label, e.target_href, e.page_path)) {
+      return false;
+    }
+    return true;
+  });
+
+  // Summary metrics (capped at 30-min inactivity ceiling per session)
+  const uniqueVisitors = new Set(filteredSessions.map((s) => s.visitor_id)).size;
+  const totalSessions = filteredSessions.length;
   const avgDuration = totalSessions > 0
-    ? sessions.reduce((sum, s) => sum + (s.duration_seconds || 0), 0) / totalSessions
+    ? filteredSessions.reduce((sum, s) => sum + capDurationSeconds(s.duration_seconds), 0) / totalSessions
     : 0;
-  const bounceCount = sessions.filter((s) => (s.page_count || 1) <= 1).length;
+  const bounceCount = filteredSessions.filter((s) => (s.page_count || 1) <= 1).length;
   const bounceRate = totalSessions > 0 ? Math.round((bounceCount / totalSessions) * 100) : 0;
 
   // Exit counts from sessions
   const exitMap = {};
-  sessions.forEach((s) => {
+  filteredSessions.forEach((s) => {
     const p = s.exit_page || '/';
     if (isIgnoredProbePath(p)) return;
     exitMap[p] = (exitMap[p] || 0) + 1;
@@ -101,41 +133,42 @@ export function AnalyticsPanel() {
 
   // Traffic sources
   const sourceMap = {};
-  sessions.forEach((s) => {
+  filteredSessions.forEach((s) => {
     const key = normalizeSource(s);
     if (!sourceMap[key]) sourceMap[key] = { source: key, visits: 0, totalDuration: 0 };
     sourceMap[key].visits += 1;
-    sourceMap[key].totalDuration += s.duration_seconds || 0;
+    sourceMap[key].totalDuration += capDurationSeconds(s.duration_seconds);
   });
   const trafficSources = Object.values(sourceMap).sort((a, b) => b.visits - a.visits);
 
   // Device breakdown
   const deviceCounts = { mobile: 0, tablet: 0, desktop: 0 };
-  sessions.forEach((s) => {
+  filteredSessions.forEach((s) => {
     const d = deviceCounts[s.device_type] !== undefined ? s.device_type : 'desktop';
     deviceCounts[d] += 1;
   });
 
-  // Top clicks
+  // Top clicks (cleanly space-separated and truncated)
   const clickMap = {};
-  events.filter((e) => e.event_type === 'click').forEach((e) => {
-    const label = e.element_label || e.target_href || 'Unnamed click';
+  filteredEvents.filter((e) => e.event_type === 'click').forEach((e) => {
+    const rawLabel = e.element_label || e.target_href || 'Unnamed click';
+    const label = formatCleanClickLabel(rawLabel);
     const key = `${label}__${e.target_href || ''}`;
-    if (!clickMap[key]) clickMap[key] = { label, href: e.target_href, count: 0 };
+    if (!clickMap[key]) clickMap[key] = { label, fullLabel: rawLabel, href: e.target_href, count: 0 };
     clickMap[key].count += 1;
   });
   const topClicks = Object.values(clickMap).sort((a, b) => b.count - a.count).slice(0, 15);
 
   // Page performance & drop-off
   const pageMap = {};
-  events.forEach((e) => {
+  filteredEvents.forEach((e) => {
     const p = e.page_path || '/';
     if (isIgnoredProbePath(p)) return;
     if (!pageMap[p]) pageMap[p] = { path: p, views: 0, dwellSum: 0, dwellCount: 0, exits: exitMap[p] || 0 };
     if (e.event_type === 'page_view') {
       pageMap[p].views += 1;
     } else if (e.event_type === 'page_exit' && typeof e.dwell_seconds === 'number') {
-      pageMap[p].dwellSum += e.dwell_seconds;
+      pageMap[p].dwellSum += capDurationSeconds(e.dwell_seconds);
       pageMap[p].dwellCount += 1;
     }
   });
@@ -160,7 +193,7 @@ export function AnalyticsPanel() {
             <span>First-Party Visitor Analytics</span>
           </h2>
           <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--admin-text-sub)' }}>
-            Traffic sources, engagement, clicks, devices, and drop-off pages (excludes /admin and logged-in admins).
+            Traffic sources, engagement, clicks, devices, and drop-off pages (30-min inactivity cap; excludes /admin, staff, and internal portal UI).
           </p>
         </div>
 
@@ -324,7 +357,9 @@ export function AnalyticsPanel() {
               <tbody>
                 {topClicks.map((c, idx) => (
                   <tr key={`${c.label}-${idx}`}>
-                    <td style={{ fontWeight: 600 }}>{c.label}</td>
+                    <td style={{ fontWeight: 600, maxWidth: '340px' }} title={c.fullLabel || c.label}>
+                      {c.label}
+                    </td>
                     <td style={{ fontSize: '0.8rem', color: 'var(--admin-text-sub)' }}>{c.href || '—'}</td>
                     <td style={{ fontWeight: 700, color: 'var(--admin-accent)' }}>{c.count}</td>
                   </tr>

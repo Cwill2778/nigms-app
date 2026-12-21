@@ -5,6 +5,8 @@ import { Toaster } from 'sonner';
 import ScrollToTop from './components/ScrollToTop';
 import Layout from './components/Layout';
 import RouteErrorBoundary from './components/RouteErrorBoundary';
+import { RequireAdmin } from './components/auth/RequireAdmin';
+import { RequireClient } from './components/auth/RequireClient';
 import { useSiteAnalytics } from './hooks/useSiteAnalytics';
 
 function AnalyticsTracker() {
@@ -59,7 +61,7 @@ function App() {
       <BrowserRouter>
         <AnalyticsTracker />
         <ScrollToTop />
-        <Toaster position="top-center" richColors />
+        <Toaster position="top-right" offset={68} mobileOffset={68} richColors />
         <Suspense fallback={<RouteFallback />}>
         <Routes>
           <Route path="/" element={<Layout />}>
@@ -103,7 +105,9 @@ function App() {
             path="dashboard/*"
             element={
               <RouteErrorBoundary title="Dashboard Error">
-                <Dashboard />
+                <RequireClient>
+                  <Dashboard />
+                </RequireClient>
               </RouteErrorBoundary>
             }
           />
@@ -111,7 +115,9 @@ function App() {
             path="admin/*"
             element={
               <RouteErrorBoundary title="Admin Portal Error">
-                <Admin />
+                <RequireAdmin>
+                  <Admin />
+                </RequireAdmin>
               </RouteErrorBoundary>
             }
           />

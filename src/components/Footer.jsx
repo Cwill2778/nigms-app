@@ -117,7 +117,7 @@ function Footer() {
                 href={SITE_CONFIG.socialLinks.linkedin}
                 target="_blank"
                 rel="noopener noreferrer"
-                aria-label="LinkedIn Company & Careers Profile"
+                aria-label="Follow Nailed It Property Solutions on LinkedIn"
                 title="LinkedIn"
                 className="w-9 h-9 rounded-full border border-brand-gold flex items-center justify-center text-brand-gold hover:bg-brand-gold hover:text-[#0A0A0A] transition-colors"
               >

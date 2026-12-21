@@ -1,5 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { Trash2, AlertTriangle } from 'lucide-react';
+import { toast } from 'sonner';
 import { supabase } from '../lib/supabase';
 import { getEasternDateISO } from '../utils/date';
 import { UpcomingPmDuePanel } from '../components/admin/UpcomingPmDuePanel';
@@ -7,6 +9,7 @@ import { formatPropertyAddress, formatPropertyOption } from '../utils/propertyLa
 import { sanitizeAndWatermarkImage } from '../utils/imageSanitizer';
 import { resolveUploadContentType } from '../utils/photoAttachments';
 import { resolveSignedUrl } from '../lib/storageUrls';
+import { formatTitleCase } from '../utils/adminDisplay';
 
 const CATEGORIES = ['hvac', 'plumbing', 'electrical', 'structural', 'appliance', 'exterior', 'roofing', 'flooring', 'other'];
 const CONDITIONS = ['good', 'fair', 'poor', 'failed', 'unknown'];
@@ -24,6 +27,8 @@ export function AssetsPanel({ currentAdmin = null }) {
   const [dueOnly, setDueOnly] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [docFile, setDocFile] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [form, setForm] = useState({
     property_id: '', customer_id: '', category: 'hvac', name: '', model: '',
     serial_number: '', condition: 'unknown', install_date: '', warranty_expiry: '',
@@ -112,11 +117,21 @@ export function AssetsPanel({ currentAdmin = null }) {
     fetchAssets();
   }
 
-  async function handleDelete(id) {
-    if (!confirm('Delete this asset?')) return;
-    await supabase.from('assets').delete().eq('id', id);
-    fetchAssets();
-    if (selected?.id === id) { setView('list'); setSelected(null); }
+  async function confirmDeleteAsset() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      const { error } = await supabase.from('assets').delete().eq('id', deleteTarget.id);
+      if (error) throw error;
+      toast.success(`Deleted asset "${deleteTarget.name}".`);
+      fetchAssets();
+      if (selected?.id === deleteTarget.id) { setView('list'); setSelected(null); }
+      setDeleteTarget(null);
+    } catch (err) {
+      toast.error(err?.message || 'Could not delete asset.');
+    } finally {
+      setDeleting(false);
+    }
   }
 
   function resetForm() {
@@ -182,14 +197,14 @@ export function AssetsPanel({ currentAdmin = null }) {
             <div>
               <label>Category *</label>
               <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
-                {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                {CATEGORIES.map((c) => <option key={c} value={c}>{c === 'hvac' ? 'HVAC' : formatTitleCase(c)}</option>)}
               </select>
             </div>
             <div><label>Name *</label><input type="text" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required placeholder="e.g. Downstairs Heat Pump" /></div>
             <div>
               <label>Condition</label>
               <select value={form.condition} onChange={(e) => setForm({ ...form, condition: e.target.value })}>
-                {CONDITIONS.map((c) => <option key={c} value={c}>{c}</option>)}
+                {CONDITIONS.map((c) => <option key={c} value={c}>{formatTitleCase(c)}</option>)}
               </select>
             </div>
           </div>
@@ -217,7 +232,14 @@ export function AssetsPanel({ currentAdmin = null }) {
   return (
     <>
       <div className="customers-header">
-        <h2>Assets ({filtered.length})</h2>
+        <h2 style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+          <span>Assets</span>
+          {loading ? (
+            <span className="inline-block h-5 w-10 rounded bg-white/10 animate-pulse align-middle" aria-label="Loading count" />
+          ) : (
+            <span>({filtered.length})</span>
+          )}
+        </h2>
         <button className="cta-button" style={{ padding: '8px 16px', fontSize: '0.8rem' }} onClick={() => { resetForm(); setView('add'); }}>+ Add Asset</button>
       </div>
 
@@ -234,11 +256,11 @@ export function AssetsPanel({ currentAdmin = null }) {
         <input type="text" placeholder="Search name or address..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="customers-search" />
         <select value={filterCategory} onChange={(e) => setFilterCategory(e.target.value)} className="customers-filter-select">
           <option value="all">All Categories</option>
-          {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+          {CATEGORIES.map((c) => <option key={c} value={c}>{c === 'hvac' ? 'HVAC' : formatTitleCase(c)}</option>)}
         </select>
         <select value={filterCondition} onChange={(e) => setFilterCondition(e.target.value)} className="customers-filter-select">
           <option value="all">All Conditions</option>
-          {CONDITIONS.map((c) => <option key={c} value={c}>{c}</option>)}
+          {CONDITIONS.map((c) => <option key={c} value={c}>{formatTitleCase(c)}</option>)}
         </select>
         <button
           type="button"
@@ -262,13 +284,13 @@ export function AssetsPanel({ currentAdmin = null }) {
             {filtered.map((a) => (
               <tr key={a.id}>
                 <td style={{ fontWeight: 600 }}>{a.name}</td>
-                <td>{a.category}</td>
+                <td>{a.category === 'hvac' ? 'HVAC' : formatTitleCase(a.category)}</td>
                 <td>
                   {a.properties?.property_code && (
                     <div style={{ marginBottom: '2px' }}>
                       <Link
                         to={`/admin/properties/${encodeURIComponent(a.properties.id || a.property_id)}`}
-                        className="font-mono text-[11px] font-bold tracking-wider px-1.5 py-0.5 rounded bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/35 hover:bg-[#D4AF37]/25 no-underline"
+                        className="inline-block font-mono text-[11px] font-bold tracking-wider px-1.5 py-0.5 rounded bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/35 hover:bg-[#D4AF37]/25 no-underline whitespace-nowrap"
                       >
                         {a.properties.property_code}
                       </Link>
@@ -276,19 +298,56 @@ export function AssetsPanel({ currentAdmin = null }) {
                   )}
                   <span>{a.properties ? formatPropertyAddress(a.properties) : '—'}</span>
                 </td>
-                <td><span className="customer-badge" style={{ background: CONDITION_COLORS[a.condition] }}>{a.condition}</span></td>
-                <td style={{ color: isOverdue(a.next_service_due) ? '#f44336' : isDueSoon(a.next_service_due) ? '#ff9800' : 'var(--text-sub)', fontWeight: isOverdue(a.next_service_due) ? 700 : 400 }}>
+                <td><span className="customer-badge" style={{ background: CONDITION_COLORS[a.condition] }}>{formatTitleCase(a.condition)}</span></td>
+                <td style={{ color: isOverdue(a.next_service_due) ? '#f44336' : isDueSoon(a.next_service_due) ? '#ff9800' : 'var(--text-sub)', fontWeight: isOverdue(a.next_service_due) ? 700 : 400, whiteSpace: 'nowrap' }}>
                   {a.next_service_due || '—'}
                   {isOverdue(a.next_service_due) && ' ⚠️'}
                 </td>
                 <td>
-                  <button className="btn-sm btn-sm--success" onClick={() => markServiced(a.id)}>Serviced</button>
-                  <button className="btn-sm btn-sm--danger" onClick={() => handleDelete(a.id)}>×</button>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <button type="button" className="btn-sm btn-sm--success" onClick={() => markServiced(a.id)}>Serviced</button>
+                    <span style={{ width: '1px', height: '18px', background: 'rgba(255,255,255,0.12)' }} aria-hidden="true" />
+                    <button
+                      type="button"
+                      className="btn-sm btn-sm--danger"
+                      onClick={() => setDeleteTarget(a)}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                      aria-label={`Delete ${a.name}`}
+                    >
+                      <Trash2 size={12} /> Delete
+                    </button>
+                  </div>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
+        </div>
+      )}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-[320] bg-black/80 flex items-center justify-center p-4">
+          <div className="bg-[#111111] border border-red-500/40 rounded-2xl max-w-[440px] w-full p-5 sm:p-6 text-white shadow-2xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-red-500/15 border border-red-500/40 flex items-center justify-center text-red-400 shrink-0">
+                <AlertTriangle size={18} />
+              </div>
+              <div>
+                <h3 className="m-0 text-base font-bold text-white">Delete Asset?</h3>
+                <p className="m-0 mt-1 text-xs text-neutral-300 leading-relaxed">
+                  Are you sure you want to permanently delete <strong>{deleteTarget.name}</strong>
+                  {deleteTarget.properties ? ` (${formatPropertyAddress(deleteTarget.properties)})` : ''}? This cannot be undone.
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-white/10">
+              <button type="button" className="btn-sm" disabled={deleting} onClick={() => setDeleteTarget(null)}>
+                Cancel
+              </button>
+              <button type="button" className="btn-sm btn-sm--danger" disabled={deleting} onClick={confirmDeleteAsset}>
+                {deleting ? 'Deleting...' : 'Confirm Delete'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </>

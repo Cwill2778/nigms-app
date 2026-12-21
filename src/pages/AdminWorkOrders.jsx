@@ -8,6 +8,8 @@ import { WorkOrderFieldSheet } from '../components/admin/WorkOrderFieldSheet';
 import { UpcomingPmDuePanel } from '../components/admin/UpcomingPmDuePanel';
 import { formatPropertyAddress, formatPropertyOption } from '../utils/propertyLabel';
 import { maskCompletedAccessNotes } from '../utils/accessMasking';
+import { getEasternDateISO } from '../utils/date';
+import { formatHours, formatTitleCase } from '../utils/adminDisplay';
 
 const STATUS_COLORS = { pending: '#ff8a00', scheduled: '#2196f3', in_progress: '#9c27b0', completed: '#4caf50', cancelled: '#999', on_hold: '#ff9800' };
 const PRIORITY_COLORS = { routine: '#4caf50', important: '#2196f3', urgent: '#ff9800', emergency: '#f44336' };
@@ -22,6 +24,7 @@ export function WorkOrdersPanel({ currentAdmin = null }) {
   const [customers, setCustomers] = useState([]);
   const [properties, setProperties] = useState([]);
   const [technicians, setTechnicians] = useState(['Charles']);
+  const [techProfiles, setTechProfiles] = useState([]);
   const [view, setView] = useState('list');
   const [layoutMode, setLayoutMode] = useState('list'); // list | schedule
   const [selected, setSelected] = useState(null);
@@ -39,9 +42,28 @@ export function WorkOrdersPanel({ currentAdmin = null }) {
   });
 
   useEffect(() => {
-    fetchOrders();
-    fetchCustomers();
-    fetchTechnicians();
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active) return;
+      fetchOrders();
+      fetchCustomers();
+      fetchTechnicians();
+    });
+
+    const channel = supabase
+      .channel('admin-dispatch-sync')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'work_orders' }, () => {
+        if (active) fetchOrders();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'tech_presence' }, () => {
+        if (active) fetchOrders();
+      })
+      .subscribe();
+
+    return () => {
+      active = false;
+      supabase.removeChannel(channel);
+    };
   }, []);
 
   async function fetchOrders() {
@@ -93,9 +115,14 @@ export function WorkOrdersPanel({ currentAdmin = null }) {
   }
 
   async function fetchTechnicians() {
-    const { data } = await supabase.from('admin_profiles').select('first_name, last_name').order('first_name');
+    const { data } = await supabase
+      .from('admin_profiles')
+      .select('id, first_name, last_name, is_active')
+      .order('first_name');
     if (data && data.length > 0) {
-      const names = data.map((t) => `${t.first_name}${t.last_name ? ' ' + t.last_name : ''}`);
+      const activeStaff = data.filter((t) => t.is_active !== false);
+      setTechProfiles(activeStaff);
+      const names = activeStaff.map((t) => `${t.first_name}${t.last_name ? ' ' + t.last_name : ''}`.trim()).filter(Boolean);
       if (!names.some((n) => n.toLowerCase().includes('charles'))) {
         names.unshift('Charles');
       }
@@ -130,8 +157,8 @@ export function WorkOrdersPanel({ currentAdmin = null }) {
 
   async function updateField(id, updates) {
     const nextUpdates = { ...updates };
+    const targetOrder = selected?.id === id ? selected : orders.find((o) => o.id === id);
     if (String(nextUpdates.status || '').toLowerCase() === 'completed') {
-      const targetOrder = (selected?.id === id ? selected : orders.find((o) => o.id === id));
       if (targetOrder?.description) {
         nextUpdates.description = maskCompletedAccessNotes(targetOrder.description, 'completed');
       }
@@ -140,6 +167,52 @@ export function WorkOrdersPanel({ currentAdmin = null }) {
       }
     }
     await supabase.from('work_orders').update(nextUpdates).eq('id', id);
+
+    // Keep Live Ops tech_presence.active_work_order_id synchronized with Dispatch assignee/status changes
+    const nextStatus = nextUpdates.status ?? targetOrder?.status;
+    const nextAssignee =
+      nextUpdates.assigned_technician !== undefined
+        ? nextUpdates.assigned_technician
+        : targetOrder?.assigned_technician;
+
+    if (nextUpdates.status !== undefined || nextUpdates.assigned_technician !== undefined) {
+      const normalizedStatus = String(nextStatus || '').toLowerCase();
+      if (normalizedStatus === 'completed' || normalizedStatus === 'cancelled') {
+        await supabase
+          .from('tech_presence')
+          .update({ active_work_order_id: null, updated_at: new Date().toISOString() })
+          .eq('active_work_order_id', id);
+      } else if (nextUpdates.assigned_technician !== undefined || normalizedStatus === 'in_progress') {
+        const assigneeNorm = (nextAssignee || '').trim().toLowerCase();
+        const matchedTech = techProfiles.find((tp) => {
+          const full = `${tp.first_name || ''} ${tp.last_name || ''}`.trim().toLowerCase();
+          const first = (tp.first_name || '').trim().toLowerCase();
+          return assigneeNorm && (full === assigneeNorm || (first && first === assigneeNorm));
+        });
+
+        // Clear any other technician's active_work_order_id pointing to this reassigned job
+        if (matchedTech?.id) {
+          await supabase
+            .from('tech_presence')
+            .update({ active_work_order_id: null, updated_at: new Date().toISOString() })
+            .eq('active_work_order_id', id)
+            .neq('tech_id', matchedTech.id);
+
+          if (normalizedStatus === 'in_progress') {
+            await supabase
+              .from('tech_presence')
+              .update({ active_work_order_id: id, updated_at: new Date().toISOString() })
+              .eq('tech_id', matchedTech.id);
+          }
+        } else if (nextUpdates.assigned_technician === '') {
+          await supabase
+            .from('tech_presence')
+            .update({ active_work_order_id: null, updated_at: new Date().toISOString() })
+            .eq('active_work_order_id', id);
+        }
+      }
+    }
+
     fetchOrders();
     if (selected && selected.id === id) {
       setSelected((prev) => ({ ...prev, ...nextUpdates }));
@@ -177,6 +250,10 @@ export function WorkOrdersPanel({ currentAdmin = null }) {
     setSavingDetails(false);
   }
 
+  const todayIso = getEasternDateISO();
+  const isWorkOrderOverdue = (wo) =>
+    wo?.status === 'in_progress' && Boolean(wo?.scheduled_date) && String(wo.scheduled_date).slice(0, 10) < todayIso;
+
   const zones = Array.from(new Set([...SERVICE_ZONES.map((z) => z.name), ...orders.map((o) => o.properties?.zone).filter(Boolean)]));
 
   const filtered = orders.filter((o) => {
@@ -190,7 +267,14 @@ export function WorkOrdersPanel({ currentAdmin = null }) {
     <div style={{ position: 'relative', minHeight: '100%' }}>
       <div style={{ width: '100%', display: 'flex', flexDirection: 'column' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '12px' }}>
-          <h2 style={{ margin: 0 }}>Work Orders ({filtered.length})</h2>
+          <h2 style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+            <span>Work Orders</span>
+            {loading ? (
+              <span className="inline-block h-5 w-10 rounded bg-white/10 animate-pulse align-middle" aria-label="Loading count" />
+            ) : (
+              <span>({filtered.length})</span>
+            )}
+          </h2>
           <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
             <button
               type="button"
@@ -217,11 +301,11 @@ export function WorkOrdersPanel({ currentAdmin = null }) {
         <div style={{ display: 'flex', gap: '12px', marginBottom: '20px', flexWrap: 'wrap' }}>
           <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} style={{ padding: '8px', borderRadius: '4px', border: '1px solid var(--admin-border)', background: 'var(--admin-panel)', color: 'var(--admin-text)' }}>
             <option value="all">All Statuses</option>
-            {STATUSES.map((s) => <option key={s} value={s}>{s.replace('_', ' ')}</option>)}
+            {STATUSES.map((s) => <option key={s} value={s}>{formatTitleCase(s)}</option>)}
           </select>
           <select value={filterPriority} onChange={(e) => setFilterPriority(e.target.value)} style={{ padding: '8px', borderRadius: '4px', border: '1px solid var(--admin-border)', background: 'var(--admin-panel)', color: 'var(--admin-text)' }}>
             <option value="all">All Priorities</option>
-            {PRIORITIES.map((p) => <option key={p} value={p}>{p}</option>)}
+            {PRIORITIES.map((p) => <option key={p} value={p}>{formatTitleCase(p)}</option>)}
           </select>
           <select value={filterZone} onChange={(e) => setFilterZone(e.target.value)} style={{ padding: '8px', borderRadius: '4px', border: '1px solid var(--admin-border)', background: 'var(--admin-panel)', color: 'var(--admin-text)' }}>
             <option value="all">All Zones</option>
@@ -245,15 +329,16 @@ export function WorkOrdersPanel({ currentAdmin = null }) {
             {filtered.map((wo) => {
               const { prop, propertyCode, profileId, tenant } = resolveOrderContext(wo);
               const telHref = tenant?.phone ? `tel:${String(tenant.phone).replace(/[^+\d]/g, '')}` : null;
+              const overdue = isWorkOrderOverdue(wo);
               return (
-                <div key={wo.id} onClick={() => openDetail(wo)} style={{ background: selected?.id === wo.id ? 'var(--admin-accent-glow)' : 'var(--admin-panel)', padding: '16px', borderRadius: '6px', border: `1px solid ${selected?.id === wo.id ? 'var(--admin-accent)' : 'var(--admin-border)'}`, borderLeft: `4px solid ${PRIORITY_COLORS[wo.priority] || 'var(--admin-border)'}`, cursor: 'pointer' }}>
+                <div key={wo.id} onClick={() => openDetail(wo)} style={{ background: selected?.id === wo.id ? 'var(--admin-accent-glow)' : 'var(--admin-panel)', padding: '16px', borderRadius: '6px', border: `1px solid ${overdue ? 'rgba(239, 68, 68, 0.55)' : selected?.id === wo.id ? 'var(--admin-accent)' : 'var(--admin-border)'}`, borderLeft: `4px solid ${overdue ? '#dc2626' : PRIORITY_COLORS[wo.priority] || 'var(--admin-border)'}`, cursor: 'pointer' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px', gap: '8px', alignItems: 'flex-start' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', minWidth: 0 }}>
                       {propertyCode && profileId && (
                         <Link
                           to={`/admin/properties/${encodeURIComponent(profileId)}`}
                           onClick={(e) => e.stopPropagation()}
-                          className="font-mono text-[11px] font-bold tracking-wider px-2 py-0.5 rounded bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/40 hover:bg-[#D4AF37]/25 transition-colors no-underline"
+                          className="font-mono text-[11px] font-bold tracking-wider px-2 py-0.5 rounded bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/40 hover:bg-[#D4AF37]/25 transition-colors no-underline whitespace-nowrap"
                           title="Open Property Profile"
                         >
                           {propertyCode}
@@ -261,7 +346,26 @@ export function WorkOrdersPanel({ currentAdmin = null }) {
                       )}
                       <h4 style={{ margin: 0, fontSize: '1rem', color: 'var(--admin-text)' }}>{wo.title}</h4>
                     </div>
-                    <span style={{ fontSize: '0.7rem', padding: '2px 6px', borderRadius: '3px', background: STATUS_COLORS[wo.status] || '#555', color: '#fff', fontWeight: 'bold', whiteSpace: 'nowrap' }}>{wo.status.toUpperCase().replace('_', ' ')}</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                      {overdue && (
+                        <span
+                          style={{
+                            fontSize: '0.7rem',
+                            padding: '2px 7px',
+                            borderRadius: '3px',
+                            background: '#dc2626',
+                            border: '1px solid #f59e0b',
+                            color: '#fff',
+                            fontWeight: 800,
+                            whiteSpace: 'nowrap',
+                            letterSpacing: '0.04em',
+                          }}
+                        >
+                          OVERDUE
+                        </span>
+                      )}
+                      <span style={{ fontSize: '0.7rem', padding: '2px 6px', borderRadius: '3px', background: STATUS_COLORS[wo.status] || '#555', color: '#fff', fontWeight: 'bold', whiteSpace: 'nowrap' }}>{wo.status.toUpperCase().replace('_', ' ')}</span>
+                    </div>
                   </div>
                   <p style={{ margin: '0 0 8px 0', fontSize: '0.8rem', color: 'var(--admin-text-sub)' }}>
                     {prop ? formatPropertyAddress(prop) : 'No Property'} {prop?.zone || prop?.area ? `(${prop.zone || prop.area})` : ''} | {wo.customers?.first_name} {wo.customers?.last_name}
@@ -305,9 +409,11 @@ export function WorkOrdersPanel({ currentAdmin = null }) {
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.75rem', flexWrap: 'wrap', gap: '8px' }}>
                     <span style={{ color: 'var(--admin-accent)' }}>
                       {wo.assigned_technician ? `Tech: ${wo.assigned_technician}` : 'Unassigned'}
-                      {wo.estimated_hours ? ` · ${wo.estimated_hours} hrs` : ''}
+                      {wo.estimated_hours ? ` · ${formatHours(wo.estimated_hours)}` : ''}
                     </span>
-                    <span>{wo.scheduled_date ? `Scheduled: ${wo.scheduled_date}` : new Date(wo.created_at).toLocaleDateString()}</span>
+                    <span style={{ color: overdue ? '#fca5a5' : undefined, fontWeight: overdue ? 700 : 400 }}>
+                      {wo.scheduled_date ? `Scheduled: ${wo.scheduled_date}` : new Date(wo.created_at).toLocaleDateString()}
+                    </span>
                   </div>
                 </div>
               );
@@ -352,7 +458,7 @@ export function WorkOrdersPanel({ currentAdmin = null }) {
                     <div>
                       <label>Priority</label>
                       <select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })}>
-                        {PRIORITIES.map((p) => <option key={p} value={p}>{p}</option>)}
+                        {PRIORITIES.map((p) => <option key={p} value={p}>{formatTitleCase(p)}</option>)}
                       </select>
                     </div>
                     <div>
@@ -406,10 +512,15 @@ export function WorkOrdersPanel({ currentAdmin = null }) {
                     />
                     <div style={{ display: 'flex', gap: '10px', fontSize: '0.8rem', flexWrap: 'wrap', alignItems: 'center' }}>
                       <span style={{ color: PRIORITY_COLORS[selected.priority], fontWeight: 700 }}>{selected.priority.toUpperCase()}</span>
+                      {isWorkOrderOverdue(selected) && (
+                        <span style={{ fontSize: '0.68rem', padding: '2px 7px', borderRadius: '3px', background: '#dc2626', border: '1px solid #f59e0b', color: '#fff', fontWeight: 800, whiteSpace: 'nowrap' }}>
+                          OVERDUE
+                        </span>
+                      )}
                       {selCode && selProfileId && (
                         <Link
                           to={`/admin/properties/${encodeURIComponent(selProfileId)}`}
-                          className="inline-flex items-center gap-1 font-mono text-[11px] font-bold tracking-wider px-2 py-0.5 rounded bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/40 hover:bg-[#D4AF37]/25 no-underline"
+                          className="inline-flex items-center gap-1 font-mono text-[11px] font-bold tracking-wider px-2 py-0.5 rounded bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/40 hover:bg-[#D4AF37]/25 no-underline whitespace-nowrap"
                         >
                           {selCode}
                           <ExternalLink size={10} />
@@ -421,7 +532,7 @@ export function WorkOrdersPanel({ currentAdmin = null }) {
                   </div>
                   <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
                     <select value={selected.status} onChange={(e) => updateField(selected.id, { status: e.target.value })} style={{ padding: '6px 12px', background: STATUS_COLORS[selected.status] || '#555', color: '#fff', border: 'none', borderRadius: '4px', fontWeight: 'bold' }}>
-                      {STATUSES.map((s) => <option key={s} value={s}>{s.replace('_', ' ').toUpperCase()}</option>)}
+                      {STATUSES.map((s) => <option key={s} value={s} style={{ background: '#1a1a1d', color: '#fff' }}>{formatTitleCase(s)}</option>)}
                     </select>
                     <button className="btn-sm btn-sm--danger" onClick={() => handleDelete(selected.id)} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                       <Trash2 size={13} /> Delete
@@ -480,7 +591,7 @@ export function WorkOrdersPanel({ currentAdmin = null }) {
                         Prefers: <strong className="uppercase text-white">{selTenant.preferred_contact_method || 'phone'}</strong>
                       </span>
                       <span className="text-xs text-[#CBD5E1]">
-                        Entry Notice: <strong className="text-white">{selTenant.entry_notice_hours ?? 24} hrs</strong>
+                        Entry Notice: <strong className="text-white">{formatHours(selTenant.entry_notice_hours ?? 24)}</strong>
                       </span>
                     </div>
                     {selTenant.access_notes && (

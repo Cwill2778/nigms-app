@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Eye, EyeOff } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import usePageMeta from '../hooks/usePageMeta';
 import { CURRENT_TERMS_VERSION } from './Terms';
 import { validateStrongPassword, PASSWORD_POLICY_HINT } from '../utils/passwordPolicy';
+import { verifyActiveStaffSession } from '../utils/authSession';
+import { AuthLoadingScreen, AdminSessionActiveWall } from '../components/auth/AuthWalls';
 
 function Signup() {
   usePageMeta('Create Account | Nailed It Property Solutions', 'Create a new Nailed It Property Solutions account.');
@@ -23,7 +25,41 @@ function Signup() {
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [sessionCheck, setSessionCheck] = useState('checking'); // 'checking' | 'admin_active' | 'ready'
   const navigate = useNavigate();
+
+  useEffect(() => {
+    let active = true;
+
+    async function checkActiveAdmin(session) {
+      if (!session?.user) {
+        if (active) setSessionCheck('ready');
+        return;
+      }
+      const staffRes = await verifyActiveStaffSession(session.user);
+      if (!active) return;
+      setSessionCheck(staffRes.isStaff ? 'admin_active' : 'ready');
+    }
+
+    supabase.auth
+      .getSession()
+      .then(({ data: { session } }) => checkActiveAdmin(session))
+      .catch(() => {
+        if (active) setSessionCheck('ready');
+      });
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+      if (!active) return;
+      if (event === 'SIGNED_OUT') {
+        setSessionCheck('ready');
+      }
+    });
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, []);
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -88,6 +124,14 @@ function Signup() {
     } finally {
       setLoading(false);
     }
+  }
+
+  if (sessionCheck === 'checking') {
+    return <AuthLoadingScreen label="Checking session..." />;
+  }
+
+  if (sessionCheck === 'admin_active') {
+    return <AdminSessionActiveWall onSignedOut={() => setSessionCheck('ready')} />;
   }
 
   return (

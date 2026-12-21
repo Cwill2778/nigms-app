@@ -1,3 +1,4 @@
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
   CalendarCheck,
@@ -10,6 +11,10 @@ import {
   MapPin,
   HelpCircle,
   ArrowRight,
+  Phone,
+  Clock,
+  CheckCircle2,
+  X,
 } from 'lucide-react';
 import useScrollReveal from '../hooks/useScrollReveal';
 import usePageMeta from '../hooks/usePageMeta';
@@ -28,6 +33,16 @@ function Home() {
     'Property Maintenance & Home Repairs Rome, GA | Nailed It Property Solutions',
     'Trusted residential repairs, appliance diagnostics, rental turnovers, and 24/7 emergency maintenance in Rome & Floyd County, GA. Free photo estimates.'
   );
+  const [evalModalOpen, setEvalModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (!evalModalOpen) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setEvalModalOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [evalModalOpen]);
 
   return (
     <div className="w-full bg-[#0A0A0A] text-white">
@@ -56,14 +71,15 @@ function Home() {
             >
               GET A FREE PHOTO / VIDEO ESTIMATE
             </Link>
-            <Link
-              to="/checkout?tier=diagnostic"
+            <button
+              type="button"
+              onClick={() => setEvalModalOpen(true)}
               data-track="Hero: $100 Onsite Evaluation"
-              className="min-h-[44px] inline-flex items-center justify-center gap-2 bg-[#111111]/90 hover:bg-[#1a1a1a] border border-brand-gold/60 text-brand-gold font-body font-bold tracking-wider sm:tracking-widest text-xs uppercase px-6 sm:px-7 py-3.5 sm:py-4 rounded-full hover:scale-105 transition-transform font-number"
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 bg-[#111111]/90 hover:bg-[#1a1a1a] border border-brand-gold/60 text-brand-gold font-body font-bold tracking-wider sm:tracking-widest text-xs uppercase px-6 sm:px-7 py-3.5 sm:py-4 rounded-full hover:scale-105 transition-transform font-number cursor-pointer"
             >
               <CalendarCheck className="w-4 h-4 shrink-0" />
               <span>$100 Onsite Evaluation by Charles</span>
-            </Link>
+            </button>
           </div>
 
           <p className="mt-4 text-xs sm:text-sm text-[#CBD5E1] font-body font-number">
@@ -74,6 +90,130 @@ function Home() {
           </p>
         </div>
       </section>
+
+      {/* 24/7 EMERGENCY PROOF & TRANSPARENT DISPATCH STRIP */}
+      <section aria-label="24/7 Emergency Response Guarantees" className="relative z-20 bg-[#0A0A0A] pt-3 pb-4 px-4">
+        <div className="max-w-[1400px] mx-auto">
+          <div className="bg-[#111111] border border-brand-gold/35 rounded-xl px-4 py-3.5 sm:px-6 sm:py-4 shadow-xl flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+            <div className="space-y-1.5 text-left">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-body">
+                <span className="inline-flex items-center gap-1.5 text-brand-gold font-bold uppercase tracking-wider">
+                  <Siren className="w-3.5 h-3.5 shrink-0" />
+                  <span>24/7 Emergency Stabilization</span>
+                </span>
+                <span className="text-white/25 hidden sm:inline">&bull;</span>
+                <span className="inline-flex items-center gap-1 text-white font-semibold font-number">
+                  <Clock className="w-3.5 h-3.5 text-brand-gold shrink-0" />
+                  <span>15-Min Emergency Callback</span>
+                </span>
+                <span className="text-white/25 hidden sm:inline">&bull;</span>
+                <span className="text-emerald-300 font-semibold font-number">
+                  2-Hr Guaranteed Arrival + 30-Min Arrival Text
+                </span>
+              </div>
+              <p className="text-[11px] sm:text-xs text-[#CBD5E1] font-number leading-relaxed">
+                <strong className="text-white">Door/Lock Securing from $135 &bull; Leak Shutoff from $150 &bull; Board-Up/Tarping from $195</strong>
+                <span className="text-white/30 mx-1.5">|</span>
+                <span>After-Hours Dispatch Fee: <strong className="text-brand-gold">$150</strong> (50% off for Advanced &bull; Waived for Premier)</span>
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              <a
+                href={SITE_CONFIG.phoneHref}
+                data-track="Emergency Strip: Call Now"
+                className="min-h-[40px] inline-flex items-center justify-center gap-1.5 gold-gradient text-[#0A0A0A] font-number font-bold uppercase tracking-wider text-xs px-4 py-2 rounded-lg hover:opacity-90 transition-opacity"
+              >
+                <Phone className="w-3.5 h-3.5 shrink-0" />
+                <span>Call {SITE_CONFIG.phoneDisplay}</span>
+              </a>
+              <Link
+                to="/services/emergency-maintenance"
+                className="min-h-[40px] inline-flex items-center justify-center gap-1 border border-white/15 hover:border-brand-gold text-[#CBD5E1] hover:text-brand-gold font-body font-bold uppercase tracking-wider text-[11px] px-3.5 py-2 rounded-lg transition-colors"
+              >
+                <span>Emergency Details</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* $100 ONSITE EVALUATION SUMMARY MODAL */}
+      {evalModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setEvalModalOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="onsite-eval-modal-title"
+        >
+          <div
+            className="bg-[#111111] border border-brand-gold/50 rounded-2xl max-w-lg w-full p-6 sm:p-8 shadow-2xl text-left relative"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setEvalModalOpen(false)}
+              aria-label="Close evaluation details"
+              className="absolute top-4 right-4 min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg border border-white/15 text-[#CBD5E1] hover:text-white hover:border-brand-gold cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-brand-gold bg-brand-gold/10 border border-brand-gold/30 px-3 py-1 rounded-full mb-3">
+              <CalendarCheck className="w-3.5 h-3.5" />
+              <span>In-Person Diagnostic Visit</span>
+            </span>
+
+            <h2 id="onsite-eval-modal-title" className="text-2xl font-heading font-bold uppercase tracking-wider text-white mb-2 font-number">
+              $100 Onsite Evaluation by Charles
+            </h2>
+            <p className="text-sm text-[#CBD5E1] leading-relaxed mb-5">
+              When photos aren&apos;t enough, Charles visits your Rome or Floyd County property in person to inspect, troubleshoot, and build a clear flat-rate repair plan.
+            </p>
+
+            <div className="bg-[#0A0A0A] border border-white/10 rounded-xl p-4 mb-5 space-y-2.5 text-sm text-[#e2e8f0]">
+              <p className="text-xs font-bold uppercase tracking-wider text-brand-gold mb-1">What&apos;s Included:</p>
+              <div className="flex items-start gap-2.5">
+                <CheckCircle2 className="w-4 h-4 text-brand-gold shrink-0 mt-0.5" />
+                <span>Hands-on onsite inspection &amp; troubleshooting by Owner Charles Willis</span>
+              </div>
+              <div className="flex items-start gap-2.5">
+                <CheckCircle2 className="w-4 h-4 text-brand-gold shrink-0 mt-0.5" />
+                <span>Upfront flat-rate repair quote &amp; prioritized scope recommendations</span>
+              </div>
+              <div className="flex items-start gap-2.5">
+                <CheckCircle2 className="w-4 h-4 text-brand-gold shrink-0 mt-0.5" />
+                <span>Photo-documented evaluation logged in your private Property Vault</span>
+              </div>
+              <div className="flex items-start gap-2.5 pt-2 border-t border-white/10">
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                <span className="text-emerald-300 font-semibold font-number">
+                  100% Credited: Your full $100 fee is credited toward your completed repair when approved within 30 days.
+                </span>
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-3">
+              <Link
+                to="/checkout?tier=diagnostic"
+                onClick={() => setEvalModalOpen(false)}
+                className="min-h-[44px] flex-1 gold-gradient text-[#0A0A0A] font-heading font-bold uppercase tracking-wider text-xs sm:text-sm px-5 py-3 rounded-lg inline-flex items-center justify-center gap-2 hover:opacity-90 transition-opacity shadow-lg font-number"
+              >
+                <span>Proceed to $100 Booking</span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+              <Link
+                to="/contact#estimate-form"
+                onClick={() => setEvalModalOpen(false)}
+                className="min-h-[44px] border border-white/20 hover:border-brand-gold text-[#CBD5E1] hover:text-white font-heading font-bold uppercase tracking-wider text-xs px-4 py-3 rounded-lg inline-flex items-center justify-center transition-colors"
+              >
+                Free Photo Estimate
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* STANDOUT DEALS CAROUSEL BAND */}
       <section aria-label="Featured Property Care Deals" className="relative z-20 bg-[#0A0A0A] pt-1 pb-6 md:pt-2 md:pb-8 px-4 border-b border-white/5">
@@ -113,7 +253,7 @@ function Home() {
                   <Wrench className="w-7 h-7" />
                 </div>
                 <h3 className="text-white font-body font-bold text-sm uppercase tracking-widest leading-relaxed">GENERAL<br />REPAIRS</h3>
-                <p className="text-[#CBD5E1] text-xs mt-4 leading-relaxed">Dependable solutions for plumbing, drywall, fixtures, hardware, and everyday home issues.</p>
+                <p className="text-[#CBD5E1] text-xs mt-4 leading-relaxed">Dependable solutions for drywall, doors, trim, fixtures, hardware, and everyday home issues.</p>
               </Link>
 
               <Link to="/services/emergency-maintenance" className="bg-[#111111] rounded-lg p-10 flex flex-col items-center text-center shadow-2xl relative overflow-hidden group border border-white/10 hover:border-brand-gold/50 transition-colors">
@@ -212,7 +352,7 @@ function Home() {
                 {
                   label: 'Pricing',
                   typical: 'Guesswork quotes & surprise add-ons',
-                  ours: 'Upfront rates, $100 diagnostic credited 100% to work & Name Your Price estimator.',
+                  ours: 'Upfront rates, $100 diagnostic credited 100% to work & Budget Estimator.',
                 },
                 {
                   label: 'Quality & Proof',
@@ -269,7 +409,7 @@ function Home() {
                     <td className="py-4 px-5 font-heading font-bold text-white uppercase tracking-wide text-xs">Pricing</td>
                     <td className="py-4 px-5 text-[#94A3B8]">Guesswork quotes &amp; surprise add-ons</td>
                     <td className="py-4 px-5 text-white bg-brand-gold/[0.04] border-l border-brand-gold/25">
-                      Upfront rates, <strong className="text-brand-gold">$100</strong> diagnostic credited 100% to work &amp; Name Your Price estimator.
+                      Upfront rates, <strong className="text-brand-gold">$100</strong> diagnostic credited 100% to work &amp; Budget Estimator.
                     </td>
                   </tr>
                   <tr>

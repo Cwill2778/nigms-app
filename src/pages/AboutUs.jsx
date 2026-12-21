@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { ShieldCheck, FileCheck2, Award, ArrowRight } from 'lucide-react';
 import useScrollToTop from '../hooks/useScrollToTop';
 import usePageMeta from '../hooks/usePageMeta';
+import portrait from '../assets/charlesImg.jpg';
 import working1 from '../assets/CharlesWorking1.jpg';
 import working2 from '../assets/CharlesWorking2.jpg';
 import working3 from '../assets/charlesAtWorkIII.jpg';
@@ -31,26 +32,66 @@ function AboutUs() {
           </p>
         </div>
 
-        {/* Licensing, Insurance & Compliance Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-16">
-          <div className="bg-[#111111] border border-brand-gold/40 rounded-xl p-8 shadow-xl">
-            <div className="w-12 h-12 rounded-lg bg-brand-gold/10 border border-brand-gold/30 flex items-center justify-center text-brand-gold mb-5">
-              <ShieldCheck className="w-6 h-6" />
+        {/* Founder Bio & Portrait */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center bg-[#111111] border border-white/10 p-8 md:p-12 rounded-xl shadow-2xl mb-16">
+          <div className="order-2 lg:order-1 flex flex-col">
+            <div className="overflow-hidden rounded-xl border border-white/15 shadow-2xl">
+              <img
+                src={portrait}
+                alt="Charles Willis, Owner & Field Operations"
+                className="w-full h-auto object-cover block"
+              />
             </div>
-            <h2 className="text-xl text-white font-heading font-bold uppercase tracking-wider mb-3">$1M Insured Local Team</h2>
-            <p className="text-sm text-[#CBD5E1] leading-relaxed">
-              Fully insured local team (<strong className="text-white">Rome &amp; Floyd County</strong>) backed by <span className="font-number font-semibold text-white">$1M</span> in Commercial General Liability &amp; Contractors E&amp;O coverage through Next Insurance.
-            </p>
+            <div className="mt-4 bg-[#0A0A0A] border border-brand-gold/60 px-5 py-3.5 rounded-lg flex items-center justify-between shadow-lg">
+              <div>
+                <p className="text-white font-heading font-bold uppercase tracking-wider text-base">Charles Willis</p>
+                <p className="text-brand-gold text-xs font-bold uppercase tracking-widest">Owner &amp; Field Operations</p>
+              </div>
+              <span className="text-xs text-[#CBD5E1] font-body uppercase tracking-wider hidden sm:inline">Rome, GA</span>
+            </div>
           </div>
 
-          <div className="bg-[#111111] border border-brand-gold/40 rounded-xl p-8 shadow-xl">
-            <div className="w-12 h-12 rounded-lg bg-brand-gold/10 border border-brand-gold/30 flex items-center justify-center text-brand-gold mb-5">
-              <Award className="w-6 h-6" />
-            </div>
-            <h2 className="text-xl text-white font-heading font-bold uppercase tracking-wider mb-3">General Liability Insured</h2>
-            <p className="text-sm text-[#CBD5E1] leading-relaxed">
-              Every job is backed by active commercial general liability coverage. Certificates of Insurance (COI) are available upon request for homeowners, HOAs, and property managers.
+          <div className="order-1 lg:order-2">
+            <h2 className="text-3xl md:text-4xl text-white font-heading font-bold uppercase tracking-wider mb-6">
+              Built on Trust. <span className="block text-brand-gold mt-2">Driven by Craftsmanship.</span>
+            </h2>
+            <div className="h-1 w-16 bg-brand-gold mb-8"></div>
+            <p className="text-lg text-[#CBD5E1] leading-relaxed mb-6">
+              Charles Willis is a skilled tradesman and Rome, GA native who built Nailed It Property Solutions to fix an industry plagued by unreliability.
             </p>
+            <p className="text-md text-[#e2e8f0] leading-relaxed mb-6 border-l-4 border-brand-gold pl-6 italic">
+              &ldquo;I started this company because I saw too many homeowners getting ghosted by contractors, overcharged for simple fixes, or left with sub-par work. I wanted to bring professionalism and transparency back to the trades.&rdquo;
+            </p>
+            <p className="text-md text-[#CBD5E1] leading-relaxed">
+              With a diverse background in heavy equipment operation, fine carpentry, and comprehensive property management, Charles brings a sharp diagnostic eye to everyday home maintenance while maintaining an unwavering standard for finish details.
+            </p>
+          </div>
+        </div>
+
+        {/* Insurance, Warranty & Compliance Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-16">
+          <div className="bg-[#111111] border border-brand-gold/40 rounded-xl p-8 shadow-xl flex flex-col justify-between">
+            <div>
+              <div className="w-12 h-12 rounded-lg bg-brand-gold/10 border border-brand-gold/30 flex items-center justify-center text-brand-gold mb-5">
+                <ShieldCheck className="w-6 h-6" />
+              </div>
+              <span className="inline-block text-[10px] font-bold uppercase tracking-widest text-brand-gold mb-1.5">
+                Insured &amp; Verified &mdash; Next Insurance
+              </span>
+              <h2 className="text-xl text-white font-heading font-bold uppercase tracking-wider mb-3 font-number">
+                $1M Commercial General Liability + E&amp;O
+              </h2>
+              <p className="text-sm text-[#CBD5E1] leading-relaxed mb-5">
+                Fully insured local team serving <strong className="text-white">Rome &amp; Floyd County</strong>. Instant Certificates of Insurance (COI) and Additional Insured endorsements are available upon request for homeowners, HOAs, and property managers.
+              </p>
+            </div>
+            <a
+              href="mailto:info@naileditpropertysolutions.com?subject=Certificate%20of%20Insurance%20(COI)%20Request"
+              className="inline-flex items-center gap-1.5 w-fit px-3.5 py-2 rounded-md border border-brand-gold/50 bg-[#0A0A0A] hover:bg-brand-gold hover:text-[#0A0A0A] text-brand-gold text-xs font-bold uppercase tracking-wider transition-colors"
+            >
+              <span>Request Instant COI</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </a>
           </div>
 
           <div className="bg-[#111111] border border-brand-gold/40 rounded-xl p-8 shadow-xl">
@@ -59,51 +100,18 @@ function AboutUs() {
             </div>
             <h2 className="text-xl text-white font-heading font-bold uppercase tracking-wider mb-3">90-Day Workmanship Warranty</h2>
             <p className="text-sm text-[#CBD5E1] leading-relaxed">
-              We stand behind our work with a <span className="font-number font-bold text-white">90-day</span> workmanship guarantee and verified digital service logs with scannable audit barcodes.
+              We stand behind our work with a <span className="font-number font-bold text-white">90-day</span> workmanship guarantee and verified digital service logs in The Vault with scannable audit barcodes.
             </p>
           </div>
-        </div>
 
-        {/* Insurance & Service Standards */}
-        <div className="bg-[#111111] border border-brand-gold/40 rounded-xl p-6 sm:p-8 md:p-10 shadow-xl mb-16">
-          <h2 className="text-2xl md:text-3xl text-brand-gold font-heading font-bold uppercase tracking-wider mb-4">
-            Insurance &amp; Service Standards
-          </h2>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-sm text-[#CBD5E1] leading-relaxed">
-            <div>
-              <h3 className="text-white font-heading font-bold uppercase tracking-wide text-sm mb-1.5">
-                Fully Insured Local Team
-              </h3>
-              <p>
-                Nailed It Property Solutions is a locally owned, fully insured team proudly serving homeowners, landlords, and property managers across Rome &amp; Floyd County.
-              </p>
+          <div className="bg-[#111111] border border-brand-gold/40 rounded-xl p-8 shadow-xl">
+            <div className="w-12 h-12 rounded-lg bg-brand-gold/10 border border-brand-gold/30 flex items-center justify-center text-brand-gold mb-5">
+              <Award className="w-6 h-6" />
             </div>
-            <div className="bg-[#0A0A0A] border border-brand-gold/40 rounded-lg p-4">
-              <span className="inline-block text-[10px] font-bold uppercase tracking-widest text-brand-gold mb-1">
-                Insured &amp; Verified &mdash; Next Insurance
-              </span>
-              <h3 className="text-white font-heading font-bold uppercase tracking-wide text-sm mb-1.5 font-number">
-                $1,000,000 Commercial General Liability + Contractors E&amp;O
-              </h3>
-              <p className="text-xs text-[#CBD5E1] mb-3">
-                Instant COI (and Additional Insured certificates for landlords/property managers) sent upon request.
-              </p>
-              <a
-                href="mailto:info@naileditpropertysolutions.com?subject=Certificate%20of%20Insurance%20(COI)%20Request"
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-brand-gold/50 bg-[#141414] hover:bg-brand-gold hover:text-[#0A0A0A] text-brand-gold text-xs font-bold uppercase tracking-wider transition-colors"
-              >
-                <span>Request Instant COI</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </a>
-            </div>
-            <div>
-              <h3 className="text-white font-heading font-bold uppercase tracking-wide text-sm mb-1.5">
-                O.C.G.A. &sect; 43-41 &amp; Trade Partners
-              </h3>
-              <p>
-                Residential preventative maintenance and repair specialists operating under Georgia O.C.G.A. &sect; 43-41, coordinating directly with licensed and insured trade contractors whenever permitted electrical, plumbing, HVAC, or structural work is needed.
-              </p>
-            </div>
+            <h2 className="text-xl text-white font-heading font-bold uppercase tracking-wider mb-3">O.C.G.A. &sect; 43-41 &amp; Trade Partners</h2>
+            <p className="text-sm text-[#CBD5E1] leading-relaxed">
+              Residential preventative maintenance and repair specialists operating under Georgia O.C.G.A. &sect; 43-41, coordinating directly with licensed and insured trade contractors whenever permitted electrical, plumbing, HVAC, or structural work is needed.
+            </p>
           </div>
         </div>
 

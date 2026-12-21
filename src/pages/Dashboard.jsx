@@ -41,7 +41,21 @@ import { RequestRepairModal } from '../components/dashboard/RequestRepairModal';
 import { PropertyProfileView } from '../components/dashboard/PropertyProfileView';
 import ChatBubble from '../components/ChatBubble';
 import PwaInstallControl from '../components/PwaInstallControl';
-import { formatPropertyAddress, isMultiUnitProperty } from '../utils/propertyLabel';
+import {
+  formatPropertyAddress,
+  formatPropertyCityStateZip,
+  formatPropertyOption,
+  isMultiUnitProperty,
+} from '../utils/propertyLabel';
+import {
+  formatMonthlyAmount,
+  formatPhoneNumber,
+  mergeCanonicalSubscriptions,
+  resolveCanonicalPortalCustomer,
+  resolvePropertyOccupancy,
+  sortPropertiesAsc,
+} from '../utils/clientPortalSync';
+import { signOutAndClearPortalState } from '../utils/authSession';
 
 const TABS = [
   { id: 'welcome', label: 'Welcome Hub', Icon: Home },
@@ -72,10 +86,12 @@ function Dashboard() {
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
   const [profile, setProfile] = useState(null);
+  const [crmCustomer, setCrmCustomer] = useState(null);
   const [properties, setProperties] = useState([]);
   const [propertyTenants, setPropertyTenants] = useState([]);
   const [subscriptions, setSubscriptions] = useState([]);
   const [submissions, setSubmissions] = useState([]);
+  const [serviceRequests, setServiceRequests] = useState([]);
   const [laborBlocks, setLaborBlocks] = useState([]);
   const [laborLedgerBalance, setLaborLedgerBalance] = useState(null);
   const [pendingInvoices, setPendingInvoices] = useState([]);
@@ -187,34 +203,43 @@ function Dashboard() {
       }
 
       const userEmail = (activeSession?.user?.email || '').trim();
-      const [profileRes, propsRes, crmByAuthRes, subsRes, nypsRes, blocksRes, legacyRateRes] = await Promise.allSettled([
+      const canonicalCrmCustomer = await resolveCanonicalPortalCustomer(userId, userEmail);
+      const ownCrmCustomerId = canonicalCrmCustomer?.id || null;
+      const customerIdOrFilter =
+        ownCrmCustomerId && ownCrmCustomerId !== userId
+          ? `customer_id.eq.${userId},customer_id.eq.${ownCrmCustomerId}`
+          : null;
+
+      const [profileRes, propsRes, subsRes, nypsRes, blocksRes, legacyRateRes] = await Promise.allSettled([
         supabase.from('customer_profiles').select('*').eq('id', userId).maybeSingle(),
-        supabase.from('customer_properties').select('*').eq('customer_id', userId).order('created_at', { ascending: false }),
-        supabase.from('customers').select('id').eq('auth_user_id', userId).limit(1).maybeSingle(),
-        supabase.from('customer_subscriptions').select('*, subscription_tiers(*)').eq('customer_id', userId),
+        customerIdOrFilter
+          ? supabase.from('customer_properties').select('*').or(customerIdOrFilter).order('created_at', { ascending: true })
+          : supabase.from('customer_properties').select('*').eq('customer_id', userId).order('created_at', { ascending: true }),
+        customerIdOrFilter
+          ? supabase.from('customer_subscriptions').select('*, subscription_tiers(*)').or(customerIdOrFilter)
+          : supabase.from('customer_subscriptions').select('*, subscription_tiers(*)').eq('customer_id', userId),
         userEmail
-          ? supabase.from('name_your_price').select('*').eq('customer_email', userEmail).order('created_at', { ascending: false })
+          ? supabase.from('name_your_price').select('*').ilike('customer_email', userEmail).order('created_at', { ascending: false })
           : Promise.resolve({ data: [] }),
-        supabase.from('labor_block_purchases').select('*').eq('customer_id', userId).eq('status', 'active'),
+        customerIdOrFilter
+          ? supabase.from('labor_block_purchases').select('*').or(customerIdOrFilter).eq('status', 'active')
+          : supabase.from('labor_block_purchases').select('*').eq('customer_id', userId).eq('status', 'active'),
         supabase.rpc('get_my_legacy_rate_status'),
       ]);
 
       const settledData = (res) => (res?.status === 'fulfilled' ? res.value?.data ?? null : null);
-      let ownCrmCustomerId = settledData(crmByAuthRes)?.id || null;
-      if (!ownCrmCustomerId && userEmail) {
-        const { data: crmByEmail } = await supabase
-          .from('customers')
-          .select('id')
-          .ilike('email', userEmail)
-          .limit(1)
-          .maybeSingle();
-        ownCrmCustomerId = crmByEmail?.id || null;
-      }
-
-      const ownProps = settledData(propsRes) ?? [];
+      const ownProps = sortPropertiesAsc(settledData(propsRes) ?? []);
       const ownPropIds = ownProps.map((p) => p.id).filter(Boolean);
 
-      const [tenantsRes, invRes, ledgerRes] = await Promise.allSettled([
+      const woOrClauses = [`customer_id.eq.${userId}`];
+      if (ownCrmCustomerId && ownCrmCustomerId !== userId) {
+        woOrClauses.push(`customer_id.eq.${ownCrmCustomerId}`);
+      }
+      if (ownPropIds.length > 0) {
+        woOrClauses.push(`property_id.in.(${ownPropIds.join(',')})`);
+      }
+
+      const [tenantsRes, invRes, ledgerRes, woRes] = await Promise.allSettled([
         ownPropIds.length > 0
           ? supabase
               .from('property_tenants')
@@ -229,15 +254,31 @@ function Dashboard() {
               .eq('customer_id', ownCrmCustomerId)
               .in('status', ['draft', 'sent'])
               .order('created_at', { ascending: false })
-          : Promise.resolve({ data: [] }),
-        ownCrmCustomerId
+          : supabase
+              .from('invoices')
+              .select('id, invoice_number, total_due, status, issue_date, payment_url, notes')
+              .eq('customer_id', userId)
+              .in('status', ['draft', 'sent'])
+              .order('created_at', { ascending: false }),
+        customerIdOrFilter
           ? supabase
               .from('labor_hour_transactions')
               .select('running_balance')
-              .eq('customer_id', ownCrmCustomerId)
+              .or(customerIdOrFilter)
               .order('created_at', { ascending: false })
               .limit(1)
-          : Promise.resolve({ data: [] }),
+          : supabase
+              .from('labor_hour_transactions')
+              .select('running_balance')
+              .eq('customer_id', ownCrmCustomerId || userId)
+              .order('created_at', { ascending: false })
+              .limit(1),
+        supabase
+          .from('work_orders')
+          .select('id, title, status, priority, property_id, scheduled_date, arrival_window, created_at, completed_at')
+          .or(woOrClauses.join(','))
+          .order('created_at', { ascending: false })
+          .limit(40),
       ]);
 
       let userProfile = settledData(profileRes);
@@ -250,8 +291,10 @@ function Dashboard() {
             .upsert({
               id: userId,
               email: activeSession.user.email,
-              first_name: meta.first_name || '',
-              last_name: meta.last_name || '',
+              first_name: meta.first_name || canonicalCrmCustomer?.first_name || '',
+              last_name: meta.last_name || canonicalCrmCustomer?.last_name || '',
+              phone: canonicalCrmCustomer?.phone || null,
+              account_number: canonicalCrmCustomer?.account_number || null,
               role: 'client'
             }, { onConflict: 'id' })
             .select()
@@ -265,11 +308,26 @@ function Dashboard() {
         }
       }
 
+      if (userProfile && canonicalCrmCustomer) {
+        userProfile = {
+          ...userProfile,
+          account_number: userProfile.account_number || canonicalCrmCustomer.account_number || null,
+          stripe_customer_id: userProfile.stripe_customer_id || canonicalCrmCustomer.stripe_customer_id || null,
+          first_name: userProfile.first_name || canonicalCrmCustomer.first_name || '',
+          last_name: userProfile.last_name || canonicalCrmCustomer.last_name || '',
+          phone: userProfile.phone || canonicalCrmCustomer.phone || '',
+        };
+      }
+
+      const mergedSubs = mergeCanonicalSubscriptions(settledData(subsRes) ?? [], canonicalCrmCustomer);
+
+      setCrmCustomer(canonicalCrmCustomer);
       setProfile(userProfile);
       setProperties(ownProps);
       setPropertyTenants(settledData(tenantsRes) ?? []);
-      setSubscriptions(settledData(subsRes) ?? []);
+      setSubscriptions(mergedSubs);
       setSubmissions(settledData(nypsRes) ?? []);
+      setServiceRequests(settledData(woRes) ?? []);
       setLaborBlocks(settledData(blocksRes) ?? []);
       const ledgerRows = settledData(ledgerRes);
       setLaborLedgerBalance(
@@ -278,7 +336,7 @@ function Dashboard() {
           : null
       );
       setPendingInvoices(settledData(invRes) ?? []);
-      setHasLegacyRate(Boolean(settledData(legacyRateRes)));
+      setHasLegacyRate(Boolean(settledData(legacyRateRes) || canonicalCrmCustomer?.is_grandfathered));
     } catch (err) {
       console.error('Error loading dashboard data:', err);
     } finally {
@@ -287,7 +345,7 @@ function Dashboard() {
   }
 
   async function handleLogout() {
-    await supabase.auth.signOut();
+    await signOutAndClearPortalState();
     navigate('/');
   }
 
@@ -396,7 +454,7 @@ function Dashboard() {
           {/* Right: Header Tab Menu + Notifications Bell + Account Avatar/Menu */}
           <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             <PwaInstallControl variant="dashboard-topbar" />
-            <div ref={navMenuRef} className="relative print:hidden">
+            <div ref={navMenuRef} className="relative md:hidden print:hidden">
               <button
                 type="button"
                 onClick={() => {
@@ -526,6 +584,8 @@ function Dashboard() {
 
             <NotificationsPanel
               userId={session.user.id}
+              userEmail={session.user.email || ''}
+              crmCustomerId={crmCustomer?.id || null}
               open={notificationsOpen}
               onOpenChange={(next) => {
                 setNotificationsOpen(next);
@@ -614,10 +674,10 @@ function Dashboard() {
                 key={t.id}
                 type="button"
                 onClick={() => handleSelectTab(t.id)}
-                className={`px-3 py-1.5 text-xs font-medium whitespace-nowrap rounded-full transition-colors cursor-pointer shrink-0 border ${
+                className={`px-3 py-1.5 text-xs font-medium whitespace-nowrap rounded-full cursor-pointer shrink-0 border ${
                   isActive
-                    ? 'bg-[#D4AF37] text-[#0A0A0A] border-[#D4AF37] font-bold'
-                    : 'bg-[#141414] text-[#CBD5E1] border-[#262626] hover:text-white hover:border-[#D4AF37]/45'
+                    ? 'transition-none bg-[#D4AF37] text-[#0A0A0A] border-[#D4AF37] font-bold'
+                    : 'transition-colors bg-[#141414] text-[#CBD5E1] border-[#262626] hover:text-white hover:border-[#D4AF37]/45'
                 }`}
               >
                 {t.label}
@@ -659,7 +719,7 @@ function Dashboard() {
                   <option value="all">All Properties ({properties.length})</option>
                   {properties.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.property_code ? `[${p.property_code}] ` : ''}{formatPropertyAddress(p)}
+                      {formatPropertyOption(p)}
                     </option>
                   ))}
                 </select>
@@ -706,6 +766,12 @@ function Dashboard() {
           {tab === 'tracker' && (
             <MaintenanceTracker
               submissions={submissions}
+              serviceRequests={
+                globalPropertyId && globalPropertyId !== 'all'
+                  ? serviceRequests.filter((r) => r.property_id === globalPropertyId)
+                  : serviceRequests
+              }
+              properties={properties}
               onRefresh={() => loadData(session.user.id, session)}
               onRequestRepair={() => setShowRequestModal(true)}
             />
@@ -725,6 +791,9 @@ function Dashboard() {
               properties={properties}
               laborBlocks={laborBlocks}
               userId={session.user.id}
+              userEmail={session.user.email || ''}
+              crmCustomer={crmCustomer}
+              globalPropertyId={globalPropertyId}
             />
           )}
 
@@ -753,6 +822,7 @@ function Dashboard() {
               profile={profile}
               userEmail={session.user.email}
               userId={session.user.id}
+              crmCustomer={crmCustomer}
               hasLegacyRate={hasLegacyRate}
             />
           )}
@@ -763,6 +833,7 @@ function Dashboard() {
               properties={properties}
               subscriptions={subscriptions}
               submissions={submissions}
+              serviceRequests={serviceRequests}
               pendingInvoices={pendingInvoices}
               laborBlocks={laborBlocks}
               laborLedgerBalance={laborLedgerBalance}
@@ -888,7 +959,18 @@ function Dashboard() {
 // ----------------------------------------------------------------------------
 // WELCOME DASHBOARD TAB
 // ----------------------------------------------------------------------------
-function WelcomeTab({ properties, subscriptions, submissions, pendingInvoices = [], laborBlocks = [], laborLedgerBalance = null, onSelectTab, onRequestRepair, onOpenMessages }) {
+function WelcomeTab({
+  properties,
+  subscriptions,
+  submissions,
+  serviceRequests = [],
+  pendingInvoices = [],
+  laborBlocks = [],
+  laborLedgerBalance = null,
+  onSelectTab,
+  onRequestRepair,
+  onOpenMessages,
+}) {
   const [payingId, setPayingId] = useState(null);
 
   async function handlePayInvoice(inv) {
@@ -912,7 +994,11 @@ function WelcomeTab({ properties, subscriptions, submissions, pendingInvoices = 
   }
   const activeSubscriptions = subscriptions.filter((s) => s.status === 'active');
   const primarySub = activeSubscriptions[0];
-  const pendingRequests = submissions.filter((s) => s.status === 'new' || s.status === 'viewed');
+  const pendingQuoteRequests = submissions.filter((s) => s.status === 'new' || s.status === 'viewed');
+  const openServiceRequests = serviceRequests.filter(
+    (r) => !['completed', 'cancelled', 'declined'].includes(String(r.status || '').toLowerCase())
+  );
+  const totalOpenRequests = pendingQuoteRequests.length + openServiceRequests.length;
   const blockHoursRemaining = laborBlocks.reduce(
     (sum, b) => sum + Math.max(0, Number(b.total_hours || 0) - Number(b.used_hours || 0)),
     0
@@ -920,6 +1006,7 @@ function WelcomeTab({ properties, subscriptions, submissions, pendingInvoices = 
   const bankedLaborHours = laborLedgerBalance !== null ? laborLedgerBalance : blockHoursRemaining;
   const totalBalanceDue = pendingInvoices.reduce((sum, inv) => sum + Number(inv.total_due || 0), 0);
   const pendingApprovalsCount = submissions.filter((s) => s.status === 'countered').length;
+  const formattedPlanRate = formatMonthlyAmount(primarySub?.subscription_tiers?.price_cents || 0);
 
   return (
     <div className="space-y-4 pb-20 md:pb-0">
@@ -1060,7 +1147,7 @@ function WelcomeTab({ properties, subscriptions, submissions, pendingInvoices = 
         >
           <Wrench className="w-5 h-5 text-brand-gold mx-auto mb-1.5" />
           <p className="text-2xl sm:text-3xl text-brand-gold font-number font-bold mb-0.5">
-            {pendingRequests.length}
+            {totalOpenRequests}
           </p>
           <p className="text-[#CBD5E1] group-hover:text-white font-bold uppercase tracking-wider text-[11px] transition-colors">
             Submitted Requests
@@ -1164,6 +1251,40 @@ function WelcomeTab({ properties, subscriptions, submissions, pendingInvoices = 
             View Portfolio &amp; Assets &rarr;
           </button>
         </div>
+
+        <div className="md:col-span-2 bg-[#0A0A0A] border border-white/10 p-6 rounded-xl flex flex-col md:flex-row justify-between items-start md:items-center gap-5">
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h3 className="text-lg font-heading font-bold uppercase tracking-wider text-white flex items-center gap-2 m-0">
+                <CreditCard className="w-5 h-5 text-brand-gold" />
+                <span>Billing &amp; Receipts</span>
+              </h3>
+              <span
+                className={`text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${
+                  totalBalanceDue > 0
+                    ? 'bg-amber-950/50 text-amber-300 border-amber-500/40'
+                    : 'bg-white/10 text-[#CBD5E1] border-white/15'
+                }`}
+              >
+                {totalBalanceDue > 0
+                  ? `$${totalBalanceDue.toFixed(2)} Due (${pendingInvoices.length})`
+                  : primarySub
+                    ? `${primarySub.subscription_tiers?.name || 'Active Plan'} · ${formattedPlanRate}`
+                    : `Pay-As-You-Go · ${formattedPlanRate}`}
+              </span>
+            </div>
+            <p className="text-xs text-[#CBD5E1] leading-relaxed max-w-2xl m-0">
+              Review paid invoices, offline check or CashApp receipts, $100 diagnostic credits, and download annual expense statements for tax or HOA records.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onSelectTab('billing')}
+            className="w-full md:w-auto shrink-0 bg-[#161616] hover:bg-white/10 border border-white/15 text-white font-heading font-bold uppercase tracking-wider text-xs px-5 py-3 rounded-lg transition-all cursor-pointer"
+          >
+            Open Billing &amp; Receipts &rarr;
+          </button>
+        </div>
       </div>
 
       {/* DIRECT DISPATCH CARD */}
@@ -1185,27 +1306,35 @@ function WelcomeTab({ properties, subscriptions, submissions, pendingInvoices = 
               <p className="text-xs text-[#CBD5E1] max-w-xl leading-relaxed">
                 Need to modify an appointment, ask Charles about an upcoming estimate, or report an urgent property repair?
               </p>
-              <div className="flex flex-wrap gap-3 mt-3 text-xs font-number">
-                <span className="text-[#CBD5E1]">Direct Dispatch: <strong className="text-white">{SITE_CONFIG.phoneDisplay}</strong></span>
-                <span className="text-[#9CA3AF]">&bull;</span>
-                <span className="text-[#CBD5E1] break-words">Email: <strong className="text-white break-all text-xs sm:text-sm">{SITE_CONFIG.email}</strong></span>
-                <span className="text-[#9CA3AF]">&bull;</span>
-                <span className="text-[#CBD5E1]">Hours: <strong className="text-brand-gold">{SITE_CONFIG.hoursDisplay}</strong></span>
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 mt-3 text-xs font-number">
+                <span className="text-[#CBD5E1]">
+                  Direct Dispatch: <strong className="text-white whitespace-nowrap">{SITE_CONFIG.phoneDisplay}</strong>
+                </span>
+                <span className="text-[#CBD5E1] break-words">
+                  Email: <strong className="text-white break-all text-xs sm:text-sm">{SITE_CONFIG.email}</strong>
+                </span>
+                <span className="text-[#CBD5E1]">
+                  Hours:{' '}
+                  <strong className="text-brand-gold">
+                    <span className="whitespace-nowrap">Mon–Fri 7:00&nbsp;a.m.–7:00&nbsp;p.m.</span>,{' '}
+                    <span className="whitespace-nowrap">Sat–Sun 12:00&nbsp;p.m.–5:00&nbsp;p.m.</span>
+                  </strong>
+                </span>
               </div>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full lg:w-[360px] shrink-0">
             <a
               href={SITE_CONFIG.phoneHref}
-              className="flex-1 lg:flex-none text-center bg-brand-gold hover:opacity-90 text-[#0A0A0A] font-heading font-bold uppercase tracking-wider text-xs px-5 py-3 rounded-lg transition-all shadow-md"
+              className="w-full min-h-[42px] inline-flex items-center justify-center text-center bg-brand-gold hover:opacity-90 text-[#0A0A0A] font-heading font-bold uppercase tracking-wider text-xs px-4 py-2.5 rounded-lg transition-all shadow-md no-underline"
             >
               Call Charles
             </a>
             <button
               type="button"
               onClick={() => onSelectTab('support')}
-              className="flex-1 lg:flex-none text-center bg-[#161616] hover:bg-white/10 border border-white/15 text-white font-heading font-bold uppercase tracking-wider text-xs px-5 py-3 rounded-lg transition-all cursor-pointer"
+              className="w-full min-h-[42px] inline-flex items-center justify-center text-center bg-[#161616] hover:bg-white/10 border border-white/15 text-white font-heading font-bold uppercase tracking-wider text-xs px-4 py-2.5 rounded-lg transition-all cursor-pointer"
             >
               Full Service Desk &rarr;
             </button>
@@ -1343,8 +1472,14 @@ function SupportTab({ userEmail, profile }) {
             <p className="text-xs text-[#CBD5E1] mb-4">
               Speak directly with field dispatch or request an on-site consultation.
             </p>
-            <p className="text-xl font-number font-bold text-brand-gold mb-1">{SITE_CONFIG.phoneDisplay}</p>
-            <p className="text-xs text-[#CBD5E1] font-number">{SITE_CONFIG.hoursDisplay}</p>
+            <p className="text-xl font-number font-bold text-brand-gold mb-1 whitespace-nowrap">{SITE_CONFIG.phoneDisplay}</p>
+            <p className="text-xs text-[#CBD5E1] font-number leading-relaxed">
+              <span className="whitespace-nowrap">Mon–Fri 7:00&nbsp;a.m.–7:00&nbsp;p.m.</span>,{' '}
+              <span className="whitespace-nowrap">Sat–Sun 12:00&nbsp;p.m.–5:00&nbsp;p.m.</span>
+            </p>
+            <p className="text-[11px] text-[#9CA3AF] mt-1.5 leading-snug">
+              One number for everything: standard hours ring our Rome dispatch desk; after hours, calls route straight to our on-call 24/7 emergency line.
+            </p>
           </div>
           <a
             href={SITE_CONFIG.phoneHref}
@@ -1380,11 +1515,16 @@ function SupportTab({ userEmail, profile }) {
               <Siren className="w-6 h-6" />
             </div>
             <h3 className="text-lg font-heading font-bold uppercase text-white mb-1">Emergency Dispatch</h3>
-            <p className="text-xs text-[#CBD5E1] mb-4">
-              Immediate priority service for water heater ruptures, pipe freezes, storm damage, and electrical failures.
+            <p className="text-xs text-[#CBD5E1] mb-3 leading-relaxed">
+              Immediate priority service for urgent leaks, pipe freezes, storm tarping, and door/lock securing. Calling{' '}
+              <span className="text-white font-semibold whitespace-nowrap">{SITE_CONFIG.phoneDisplay}</span> after hours routes straight to our 24/7 on-call line.
             </p>
-            <p className="text-xs text-red-400 font-bold uppercase tracking-wider mb-1">24/7 Priority Window</p>
-            <p className="text-xs text-[#CBD5E1]">Fee waived for Premier Tier members</p>
+            <p className="text-xs text-red-400 font-bold uppercase tracking-wider mb-1">
+              $150 Base After-Hours Dispatch Fee
+            </p>
+            <p className="text-xs text-[#CBD5E1] leading-snug">
+              Advanced members: <strong className="text-white">50% off ($75)</strong> &bull; Premier members: <strong className="text-brand-gold">100% waived ($0)</strong>
+            </p>
           </div>
           <a
             href={SITE_CONFIG.phoneHref}
@@ -1485,7 +1625,7 @@ function PropertiesTab({ properties, propertyTenants = [], userId, session, prof
   const [showForm, setShowForm] = useState(false);
   const [editingProperty, setEditingProperty] = useState(null);
   const [submitting, setSubmitting] = useState(false);
-  const [form, setForm] = useState({ label: '', address_line1: '', city: 'Rome', state: 'GA', zip: '', area: '', property_type: 'residential' });
+  const [form, setForm] = useState({ label: '', address_line1: '', city: 'Rome', state: 'GA', zip: '', area: '', property_type: 'residential', occupancy_status: 'occupied' });
   const [extraForm, setExtraForm] = useState({ tenant_contact: '', gate_code: '', pet_notes: '', year_built_sqft: '', water_shutoff: '', gas_shutoff: '', breaker_panel: '' });
   const [propertyMetaMap, setPropertyMetaMap] = useState(() => {
     try {
@@ -1497,7 +1637,7 @@ function PropertiesTab({ properties, propertyTenants = [], userId, session, prof
 
   function openAdd() {
     setEditingProperty(null);
-    setForm({ label: '', address_line1: '', city: 'Rome', state: 'GA', zip: '', area: '', property_type: 'residential' });
+    setForm({ label: '', address_line1: '', city: 'Rome', state: 'GA', zip: '', area: '', property_type: 'residential', occupancy_status: 'occupied' });
     setExtraForm({ tenant_contact: '', gate_code: '', pet_notes: '', year_built_sqft: '', water_shutoff: '', gas_shutoff: '', breaker_panel: '' });
     setShowForm(true);
   }
@@ -1505,6 +1645,8 @@ function PropertiesTab({ properties, propertyTenants = [], userId, session, prof
   function openEdit(prop) {
     setEditingProperty(prop);
     const savedExtra = propertyMetaMap[prop.id] || {};
+    const activeTenant = propertyTenants.find((t) => t.property_id === prop.id && t.is_active !== false) || null;
+    const resolvedOcc = resolvePropertyOccupancy(prop, activeTenant, savedExtra);
     setForm({
       label: prop.label || '',
       address_line1: prop.address_line1 || '',
@@ -1513,6 +1655,7 @@ function PropertiesTab({ properties, propertyTenants = [], userId, session, prof
       zip: prop.zip || '',
       area: prop.area || '',
       property_type: prop.property_type || 'residential',
+      occupancy_status: prop.occupancy_status || savedExtra.occupancy_status || resolvedOcc.key,
     });
     setExtraForm({
       tenant_contact: savedExtra.tenant_contact || '',
@@ -1541,28 +1684,51 @@ function PropertiesTab({ properties, propertyTenants = [], userId, session, prof
         }, { onConflict: 'id' });
       }
 
+      const { occupancy_status, ...baseFormPayload } = form;
+      const fullPayload = { ...baseFormPayload, occupancy_status: occupancy_status || null };
+
       let savedId = editingProperty?.id;
       if (editingProperty) {
-        const { error } = await supabase
+        let { error } = await supabase
           .from('customer_properties')
-          .update(form)
+          .update(fullPayload)
           .eq('id', editingProperty.id)
           .eq('customer_id', userId);
+        if (error && error.message?.toLowerCase().includes('occupancy_status')) {
+          const retry = await supabase
+            .from('customer_properties')
+            .update(baseFormPayload)
+            .eq('id', editingProperty.id)
+            .eq('customer_id', userId);
+          error = retry.error;
+        }
         if (error) throw error;
         toast.success('Property updated!');
       } else {
-        const { data: insertedProp, error } = await supabase
+        let { data: insertedProp, error } = await supabase
           .from('customer_properties')
-          .insert({ ...form, customer_id: userId })
+          .insert({ ...fullPayload, customer_id: userId })
           .select('id')
           .single();
+        if (error && error.message?.toLowerCase().includes('occupancy_status')) {
+          const retry = await supabase
+            .from('customer_properties')
+            .insert({ ...baseFormPayload, customer_id: userId })
+            .select('id')
+            .single();
+          insertedProp = retry.data;
+          error = retry.error;
+        }
         if (error) throw error;
         savedId = insertedProp?.id;
         toast.success('Property registered successfully!');
       }
 
       if (savedId) {
-        const nextMeta = { ...propertyMetaMap, [savedId]: extraForm };
+        const nextMeta = {
+          ...propertyMetaMap,
+          [savedId]: { ...extraForm, occupancy_status: occupancy_status || 'occupied' },
+        };
         setPropertyMetaMap(nextMeta);
         localStorage.setItem(`nips_property_meta_${userId}`, JSON.stringify(nextMeta));
       }
@@ -1621,10 +1787,38 @@ function PropertiesTab({ properties, propertyTenants = [], userId, session, prof
             </div>
             <div>
               <label className="block text-xs font-bold text-[#CBD5E1] uppercase tracking-wider mb-1">Property Type</label>
-              <select className="w-full bg-[#111111] border border-white/15 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:border-brand-gold" value={form.property_type} onChange={(e) => setForm({ ...form, property_type: e.target.value })}>
+              <select
+                className="w-full bg-[#111111] border border-white/15 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:border-brand-gold"
+                value={form.property_type}
+                onChange={(e) => {
+                  const nextType = e.target.value;
+                  setForm((prev) => ({
+                    ...prev,
+                    property_type: nextType,
+                    occupancy_status:
+                      nextType === 'residential' && !editingProperty
+                        ? 'occupied'
+                        : prev.occupancy_status,
+                  }));
+                }}
+              >
                 <option value="residential">Primary Residence</option>
                 <option value="rental">Rental / Investment Unit</option>
                 <option value="commercial">Light Commercial</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-[#CBD5E1] uppercase tracking-wider mb-1">Occupancy Status</label>
+              <select
+                className="w-full bg-[#111111] border border-white/15 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:border-brand-gold"
+                value={form.occupancy_status || 'occupied'}
+                onChange={(e) => setForm({ ...form, occupancy_status: e.target.value })}
+              >
+                <option value="occupied">Occupied</option>
+                <option value="owner_occupied">Owner-Occupied</option>
+                <option value="tenant_occupied">Tenant-Occupied</option>
+                <option value="turnover">Turnover / Make-Ready</option>
+                <option value="vacant">Vacant</option>
               </select>
             </div>
             <div>
@@ -1710,6 +1904,7 @@ function PropertiesTab({ properties, propertyTenants = [], userId, session, prof
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {properties.map((p) => {
             const activeTenant = propertyTenants.find((t) => t.property_id === p.id && t.is_active !== false) || null;
+            const occupancy = resolvePropertyOccupancy(p, activeTenant, propertyMetaMap[p.id]);
             return (
               <div
                 key={p.id}
@@ -1743,18 +1938,40 @@ function PropertiesTab({ properties, propertyTenants = [], userId, session, prof
                             Tenant on File{activeTenant.full_name ? `: ${activeTenant.full_name}` : ''}
                           </span>
                         ) : (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-white/5 border border-white/15 text-[#9CA3AF] text-[10px] font-bold uppercase tracking-wider">
-                            Vacant
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
+                              occupancy.tone === 'emerald'
+                                ? 'bg-emerald-950/60 border-emerald-700/50 text-emerald-300'
+                                : occupancy.tone === 'amber'
+                                  ? 'bg-amber-950/60 border-amber-700/50 text-amber-300'
+                                  : 'bg-white/5 border-white/15 text-[#9CA3AF]'
+                            }`}
+                          >
+                            {occupancy.label}
                           </span>
                         )}
                       </div>
                     </div>
-                    <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
-                      <button type="button" className="text-[#CBD5E1] hover:text-brand-gold p-1.5 cursor-pointer" onClick={() => openEdit(p)} title="Edit property" aria-label="Edit property">
-                        <Pencil className="w-4 h-4" />
+                    <div className="flex items-center gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#161616] border border-white/15 text-[#CBD5E1] hover:text-brand-gold hover:border-brand-gold/50 text-[11px] font-bold uppercase tracking-wider transition-colors cursor-pointer"
+                        onClick={() => openEdit(p)}
+                        title="Edit property"
+                        aria-label="Edit property"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                        <span>Edit</span>
                       </button>
-                      <button type="button" className="text-red-400 hover:text-red-300 p-1.5 cursor-pointer" onClick={() => deleteProperty(p.id)} title="Remove property" aria-label="Remove property">
-                        <Trash2 className="w-4 h-4" />
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-red-950/25 border border-red-800/40 text-red-400 hover:text-red-300 hover:bg-red-950/45 text-[11px] font-bold uppercase tracking-wider transition-colors cursor-pointer"
+                        onClick={() => deleteProperty(p.id)}
+                        title="Delete property"
+                        aria-label="Delete property"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Delete</span>
                       </button>
                     </div>
                   </div>
@@ -1766,7 +1983,7 @@ function PropertiesTab({ properties, propertyTenants = [], userId, session, prof
                       </span>
                     )}
                   </div>
-                  <p className="text-[#CBD5E1] text-xs mb-3 font-number">{p.city}, {p.state} {p.zip}</p>
+                  <p className="text-[#CBD5E1] text-xs mb-3 font-number">{formatPropertyCityStateZip(p)}</p>
                   {propertyMetaMap[p.id] && Object.values(propertyMetaMap[p.id]).some(Boolean) && (
                     <div className="text-[11px] text-[#CBD5E1] space-y-1 mb-3 bg-[#111111] p-2.5 rounded border border-white/10">
                       {propertyMetaMap[p.id].tenant_contact && <p><strong className="text-white">Tenant:</strong> {propertyMetaMap[p.id].tenant_contact}</p>}
@@ -1807,7 +2024,7 @@ function SettingsTab({ profile, userEmail, userId, onRefresh }) {
   const [form, setForm] = useState({
     first_name: profile?.first_name || '',
     last_name: profile?.last_name || '',
-    phone: profile?.phone || '',
+    phone: formatPhoneNumber(profile?.phone || ''),
   });
   const [saved, setSaved] = useState(false);
   const [currentPassword, setCurrentPassword] = useState('');
@@ -1818,6 +2035,8 @@ function SettingsTab({ profile, userEmail, userId, onRefresh }) {
   const [updatingEmail, setUpdatingEmail] = useState(false);
   const [authorizedContact, setAuthorizedContact] = useState(() => localStorage.getItem(`nips_authorized_contact_${userId}`) || '');
   const [signingOutAll, setSigningOutAll] = useState(false);
+  const emailSectionRef = useRef(null);
+  const emailInputRef = useRef(null);
   const [prefs, setPrefs] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem('nips_notify_prefs') || '{"sms":true,"email":true}');
@@ -1859,7 +2078,7 @@ function SettingsTab({ profile, userEmail, userId, onRefresh }) {
   async function handleSignOutAll() {
     setSigningOutAll(true);
     try {
-      const { error } = await supabase.auth.signOut({ scope: 'global' });
+      const { error } = await signOutAndClearPortalState({ scope: 'global' });
       if (error) throw error;
       toast.success('Signed out of all active sessions.');
     } catch (err) {
@@ -1875,7 +2094,7 @@ function SettingsTab({ profile, userEmail, userId, onRefresh }) {
       setForm({
         first_name: profile?.first_name || '',
         last_name: profile?.last_name || '',
-        phone: profile?.phone || '',
+        phone: formatPhoneNumber(profile?.phone || ''),
       });
     });
     return () => { active = false; };
@@ -1941,6 +2160,16 @@ function SettingsTab({ profile, userEmail, userId, onRefresh }) {
     }
   }
 
+  const primarySettingsBtnClass =
+    'min-h-[44px] bg-brand-gold hover:opacity-90 text-[#0A0A0A] font-heading font-bold uppercase tracking-wider px-5 py-2.5 rounded-lg transition-opacity text-xs shadow-md cursor-pointer disabled:opacity-50';
+
+  function jumpToEmailChange() {
+    emailSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setTimeout(() => {
+      emailInputRef.current?.focus({ preventScroll: true });
+    }, 250);
+  }
+
   return (
     <div className="space-y-8">
       <h2 className="text-2xl text-white font-heading font-bold uppercase tracking-wider border-b border-white/10 pb-4">
@@ -1948,34 +2177,78 @@ function SettingsTab({ profile, userEmail, userId, onRefresh }) {
       </h2>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        <form className="bg-[#0A0A0A] p-6 md:p-8 rounded-xl border border-white/10 space-y-5" onSubmit={saveProfile}>
-          <h3 className="text-lg font-heading font-bold uppercase tracking-wider text-brand-gold">Contact Profile</h3>
-          <div>
-            <label className="block text-xs font-bold text-[#CBD5E1] uppercase tracking-wider mb-1">Account Email</label>
-            <input
-              className="w-full bg-[#161616] border border-white/10 rounded-lg p-2.5 text-sm text-[#9CA3AF] cursor-not-allowed"
-              value={profile?.email || userEmail || ''}
-              disabled
-            />
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="bg-[#0A0A0A] p-6 md:p-8 rounded-xl border border-white/10 space-y-6">
+          <form className="space-y-5" onSubmit={saveProfile}>
+            <h3 className="text-lg font-heading font-bold uppercase tracking-wider text-brand-gold">Contact Profile</h3>
             <div>
-              <label className="block text-xs font-bold text-[#CBD5E1] uppercase tracking-wider mb-1">First Name</label>
-              <input className="w-full bg-[#111111] border border-white/15 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:border-brand-gold" value={form.first_name} onChange={(e) => setForm({ ...form, first_name: e.target.value })} />
+              <label className="block text-xs font-bold text-[#CBD5E1] uppercase tracking-wider mb-1">Account Email</label>
+              <input
+                className="w-full bg-[#161616] border border-white/10 rounded-lg p-2.5 text-sm text-[#9CA3AF] cursor-not-allowed"
+                value={profile?.email || userEmail || ''}
+                disabled
+              />
+              <p className="text-[11px] text-[#9CA3AF] mt-1.5 m-0">
+                To change your login email, use the{' '}
+                <button
+                  type="button"
+                  onClick={jumpToEmailChange}
+                  className="text-brand-gold hover:underline font-semibold cursor-pointer"
+                >
+                  Account Email &amp; Sessions
+                </button>{' '}
+                section below.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-bold text-[#CBD5E1] uppercase tracking-wider mb-1">First Name</label>
+                <input className="w-full bg-[#111111] border border-white/15 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:border-brand-gold" value={form.first_name} onChange={(e) => setForm({ ...form, first_name: e.target.value })} />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#CBD5E1] uppercase tracking-wider mb-1">Last Name</label>
+                <input className="w-full bg-[#111111] border border-white/15 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:border-brand-gold" value={form.last_name} onChange={(e) => setForm({ ...form, last_name: e.target.value })} />
+              </div>
             </div>
             <div>
-              <label className="block text-xs font-bold text-[#CBD5E1] uppercase tracking-wider mb-1">Last Name</label>
-              <input className="w-full bg-[#111111] border border-white/15 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:border-brand-gold" value={form.last_name} onChange={(e) => setForm({ ...form, last_name: e.target.value })} />
+              <label className="block text-xs font-bold text-[#CBD5E1] uppercase tracking-wider mb-1">Phone Number</label>
+              <input
+                className="w-full bg-[#111111] border border-white/15 rounded-lg p-2.5 text-sm text-white font-number placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold"
+                type="tel"
+                inputMode="tel"
+                placeholder="(706) 000-0000"
+                value={form.phone}
+                onChange={(e) => setForm({ ...form, phone: formatPhoneNumber(e.target.value) })}
+              />
             </div>
-          </div>
-          <div>
-            <label className="block text-xs font-bold text-[#CBD5E1] uppercase tracking-wider mb-1">Phone Number</label>
-            <input className="w-full bg-[#111111] border border-white/15 rounded-lg p-2.5 text-sm text-white font-number placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold" type="tel" placeholder="(706) 555-0192" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
-          </div>
-          <button type="submit" className="bg-brand-gold text-[#0A0A0A] hover:opacity-90 font-heading font-bold uppercase tracking-wider px-6 py-2.5 rounded-lg transition-colors text-xs cursor-pointer shadow-md">
-            {saved ? 'Saved!' : 'Save Changes'}
-          </button>
-        </form>
+            <button type="submit" className={primarySettingsBtnClass}>
+              {saved ? 'Saved!' : 'Save Changes'}
+            </button>
+          </form>
+
+          <form onSubmit={saveAuthorizedContact} className="pt-5 border-t border-white/10 space-y-3">
+            <label className="block text-xs font-bold text-[#CBD5E1] uppercase tracking-wider">
+              Authorized Contact / Co-Owner (Optional)
+            </label>
+            <div className="flex flex-col sm:flex-row gap-2.5">
+              <input
+                type="text"
+                value={authorizedContact}
+                onChange={(e) => setAuthorizedContact(e.target.value)}
+                placeholder="Spouse, Property Manager, or Co-Owner name & phone"
+                className="flex-1 min-h-[44px] bg-[#111111] border border-white/15 rounded-lg px-3 py-2 text-sm text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold"
+              />
+              <button
+                type="submit"
+                className={`w-full sm:w-auto shrink-0 ${primarySettingsBtnClass}`}
+              >
+                Save Contact
+              </button>
+            </div>
+            <p className="text-[11px] text-[#9CA3AF] m-0 leading-snug">
+              By adding a contact here, you confirm they are authorized to grant property access and approve maintenance work on your behalf.
+            </p>
+          </form>
+        </div>
 
         <form className="bg-[#0A0A0A] p-6 md:p-8 rounded-xl border border-white/10 space-y-5" onSubmit={handleChangePassword}>
           <h3 className="text-lg font-heading font-bold uppercase tracking-wider text-brand-gold flex items-center gap-2">
@@ -1999,11 +2272,14 @@ function SettingsTab({ profile, userEmail, userId, onRefresh }) {
               type="password"
               minLength={10}
               required
-              placeholder={PASSWORD_POLICY_HINT}
+              placeholder="Enter a new password"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
               className="w-full bg-[#111111] border border-white/15 rounded-lg p-2.5 text-sm text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold"
             />
+            <p className="mt-1.5 text-[11px] text-[#9CA3AF] leading-snug m-0">
+              {PASSWORD_POLICY_HINT}
+            </p>
           </div>
           <div>
             <label className="block text-xs font-bold text-[#CBD5E1] uppercase tracking-wider mb-1">Confirm New Password</label>
@@ -2020,14 +2296,14 @@ function SettingsTab({ profile, userEmail, userId, onRefresh }) {
           <button
             type="submit"
             disabled={updatingPassword}
-            className="border border-brand-gold text-brand-gold hover:bg-brand-gold hover:text-[#0A0A0A] font-heading font-bold uppercase tracking-wider px-6 py-2.5 rounded-lg transition-colors text-xs cursor-pointer disabled:opacity-50"
+            className={primarySettingsBtnClass}
           >
             {updatingPassword ? 'Updating...' : 'Update Password'}
           </button>
         </form>
       </div>
 
-      {/* NOTIFICATION PREFERENCES, AUTHORIZED CONTACT, EMAIL CHANGE & SESSIONS */}
+      {/* NOTIFICATION PREFERENCES, EMAIL CHANGE & SESSIONS */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
         <div className="bg-[#0A0A0A] p-6 md:p-8 rounded-xl border border-white/10 space-y-5">
           <h3 className="text-lg font-heading font-bold uppercase tracking-wider text-brand-gold">
@@ -2058,33 +2334,9 @@ function SettingsTab({ profile, userEmail, userId, onRefresh }) {
               />
             </label>
           </div>
-
-          <form onSubmit={saveAuthorizedContact} className="pt-4 border-t border-white/10 space-y-3">
-            <label className="block text-xs font-bold text-[#CBD5E1] uppercase tracking-wider">
-              Authorized Contact / Co-Owner (Optional)
-            </label>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={authorizedContact}
-                onChange={(e) => setAuthorizedContact(e.target.value)}
-                placeholder="Spouse, Property Manager, or Co-Owner name & phone"
-                className="flex-1 bg-[#111111] border border-white/15 rounded-lg px-3 py-2 text-xs text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold"
-              />
-              <button
-                type="submit"
-                className="bg-[#161616] hover:bg-white/10 border border-white/15 text-white font-heading font-bold uppercase tracking-wider px-4 py-2 rounded-lg text-xs cursor-pointer"
-              >
-                Save
-              </button>
-            </div>
-            <p className="text-[11px] text-[#9CA3AF] m-0 leading-snug">
-              By adding a contact here, you confirm they are authorized to grant property access and approve maintenance work on your behalf.
-            </p>
-          </form>
         </div>
 
-        <div className="bg-[#0A0A0A] p-6 md:p-8 rounded-xl border border-white/10 space-y-6">
+        <div ref={emailSectionRef} id="account-email-section" className="bg-[#0A0A0A] p-6 md:p-8 rounded-xl border border-white/10 space-y-6">
           <form onSubmit={handleUpdateEmail} className="space-y-3">
             <h3 className="text-lg font-heading font-bold uppercase tracking-wider text-brand-gold">
               Account Email &amp; Sessions
@@ -2094,6 +2346,7 @@ function SettingsTab({ profile, userEmail, userId, onRefresh }) {
             </label>
             <div className="flex flex-col sm:flex-row gap-2.5">
               <input
+                ref={emailInputRef}
                 type="email"
                 value={newEmail}
                 onChange={(e) => setNewEmail(e.target.value)}
@@ -2103,7 +2356,7 @@ function SettingsTab({ profile, userEmail, userId, onRefresh }) {
               <button
                 type="submit"
                 disabled={updatingEmail || !newEmail.trim() || newEmail.trim() === userEmail}
-                className="w-full sm:w-auto shrink-0 min-h-[44px] bg-brand-gold text-[#0A0A0A] font-heading font-bold uppercase tracking-wider px-4 py-2 rounded-lg text-xs disabled:opacity-50 cursor-pointer"
+                className={`w-full sm:w-auto shrink-0 ${primarySettingsBtnClass}`}
               >
                 {updatingEmail ? 'Sending...' : 'Update Email'}
               </button>

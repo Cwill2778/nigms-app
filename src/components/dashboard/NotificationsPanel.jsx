@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useId } from 'react';
+import { useState, useEffect, useRef, useId, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Bell,
@@ -9,10 +9,12 @@ import {
   MessageSquare,
   Sparkles,
   CheckCheck,
+  ChevronDown,
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
+import { resolveCanonicalPortalCustomer } from '../../utils/clientPortalSync';
 
 function formatRelativeTime(iso) {
   if (!iso) return '';
@@ -44,7 +46,14 @@ function getTypeIcon(type) {
   }
 }
 
-export function NotificationsPanel({ userId, onNavigateNotification, open: controlledOpen, onOpenChange }) {
+export function NotificationsPanel({
+  userId,
+  userEmail = '',
+  crmCustomerId: initialCrmCustomerId = null,
+  onNavigateNotification,
+  open: controlledOpen,
+  onOpenChange,
+}) {
   const [notifications, setNotifications] = useState([]);
   const [internalOpen, setInternalOpen] = useState(false);
   const open = controlledOpen !== undefined ? controlledOpen : internalOpen;
@@ -54,9 +63,18 @@ export function NotificationsPanel({ userId, onNavigateNotification, open: contr
     onOpenChange?.(resolved);
   };
   const [loading, setLoading] = useState(true);
+  const [canScrollMore, setCanScrollMore] = useState(false);
   const containerRef = useRef(null);
   const mobileSheetRef = useRef(null);
+  const desktopListRef = useRef(null);
+  const mobileListRef = useRef(null);
   const instanceId = useId();
+
+  const updateScrollIndicator = useCallback((el) => {
+    if (!el) return;
+    const remaining = el.scrollHeight - el.scrollTop - el.clientHeight;
+    setCanScrollMore(remaining > 8);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -67,17 +85,14 @@ export function NotificationsPanel({ userId, onNavigateNotification, open: contr
       return () => { active = false; };
     }
 
-    let ownCrmCustomerId = null;
+    let ownCrmCustomerId = initialCrmCustomerId || null;
 
     async function loadNotifications() {
       try {
-        const { data: crmRow } = await supabase
-          .from('customers')
-          .select('id')
-          .eq('auth_user_id', userId)
-          .limit(1)
-          .maybeSingle();
-        ownCrmCustomerId = crmRow?.id || null;
+        if (!ownCrmCustomerId) {
+          const crmCustomer = await resolveCanonicalPortalCustomer(userId, userEmail);
+          ownCrmCustomerId = crmCustomer?.id || null;
+        }
 
         let query = supabase
           .from('client_notifications')
@@ -154,7 +169,19 @@ export function NotificationsPanel({ userId, onNavigateNotification, open: contr
         }
       }
     };
-  }, [userId, instanceId]);
+  }, [userId, userEmail, initialCrmCustomerId, instanceId]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const raf = requestAnimationFrame(() => {
+      const targetEl =
+        desktopListRef.current && desktopListRef.current.offsetParent !== null
+          ? desktopListRef.current
+          : mobileListRef.current;
+      updateScrollIndicator(targetEl);
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [open, notifications.length, loading, updateScrollIndicator]);
 
   useEffect(() => {
     if (!open) return;
@@ -219,10 +246,10 @@ export function NotificationsPanel({ userId, onNavigateNotification, open: contr
     onNavigateNotification?.(item);
   }
 
-  const listBody = (
+  const renderListBody = (scrollRef) => (
     <>
-      <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-white/10">
-        <div className="flex items-center gap-2">
+      <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-white/10 shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
           <h3 className="m-0 text-sm font-heading font-bold uppercase tracking-wider text-white">
             Notifications
           </h3>
@@ -232,12 +259,13 @@ export function NotificationsPanel({ userId, onNavigateNotification, open: contr
             </span>
           )}
         </div>
-        <div className="flex items-center gap-2">
-          {unreadCount > 0 && (
+        <div className="flex items-center gap-2 shrink-0">
+          {notifications.length > 0 && (
             <button
               type="button"
               onClick={handleMarkAllRead}
-              className="min-h-[36px] inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-sky-400 hover:underline cursor-pointer"
+              disabled={unreadCount === 0}
+              className="min-h-[36px] inline-flex items-center gap-1 px-2 rounded-lg text-[11px] font-bold uppercase tracking-wider text-brand-gold hover:bg-white/5 disabled:text-[#64748B] disabled:hover:bg-transparent disabled:cursor-default cursor-pointer transition-colors"
             >
               <CheckCheck className="w-3.5 h-3.5" />
               <span>Mark all as read</span>
@@ -247,61 +275,80 @@ export function NotificationsPanel({ userId, onNavigateNotification, open: contr
             type="button"
             onClick={() => setOpen(false)}
             aria-label="Close notifications"
-            className="md:hidden min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg bg-white/5 text-[#CBD5E1] cursor-pointer"
+            className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg bg-white/5 hover:bg-white/10 text-[#CBD5E1] hover:text-white transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
       </div>
 
-      <div className="overflow-y-auto flex-1 divide-y divide-white/10">
-        {loading ? (
-          <div className="p-6 text-center text-xs text-[#CBD5E1]">Loading notifications...</div>
-        ) : notifications.length === 0 ? (
-          <div className="p-8 text-center space-y-2">
-            <Bell className="w-7 h-7 text-brand-gold/60 mx-auto" />
-            <p className="text-sm font-semibold text-white m-0">You&apos;re all caught up</p>
-            <p className="text-xs text-[#9CA3AF] m-0">
-              New invoices, Vault records, work order updates, and messages will appear here.
-            </p>
-          </div>
-        ) : (
-          notifications.map((item) => {
-            const Icon = getTypeIcon(item.type);
-            const isUnread = !item.read_at;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handleTapNotification(item)}
-                className={`w-full text-left px-4 py-3.5 flex items-center gap-3 transition-colors cursor-pointer min-h-[56px] ${
-                  isUnread ? 'bg-sky-500/10 hover:bg-sky-500/15' : 'hover:bg-white/[0.03]'
-                }`}
-              >
-                <div className="shrink-0 w-10 h-10 rounded-full bg-[#0A0A0A] border border-white/10 flex items-center justify-center">
-                  <Icon className="w-4 h-4 text-brand-gold" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-start justify-between gap-2">
-                    <p className={`text-xs m-0 ${isUnread ? 'font-bold text-white' : 'font-medium text-[#CBD5E1]'}`}>
-                      {item.title}
-                    </p>
-                    <span className={`text-[11px] whitespace-nowrap shrink-0 font-mono ${isUnread ? 'text-sky-400 font-semibold' : 'text-[#9CA3AF]'}`}>
-                      {formatRelativeTime(item.created_at)}
-                    </span>
+      <div className="relative flex-1 min-h-0 flex flex-col">
+        <div
+          ref={scrollRef}
+          onScroll={(e) => updateScrollIndicator(e.currentTarget)}
+          className="overflow-y-auto flex-1 divide-y divide-white/10"
+        >
+          {loading ? (
+            <div className="p-6 text-center text-xs text-[#CBD5E1]">Loading notifications...</div>
+          ) : notifications.length === 0 ? (
+            <div className="p-8 text-center space-y-2">
+              <Bell className="w-7 h-7 text-brand-gold/60 mx-auto" />
+              <p className="text-sm font-semibold text-white m-0">You&apos;re all caught up</p>
+              <p className="text-xs text-[#9CA3AF] m-0">
+                New invoices, Vault records, work order updates, and messages will appear here.
+              </p>
+            </div>
+          ) : (
+            notifications.map((item) => {
+              const Icon = getTypeIcon(item.type);
+              const isUnread = !item.read_at;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleTapNotification(item)}
+                  className={`w-full text-left px-4 py-3.5 flex items-center gap-3 transition-colors cursor-pointer min-h-[56px] ${
+                    isUnread ? 'bg-sky-500/10 hover:bg-sky-500/15' : 'hover:bg-white/[0.03]'
+                  }`}
+                >
+                  <div className="shrink-0 w-10 h-10 rounded-full bg-[#0A0A0A] border border-white/10 flex items-center justify-center">
+                    <Icon className="w-4 h-4 text-brand-gold" />
                   </div>
-                  {item.body && (
-                    <p className="text-xs text-[#9CA3AF] m-0 mt-1 line-clamp-2 leading-snug">
-                      {item.body}
-                    </p>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-start justify-between gap-2">
+                      <p className={`text-xs m-0 ${isUnread ? 'font-bold text-white' : 'font-medium text-[#CBD5E1]'}`}>
+                        {item.title}
+                      </p>
+                      <span className={`text-[11px] whitespace-nowrap shrink-0 font-mono ${isUnread ? 'text-sky-400 font-semibold' : 'text-[#9CA3AF]'}`}>
+                        {formatRelativeTime(item.created_at)}
+                      </span>
+                    </div>
+                    {item.body && (
+                      <p className="text-xs text-[#9CA3AF] m-0 mt-1 line-clamp-2 leading-snug">
+                        {item.body}
+                      </p>
+                    )}
+                  </div>
+                  {isUnread && (
+                    <span className="shrink-0 w-2.5 h-2.5 rounded-full bg-sky-500" aria-hidden="true" />
                   )}
-                </div>
-                {isUnread && (
-                  <span className="shrink-0 w-2.5 h-2.5 rounded-full bg-sky-500" aria-hidden="true" />
-                )}
-              </button>
-            );
-          })
+                </button>
+              );
+            })
+          )}
+        </div>
+
+        {/* Subtle bottom scroll fade & indicator */}
+        {canScrollMore && notifications.length > 0 && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-[#111111] via-[#111111]/85 to-transparent flex items-end justify-center pb-1.5"
+          >
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#0A0A0A]/90 border border-white/15 text-[10px] font-semibold uppercase tracking-wider text-[#CBD5E1] shadow">
+              <ChevronDown className="w-3 h-3 text-brand-gold" />
+              Scroll for more
+            </span>
+          </div>
         )}
       </div>
     </>
@@ -342,7 +389,7 @@ export function NotificationsPanel({ userId, onNavigateNotification, open: contr
                   style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
                   onClick={(e) => e.stopPropagation()}
                 >
-                  {listBody}
+                  {renderListBody(mobileListRef)}
                 </div>
               </div>,
               document.body
@@ -350,7 +397,7 @@ export function NotificationsPanel({ userId, onNavigateNotification, open: contr
 
           {/* Desktop Popover (>= md) */}
           <div className="hidden md:flex flex-col absolute right-0 mt-2 w-96 max-h-[520px] bg-[#111111] border border-white/15 rounded-2xl shadow-2xl z-50 overflow-hidden print:hidden">
-            {listBody}
+            {renderListBody(desktopListRef)}
           </div>
         </>
       )}

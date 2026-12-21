@@ -29,6 +29,7 @@ import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
 import { resolveSignedUrlsBatch } from '../../lib/storageUrls';
 import { formatPropertyAddress, isMultiUnitProperty } from '../../utils/propertyLabel';
+import { resolvePropertyOccupancy } from '../../utils/clientPortalSync';
 import { getEasternDateISO } from '../../utils/date';
 import { useBusinessAddress } from '../../hooks/useBusinessAddress';
 import { OfficialCertifiedRecordSheet } from '../print/OfficialCertifiedRecordSheet';
@@ -119,7 +120,6 @@ export function PropertyProfileView({
           .from('customer_properties')
           .select('*')
           .eq('id', propertyId)
-          .eq('customer_id', userId)
           .maybeSingle(),
         supabase
           .from('property_tenants')
@@ -136,7 +136,6 @@ export function PropertyProfileView({
           .from('work_orders')
           .select('id, title, status, priority, created_at, scheduled_date, completed_at')
           .eq('property_id', propertyId)
-          .eq('customer_id', userId)
           .order('created_at', { ascending: false }),
         supabase
           .from('invoices')
@@ -623,16 +622,25 @@ export function PropertyProfileView({
             </button>
           </div>
 
-          {activeTenants.length === 0 ? (
-            <div className="bg-[#111111] border border-dashed border-white/15 rounded-xl p-5 text-center space-y-2">
-              <span className="inline-block px-2.5 py-0.5 rounded-full bg-white/10 text-[#CBD5E1] text-[10px] font-bold uppercase tracking-wider">
-                Vacant / Owner-Occupied
-              </span>
-              <p className="text-xs text-[#9CA3AF] m-0">
-                No active tenant on file for this property. Add a tenant so Charles &amp; dispatch know who to contact and entry notice requirements.
-              </p>
-            </div>
-          ) : (
+          {activeTenants.length === 0 ? (() => {
+            const occ = resolvePropertyOccupancy(property, null, localMeta);
+            return (
+              <div className="bg-[#111111] border border-dashed border-white/15 rounded-xl p-5 text-center space-y-2">
+                <span className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                  occ.tone === 'emerald'
+                    ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-700/50'
+                    : occ.tone === 'amber'
+                      ? 'bg-amber-950/60 text-amber-300 border border-amber-700/50'
+                      : 'bg-white/10 text-[#CBD5E1]'
+                }`}>
+                  {occ.label}
+                </span>
+                <p className="text-xs text-[#9CA3AF] m-0">
+                  No tenant on file for this property. Add a tenant if this is a rental so Charles &amp; dispatch know who to contact and entry notice requirements.
+                </p>
+              </div>
+            );
+          })() : (
             <div className="space-y-3">
               {activeTenants.map((t) => (
                 <div key={t.id} className="bg-[#111111] border border-white/10 rounded-xl p-3.5 space-y-2.5">

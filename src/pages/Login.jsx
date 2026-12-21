@@ -5,6 +5,8 @@ import { toast } from 'sonner';
 import { supabase } from '../lib/supabase';
 import usePageMeta from '../hooks/usePageMeta';
 import { validateStrongPassword, PASSWORD_POLICY_HINT } from '../utils/passwordPolicy';
+import { verifyActiveStaffSession } from '../utils/authSession';
+import { AuthLoadingScreen, AdminSessionActiveWall } from '../components/auth/AuthWalls';
 
 function Login() {
   usePageMeta('Sign In | Nailed It Property Solutions', 'Sign in to your Nailed It Property Solutions account to manage properties and service requests.');
@@ -20,16 +22,43 @@ function Login() {
   const [resetSent, setResetSent] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [sessionCheck, setSessionCheck] = useState('checking'); // 'checking' | 'admin_active' | 'ready'
   const navigate = useNavigate();
 
   useEffect(() => {
+    let active = true;
+
+    async function checkActiveAdmin(session) {
+      if (!session?.user) {
+        if (active) setSessionCheck('ready');
+        return;
+      }
+      const staffRes = await verifyActiveStaffSession(session.user);
+      if (!active) return;
+      setSessionCheck(staffRes.isStaff ? 'admin_active' : 'ready');
+    }
+
+    supabase.auth
+      .getSession()
+      .then(({ data: { session } }) => checkActiveAdmin(session))
+      .catch(() => {
+        if (active) setSessionCheck('ready');
+      });
+
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+      if (!active) return;
       if (event === 'PASSWORD_RECOVERY') {
         setMode('update');
+        setSessionCheck('ready');
+      } else if (event === 'SIGNED_OUT') {
+        setSessionCheck('ready');
       }
     });
 
-    return () => subscription.unsubscribe();
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
   }, []);
 
   async function handleSubmit(e) {
@@ -38,7 +67,7 @@ function Login() {
     setLoading(true);
 
     try {
-      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      const { data, error } = await supabase.auth.signInWithPassword({ email, password });
 
       if (error) {
         setError(error.message);
@@ -46,8 +75,20 @@ function Login() {
         const redirectTo = searchParams.get('redirect');
         const safeRedirect = redirectTo && redirectTo.startsWith('/') && !redirectTo.startsWith('//')
           ? redirectTo
-          : '/dashboard';
-        navigate(safeRedirect);
+          : null;
+
+        const staffRes = await verifyActiveStaffSession(data?.user);
+        if (staffRes.isStaff) {
+          if (staffRes.needsPasswordSetup) {
+            navigate('/set-password', { replace: true });
+          } else if (safeRedirect && safeRedirect.startsWith('/admin') && safeRedirect !== '/admin/login') {
+            navigate(safeRedirect, { replace: true });
+          } else {
+            navigate('/admin', { replace: true });
+          }
+        } else {
+          navigate(safeRedirect || '/dashboard', { replace: true });
+        }
       }
     } catch (err) {
       setError(err?.message || 'Unable to sign in right now. Please check your connection and try again.');
@@ -103,6 +144,15 @@ function Login() {
       setError(err?.message || 'Unable to update password.');
     } finally {
       setLoading(false);
+    }
+  }
+
+  if (mode !== 'update') {
+    if (sessionCheck === 'checking') {
+      return <AuthLoadingScreen label="Checking session..." />;
+    }
+    if (sessionCheck === 'admin_active') {
+      return <AdminSessionActiveWall onSignedOut={() => setSessionCheck('ready')} />;
     }
   }
 

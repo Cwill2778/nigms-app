@@ -193,7 +193,7 @@ export function HorselegCreek() {
         <span className="hidden md:inline">•</span>
         <span className="hidden md:inline">
           Office:{' '}
-          <a href="tel:7062378184" className="underline hover:opacity-80 font-bold font-number text-sm sm:text-base">
+          <a href="tel:+17062378184" className="underline hover:opacity-80 font-bold font-number text-sm sm:text-base">
             (706) 237-8184
           </a>
         </span>
@@ -243,7 +243,7 @@ export function HorselegCreek() {
             <span>•</span>
             <span className="font-number font-bold text-white">$50 OFF FINAL BILL</span>
             <span>•</span>
-            <span>OFFICE: <a href="tel:7062378184" className="text-white font-number font-bold hover:underline">(706) 237-8184</a></span>
+            <span>OFFICE: <a href="tel:+17062378184" className="text-white font-number font-bold hover:underline">(706) 237-8184</a></span>
           </div>
         </div>
       </section>
@@ -356,7 +356,7 @@ export function HorselegCreek() {
                       (706) 844-8059
                     </a>
                     {' '}• Office:{' '}
-                    <a href="tel:7062378184" className="text-white font-number font-bold hover:underline text-sm">
+                    <a href="tel:+17062378184" className="text-white font-number font-bold hover:underline text-sm">
                       (706) 237-8184
                     </a>
                   </p>
@@ -760,7 +760,7 @@ export function HorselegCreek() {
               Can I just call you right now instead of filling out the form?
             </h4>
             <p className="text-[#a0a0a0]">
-              Absolutely. You can call or text Charles directly on his cell phone at <a href="tel:7068448059" className="text-brand-gold font-number font-extrabold hover:underline text-base">(706) 844-8059</a>, or reach our office line at <a href="tel:7062378184" className="text-white font-number font-bold hover:underline text-base">(706) 237-8184</a>. Mention you received the Horseleg Creek letter, and we will take care of you immediately.
+              Absolutely. You can call or text Charles directly on his cell phone at <a href="tel:7068448059" className="text-brand-gold font-number font-extrabold hover:underline text-base">(706) 844-8059</a>, or reach our office line at <a href="tel:+17062378184" className="text-white font-number font-bold hover:underline text-base">(706) 237-8184</a>. Mention you received the Horseleg Creek letter, and we will take care of you immediately.
             </p>
           </div>
         </div>
@@ -781,7 +781,7 @@ export function HorselegCreek() {
               📱 Call Charles' Cell <span className="font-number font-black text-sm">(706) 844-8059</span>
             </a>
             <a
-              href="tel:7062378184"
+              href="tel:+17062378184"
               className="bg-white/10 hover:bg-white/20 text-white font-bold uppercase tracking-wider text-xs px-6 py-3.5 rounded-lg transition-all border border-white/20 font-sans"
             >
               🏢 Office <span className="font-number font-bold text-sm">(706) 237-8184</span>

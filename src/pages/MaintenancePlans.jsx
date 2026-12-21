@@ -33,6 +33,8 @@ const LABOR_BLOCKS = [
     id: 'labor_5',
     name: '5-Hour Punch-List Block',
     price: '$350',
+    standardPrice: '$400',
+    rateComparison: '$70/hr vs. $80/hr standard · Save $50',
     desc: 'Best for seasonal tune-ups, fixture swaps, and knocking out a weekend honey-do list in one scheduled visit.',
     perks: ['Valid for 12 months', 'Priority scheduling', 'Verified service log entry'],
   },
@@ -40,6 +42,8 @@ const LABOR_BLOCKS = [
     id: 'labor_10',
     name: '10-Hour Property Block',
     price: '$700',
+    standardPrice: '$800',
+    rateComparison: '$70/hr vs. $80/hr standard · Save $100',
     desc: 'Ideal for active homeowners and small landlords handling multiple rooms, doors, drywall, or exterior upkeep.',
     perks: ['Valid for 12 months', 'Split across multiple visits', 'Full photo audit & dossier'],
   },
@@ -47,6 +51,8 @@ const LABOR_BLOCKS = [
     id: 'labor_20',
     name: '20-Hour Portfolio Block',
     price: '$1,400',
+    standardPrice: '$1,600',
+    rateComparison: '$70/hr vs. $80/hr standard · Save $200',
     desc: 'Built for multi-property investors and rental owners needing reliable flat-rate turnover and repair labor.',
     perks: ['Valid for 12 months', 'Usable across all your properties', '24/7 priority dispatch access'],
   },
@@ -174,8 +180,8 @@ function MaintenancePlans() {
             <h2 className="text-2xl sm:text-3xl md:text-4xl text-white font-heading font-bold uppercase tracking-wider mb-3">
               Discounted Labor Blocks
             </h2>
-            <p className="text-[#CBD5E1] max-w-2xl mx-auto text-sm">
-              Prefer pay-as-you-go flexibility over a monthly plan? Lock in discounted hourly rates by pre-purchasing labor hours for punch lists, turnovers, and seasonal repairs.
+            <p className="text-[#CBD5E1] max-w-2xl mx-auto text-sm font-number">
+              Standard non-subscriber hourly labor rate is <strong className="text-white">$80/hr</strong>. Prefer pay-as-you-go flexibility over a monthly plan? Lock in <strong className="text-brand-gold">$70/hr</strong> ($10/hr off) by pre-purchasing a labor block for punch lists, turnovers, and seasonal repairs.
             </p>
           </div>
 
@@ -185,8 +191,12 @@ function MaintenancePlans() {
                 <div className="flex justify-between items-baseline mb-2">
                   <h3 className="text-xl text-white font-heading font-bold uppercase tracking-wider">{block.name}</h3>
                 </div>
-                <div className="flex items-baseline gap-3 mb-4 pb-4 border-b border-white/10">
-                  <span className="text-3xl font-bold text-brand-gold font-number">{block.price}</span>
+                <div className="mb-4 pb-4 border-b border-white/10">
+                  <div className="flex items-baseline gap-2.5">
+                    <span className="text-3xl font-bold text-brand-gold font-number">{block.price}</span>
+                    <span className="text-sm text-[#94A3B8] line-through font-number">{block.standardPrice}</span>
+                  </div>
+                  <p className="text-xs text-emerald-300 font-semibold font-number mt-1">{block.rateComparison}</p>
                 </div>
                 <p className="text-sm text-[#CBD5E1] mb-5 leading-relaxed">{block.desc}</p>
                 <ul className="space-y-2 text-sm text-[#e2e8f0] mb-6 flex-1">

@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
+import { supabase } from '../lib/supabase';
 import {
   refreshAdminTrackingBypass,
   trackPageChange,
@@ -13,6 +14,12 @@ export function useSiteAnalytics() {
 
   useEffect(() => {
     refreshAdminTrackingBypass();
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(() => {
+      refreshAdminTrackingBypass();
+    });
+    return () => {
+      subscription.unsubscribe();
+    };
   }, []);
 
   useEffect(() => {

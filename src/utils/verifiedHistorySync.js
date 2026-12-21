@@ -244,6 +244,11 @@ export async function syncTimesheetToVerifiedHistory({ customer, properties = []
       const serviceDate = parseEntryServiceDate(row?.dayDate, timesheet.week_ending);
       const details = (row?.details || '').trim() || 'Completed scheduled maintenance & repair';
       const hrsNum = Number(row?.hrs);
+      const hourlyRate = Number(timesheet?.hourly_rate);
+      const computedCostCents =
+        Number.isFinite(hrsNum) && hrsNum > 0 && Number.isFinite(hourlyRate) && hourlyRate > 0
+          ? Math.round(hrsNum * hourlyRate * 100)
+          : null;
       const description =
         Number.isFinite(hrsNum) && hrsNum > 0
           ? `${details} (${hrsNum.toFixed(2)} hrs)`
@@ -255,6 +260,7 @@ export async function syncTimesheetToVerifiedHistory({ customer, properties = []
         service_type: 'Verified Service',
         description,
         performed_by: timesheet.contractor_name || 'Nailed It Team',
+        ...(computedCostCents !== null ? { cost: computedCostCents } : {}),
         verified: true,
         source_timesheet_key: sourceKey,
         source_type: 'timesheet',

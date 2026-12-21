@@ -10,14 +10,22 @@ import { processPickedAttachments, resolveUploadContentType } from '../utils/pho
 import { sanitizeAndWatermarkImage } from '../utils/imageSanitizer';
 import './NameYourPrice.css';
 
-const MIN_PRICE = 55;
-const MAX_PRICE = 2499;
+const MIN_PRICE = 175;
+const MAX_PRICE = 2500;
+
+const URGENCY_OPTIONS = [
+  'Emergency / Today',
+  'Within 24–48 Hours',
+  'This Week / Flexible',
+];
 
 const nypSchema = z.object({
   description: z.string().min(5, 'Please describe what you need done.'),
+  urgency: z.enum(['Emergency / Today', 'Within 24–48 Hours', 'This Week / Flexible']),
   name: z.string().min(2, 'Please enter your name.'),
   phone: z.string().optional(),
   email: z.string().email('Invalid email address').optional().or(z.literal('')),
+  company_website: z.string().optional(),
   price: z.preprocess(
     (val) => {
       if (val === '' || val === null || val === undefined) return undefined;
@@ -26,11 +34,11 @@ const nypSchema = z.object({
     },
     z
       .number({
-        required_error: `Please enter a valid budget between $${MIN_PRICE} and $${MAX_PRICE}.`,
-        invalid_type_error: `Please enter a valid numeric budget between $${MIN_PRICE} and $${MAX_PRICE}.`,
+        required_error: `Please enter a valid budget between $${MIN_PRICE} and $${MAX_PRICE.toLocaleString()}.`,
+        invalid_type_error: `Please enter a valid numeric budget between $${MIN_PRICE} and $${MAX_PRICE.toLocaleString()}.`,
       })
       .min(MIN_PRICE, `Minimum budget is $${MIN_PRICE}.`)
-      .max(MAX_PRICE, `Maximum budget is $${MAX_PRICE}.`)
+      .max(MAX_PRICE, `Maximum budget is $${MAX_PRICE.toLocaleString()}.`)
   ),
 }).refine(data => data.phone || data.email, {
   message: 'Please provide either a phone number or an email address.',
@@ -47,14 +55,17 @@ function NameYourPrice({ hideTitle = false }) {
     resolver: zodResolver(nypSchema),
     defaultValues: {
       description: '',
+      urgency: 'Within 24–48 Hours',
       name: '',
       phone: '',
       email: '',
+      company_website: '',
       price: 250,
     }
   });
 
   const watchPrice = watch('price');
+  const watchUrgency = watch('urgency');
 
   function handleFileChange(e) {
     const picked = Array.from(e.target.files || []);
@@ -74,6 +85,12 @@ function NameYourPrice({ hideTitle = false }) {
   }
 
   const onSubmit = async (data) => {
+    // Honeypot spam trap: bots fill hidden fields; silently accept without saving to Supabase
+    if (data.company_website && data.company_website.trim().length > 0) {
+      toast.success('Request Submitted Successfully!');
+      setSubmitted(true);
+      return;
+    }
     setIsSubmitting(true);
     try {
       const attachmentPaths = [];
@@ -96,7 +113,7 @@ function NameYourPrice({ hideTitle = false }) {
         customer_name: data.name.trim(),
         customer_phone: data.phone?.trim() || null,
         customer_email: data.email?.trim() || null,
-        description: data.description.trim(),
+        description: `[Urgency: ${data.urgency}]\n${data.description.trim()}`,
         offered_price: Math.round(Number(data.price) * 100), // store in cents
         attachments: attachmentPaths.length > 0 ? attachmentPaths : [],
         terms_accepted: true,
@@ -131,17 +148,62 @@ function NameYourPrice({ hideTitle = false }) {
   return (
     <section className="nyp-section" id="name-your-price">
       <div className="nyp-container">
-        {!hideTitle && <h2 className="nyp-title">Name Your Price</h2>}
-        <p className="nyp-subtitle">Tell us what you need and what you&rsquo;d like to pay. No commitment.</p>
+        {!hideTitle && <h2 className="nyp-title">Budget Estimator</h2>}
+        <p className="nyp-subtitle">Tell us what you need and your target budget. No commitment.</p>
 
         <form className="nyp-form" onSubmit={handleSubmit(onSubmit)}>
+          {/* Hidden honeypot field to trap automated spam bots */}
+          <div
+            aria-hidden="true"
+            style={{ position: 'absolute', left: '-9999px', width: '1px', height: '1px', overflow: 'hidden', opacity: 0, pointerEvents: 'none' }}
+          >
+            <label htmlFor="nyp-company-website">Company Website</label>
+            <input
+              id="nyp-company-website"
+              type="text"
+              tabIndex={-1}
+              autoComplete="off"
+              {...register('company_website')}
+            />
+          </div>
           <textarea
+            required
             {...register('description')}
             placeholder="What do you need done?"
             rows={3}
             className={errors.description ? 'input-error' : ''}
           />
           {errors.description && <span className="error-text" style={{ color: '#f87171', fontSize: '0.8rem', display: 'block', marginTop: '-8px' }}>{errors.description.message}</span>}
+
+          <div>
+            <span className="block text-[11px] font-bold uppercase tracking-wider text-[#CBD5E1] mb-1.5">
+              Urgency / Timeframe <span className="text-brand-gold">*</span>
+            </span>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {URGENCY_OPTIONS.map((option) => {
+                const active = watchUrgency === option;
+                return (
+                  <label
+                    key={option}
+                    className={`flex items-center justify-center rounded-lg border px-2.5 py-2.5 text-[11px] font-bold uppercase tracking-wider cursor-pointer transition-all text-center ${
+                      active
+                        ? 'border-brand-gold bg-brand-gold/15 text-brand-gold'
+                        : 'border-white/15 bg-[#0A0A0A] text-[#CBD5E1] hover:border-white/30'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      value={option}
+                      required
+                      {...register('urgency')}
+                      className="sr-only"
+                    />
+                    <span>{option}</span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
 
           <div className="nyp-price-section">
             <label htmlFor="nyp-budget-input">Your budget</label>
@@ -186,22 +248,22 @@ function NameYourPrice({ hideTitle = false }) {
               className="nyp-slider"
               min={MIN_PRICE}
               max={MAX_PRICE}
-              step={5}
+              step={25}
               value={typeof watchPrice === 'number' && Number.isFinite(watchPrice) ? Math.min(Math.max(watchPrice, MIN_PRICE), MAX_PRICE) : MIN_PRICE}
               onChange={(e) => setValue('price', parseInt(e.target.value))}
             />
-            <div className="nyp-price-range"><span>${MIN_PRICE}</span><span>${MAX_PRICE}</span></div>
+            <div className="nyp-price-range"><span>${MIN_PRICE}</span><span>${MAX_PRICE.toLocaleString()}</span></div>
             <div className="mt-3 pt-3 border-t border-white/10 text-[11px] text-[#CBD5E1] space-y-1 font-number">
               <p className="text-brand-gold font-bold uppercase tracking-wider text-[10px]">Typical Job Ranges (Rome, GA):</p>
-              <p>&bull; Minor fixture, door or outlet fix: <strong className="text-white">$85–$175</strong></p>
-              <p>&bull; Drywall patch, plumbing leak or appliance repair: <strong className="text-white">$175–$450</strong></p>
-              <p>&bull; Deck repair, unit turnover or multi-task bundle: <strong className="text-white">$450–$1,800+</strong></p>
+              <p>&bull; Minor door, trim, hardware, or fixture fix: <strong className="text-white">$175–$300</strong></p>
+              <p>&bull; Drywall patch, exterior repair, or appliance repair: <strong className="text-white">$300–$650</strong></p>
+              <p>&bull; Deck repair, unit turnover, or multi-task bundle: <strong className="text-white">$650–$2,500</strong></p>
             </div>
           </div>
 
           <div className="nyp-contact-row">
             <div>
-              <input type="text" {...register('name')} placeholder="Your name *" className={errors.name ? 'input-error' : ''} />
+              <input type="text" required {...register('name')} placeholder="Your name *" className={errors.name ? 'input-error' : ''} />
               {errors.name && <span className="error-text" style={{ color: '#f87171', fontSize: '0.8rem' }}>{errors.name.message}</span>}
             </div>
             <div>
@@ -238,10 +300,13 @@ function NameYourPrice({ hideTitle = false }) {
             </div>
           )}
 
-          <button type="submit" data-track="Name Your Price: Submit" className="nyp-submit" disabled={isSubmitting}>
-            {isSubmitting ? 'Sending...' : 'Submit Request'}
+          <button type="submit" data-track="Budget Estimator: Submit" className="nyp-submit" disabled={isSubmitting}>
+            {isSubmitting ? 'Sending...' : 'Submit Budget Request'}
           </button>
 
+          <p className="text-[11px] text-emerald-300/90 text-center leading-snug font-number">
+            Response time: We review every Budget Estimator request within <strong className="text-white">2 business hours</strong> (for urgent same-day needs, call <a href="tel:+17062378184" className="text-brand-gold hover:underline font-bold">(706) 237-8184</a>).
+          </p>
           <p className="text-[11px] text-[#CBD5E1] text-center leading-snug">
             Submitted budgets are non-binding project requests until confirmed on-site or via written estimate.
           </p>

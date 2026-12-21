@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, Printer, Trash2, CheckCircle2, Eye, FileText, X } from 'lucide-react';
+import { Plus, Printer, CheckCircle2, Eye, FileText, X, AlertTriangle, Ban } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
 import { formatPropertyAddress, formatPropertyOption } from '../../utils/propertyLabel';
@@ -12,6 +12,7 @@ import { useBusinessAddress } from '../../hooks/useBusinessAddress';
 import { getEffectiveHourlyRate, STANDARD_HOURLY_RATE } from '../../utils/pricing';
 import { syncInvoiceToVerifiedHistory } from '../../utils/verifiedHistorySync';
 import { syncInvoicePayment } from '../../utils/paymentSync';
+import { formatDisplayEmail, isInvoiceOverdue } from '../../utils/adminDisplay';
 
 const CATEGORY_LABELS = {
   materials: 'Materials — Billed Separately',
@@ -23,6 +24,7 @@ const CATEGORY_LABELS = {
 const STATUS_COLORS = {
   draft: '#6b7280',
   sent: '#2563eb',
+  overdue: '#dc2626',
   paid: '#10b981',
   void: '#ef4444',
 };
@@ -46,6 +48,8 @@ export function CustomerInvoicesTab({ customer, properties = [], triggerCreateKe
   const [activeLines, setActiveLines] = useState([]);
   const [showGuides, setShowGuides] = useState(true);
   const [isPrinting, setIsPrinting] = useState(false);
+  const [voidTarget, setVoidTarget] = useState(null);
+  const [voiding, setVoiding] = useState(false);
   const businessAddress = useBusinessAddress();
   const effectiveRateInfo = getEffectiveHourlyRate(customer, STANDARD_HOURLY_RATE);
 
@@ -248,7 +252,16 @@ export function CustomerInvoicesTab({ customer, properties = [], triggerCreateKe
     setMode('print');
   }
 
-  const recipientName = `${customer.first_name || ''} ${customer.last_name || ''}`.trim() || customer.email;
+  const recipientName = `${customer.first_name || ''} ${customer.last_name || ''}`.trim() || formatDisplayEmail(customer.email, 'Client');
+  const todayIso = getEasternDateISO();
+
+  async function confirmVoidInvoice() {
+    if (!voidTarget) return;
+    setVoiding(true);
+    await updateInvoiceStatus(voidTarget.id, 'void');
+    setVoiding(false);
+    setVoidTarget(null);
+  }
   const fallbackProp = properties[0];
   const mailingStreet = customer.mailing_address || fallbackProp?.address_line_1 || 'Address on file';
   const mailingCityStateZip = customer.mailing_address
@@ -565,7 +578,12 @@ export function CustomerInvoicesTab({ customer, properties = [], triggerCreateKe
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
         <h3 style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
           <FileText size={17} color="var(--admin-accent)" />
-          <span>Invoices &amp; Separate Materials ({invoices.length})</span>
+          <span>Invoices &amp; Separate Materials</span>
+          {loading ? (
+            <span className="inline-block h-4 w-8 rounded bg-white/10 animate-pulse" aria-label="Loading count" />
+          ) : (
+            <span>({invoices.length})</span>
+          )}
         </h3>
         <button type="button" className="cta-button" style={{ padding: '7px 14px', fontSize: '0.78rem' }} onClick={() => setMode('create')}>
           + New Invoice
@@ -594,16 +612,17 @@ export function CustomerInvoicesTab({ customer, properties = [], triggerCreateKe
               {invoices.map((inv) => {
                 const hasMaterials = (inv.invoice_line_items || []).some((l) => l.category === 'materials');
                 const matchedProp = inv.property_id ? properties.find((p) => p.id === inv.property_id) : null;
+                const overdue = isInvoiceOverdue(inv, todayIso);
                 return (
                   <tr key={inv.id}>
-                    <td style={{ fontWeight: 600 }}><code>{inv.invoice_number}</code></td>
+                    <td style={{ fontWeight: 600, whiteSpace: 'nowrap' }}><code>{inv.invoice_number}</code></td>
                     <td>
                       {matchedProp ? (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
                           {matchedProp.property_code && (
                             <Link
                               to={`/admin/properties/${encodeURIComponent(matchedProp.id)}`}
-                              className="inline-block w-fit font-mono text-[11px] font-bold tracking-wider px-1.5 py-0.5 rounded bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/35 hover:bg-[#D4AF37]/25 no-underline"
+                              className="inline-block w-fit font-mono text-[11px] font-bold tracking-wider px-1.5 py-0.5 rounded bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/35 hover:bg-[#D4AF37]/25 no-underline whitespace-nowrap"
                             >
                               {matchedProp.property_code}
                             </Link>
@@ -614,16 +633,16 @@ export function CustomerInvoicesTab({ customer, properties = [], triggerCreateKe
                         <span style={{ fontSize: '0.76rem', color: 'var(--text-sub)' }}>Account-Level</span>
                       )}
                     </td>
-                    <td>{formatDateSafe(inv.issue_date)}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{formatDateSafe(inv.issue_date)}</td>
                     <td>{hasMaterials ? 'Includes Materials' : 'Labor / Fees'}</td>
-                    <td style={{ fontWeight: 700, color: 'var(--admin-accent)' }}>{formatUSD(inv.total_due)}</td>
+                    <td style={{ fontWeight: 700, color: 'var(--admin-accent)', whiteSpace: 'nowrap' }}>{formatUSD(inv.total_due)}</td>
                     <td>
-                      <span className="customer-badge" style={{ background: STATUS_COLORS[inv.status] || '#6b7280' }}>
-                        {inv.status}
+                      <span className="customer-badge whitespace-nowrap" style={{ background: overdue ? STATUS_COLORS.overdue : (STATUS_COLORS[inv.status] || '#6b7280') }}>
+                        {overdue ? 'OVERDUE' : inv.status}
                       </span>
                     </td>
                     <td>
-                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
                         <button type="button" className="btn-sm" onClick={() => openPrint(inv)}>View / Print</button>
                         {inv.status !== 'paid' && inv.status !== 'void' && (
                           <button type="button" className="btn-sm btn-sm--success" onClick={() => updateInvoiceStatus(inv.id, 'paid')}>
@@ -631,9 +650,12 @@ export function CustomerInvoicesTab({ customer, properties = [], triggerCreateKe
                           </button>
                         )}
                         {inv.status !== 'void' && (
-                          <button type="button" className="btn-sm btn-sm--danger" onClick={() => updateInvoiceStatus(inv.id, 'void')}>
-                            <Trash2 size={12} /> Void
-                          </button>
+                          <>
+                            <span style={{ width: '1px', height: '18px', background: 'rgba(255,255,255,0.12)', margin: '0 2px' }} aria-hidden="true" />
+                            <button type="button" className="btn-sm btn-sm--danger" onClick={() => setVoidTarget(inv)}>
+                              <Ban size={12} /> Void
+                            </button>
+                          </>
                         )}
                       </div>
                     </td>
@@ -677,6 +699,32 @@ export function CustomerInvoicesTab({ customer, properties = [], triggerCreateKe
                 ))}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+      {voidTarget && (
+        <div className="fixed inset-0 z-[320] bg-black/80 flex items-center justify-center p-4">
+          <div className="bg-[#111111] border border-red-500/40 rounded-2xl max-w-[440px] w-full p-5 sm:p-6 text-white shadow-2xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-red-500/15 border border-red-500/40 flex items-center justify-center text-red-400 shrink-0">
+                <AlertTriangle size={18} />
+              </div>
+              <div>
+                <h3 className="m-0 text-base font-bold text-white">Void Invoice?</h3>
+                <p className="m-0 mt-1 text-xs text-neutral-300 leading-relaxed">
+                  Are you sure you want to void invoice <code className="text-[#D4AF37]">{voidTarget.invoice_number}</code>{' '}
+                  ({formatUSD(voidTarget.total_due)})? This will remove it from active AR and reverse any synced offline payment.
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-white/10">
+              <button type="button" className="btn-sm" disabled={voiding} onClick={() => setVoidTarget(null)}>
+                Cancel
+              </button>
+              <button type="button" className="btn-sm btn-sm--danger" disabled={voiding} onClick={confirmVoidInvoice}>
+                {voiding ? 'Voiding...' : 'Confirm Void'}
+              </button>
+            </div>
           </div>
         </div>
       )}

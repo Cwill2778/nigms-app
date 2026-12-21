@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, AlertTriangle } from 'lucide-react';
 import { getEasternDateISO } from '../../utils/date';
+import { formatHours } from '../../utils/adminDisplay';
 
 const TIME_SLOTS = [
   '07:00', '08:00', '09:00', '10:00', '11:00', '12:00',
@@ -47,31 +48,54 @@ export function DispatchCalendar({
   }
 
   const unscheduled = orders.filter((wo) => !wo.scheduled_date);
+  const overdueCarryover = orders
+    .filter((wo) => {
+      if (!wo.scheduled_date) return false;
+      const schedIso = String(wo.scheduled_date).slice(0, 10);
+      if (schedIso >= todayIso) return false;
+      return !['completed', 'cancelled'].includes(wo.status);
+    })
+    .sort((a, b) => {
+      if (a.status === 'in_progress' && b.status !== 'in_progress') return -1;
+      if (a.status !== 'in_progress' && b.status === 'in_progress') return 1;
+      return String(a.scheduled_date).localeCompare(String(b.scheduled_date));
+    });
 
-  function renderOrderCard(wo) {
+  function renderOrderCard(wo, { showDate = false } = {}) {
+    const isInProgressOverdue =
+      wo.status === 'in_progress' && Boolean(wo.scheduled_date) && String(wo.scheduled_date).slice(0, 10) < todayIso;
     return (
       <div
         key={wo.id}
         onClick={() => onSelectOrder(wo)}
         style={{
           background: 'var(--admin-bg)',
-          border: '1px solid var(--admin-border)',
-          borderLeft: `4px solid ${priorityColors[wo.priority] || 'var(--admin-accent)'}`,
+          border: `1px solid ${isInProgressOverdue ? 'rgba(239,68,68,0.6)' : 'var(--admin-border)'}`,
+          borderLeft: `4px solid ${isInProgressOverdue ? '#dc2626' : priorityColors[wo.priority] || 'var(--admin-accent)'}`,
           borderRadius: '5px',
           padding: '8px 10px',
           cursor: 'pointer',
           fontSize: '0.76rem',
         }}
       >
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', marginBottom: '4px', flexWrap: 'wrap' }}>
           <strong style={{ color: 'var(--admin-text)', fontSize: '0.8rem' }}>{wo.title}</strong>
-          <span style={{ fontSize: '0.62rem', padding: '1px 5px', borderRadius: '3px', background: statusColors[wo.status] || '#555', color: '#fff', fontWeight: 700, whiteSpace: 'nowrap' }}>
-            {wo.status?.replace('_', ' ').toUpperCase()}
-          </span>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+            {isInProgressOverdue && (
+              <span style={{ fontSize: '0.6rem', padding: '1px 5px', borderRadius: '3px', background: '#dc2626', border: '1px solid #f59e0b', color: '#fff', fontWeight: 800, whiteSpace: 'nowrap' }}>
+                OVERDUE
+              </span>
+            )}
+            <span style={{ fontSize: '0.62rem', padding: '1px 5px', borderRadius: '3px', background: statusColors[wo.status] || '#555', color: '#fff', fontWeight: 700, whiteSpace: 'nowrap' }}>
+              {wo.status?.replace('_', ' ').toUpperCase()}
+            </span>
+          </div>
         </div>
         <div style={{ color: 'var(--admin-text-sub)', fontSize: '0.72rem' }}>
+          {showDate && wo.scheduled_date ? `Due ${wo.scheduled_date} · ` : ''}
           {wo.scheduled_time ? `${wo.scheduled_time.slice(0, 5)} · ` : ''}
           {wo.assigned_technician || 'Unassigned'}
+          {wo.estimated_hours ? ` · ${formatHours(wo.estimated_hours)}` : ''}
           {wo.properties?.zone ? ` · ${wo.properties.zone}` : ''}
         </div>
         <div style={{ color: 'var(--admin-text-sub)', fontSize: '0.7rem', marginTop: '2px' }}>
@@ -127,6 +151,31 @@ export function DispatchCalendar({
         </div>
       </div>
 
+      {/* Overdue / Carryover Tray (past-due active jobs always stay visible) */}
+      {overdueCarryover.length > 0 && (
+        <div
+          style={{
+            background: 'rgba(127, 29, 29, 0.22)',
+            border: '1px solid rgba(239, 68, 68, 0.5)',
+            borderRadius: '6px',
+            padding: '14px',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '10px', flexWrap: 'wrap' }}>
+            <h4 style={{ margin: 0, fontSize: '0.85rem', color: '#fca5a5', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+              <AlertTriangle size={14} color="#f59e0b" />
+              <span>Overdue / Carryover ({overdueCarryover.length})</span>
+            </h4>
+            <span style={{ fontSize: '0.72rem', color: '#fed7aa' }}>
+              Active jobs scheduled before today — click any card to reschedule or update status.
+            </span>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '8px' }}>
+            {overdueCarryover.map((wo) => renderOrderCard(wo, { showDate: true }))}
+          </div>
+        </div>
+      )}
+
       {/* Week Grid */}
       {calMode === 'week' ? (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px' }}>
@@ -159,7 +208,7 @@ export function DispatchCalendar({
                 {items.length === 0 ? (
                   <p style={{ fontSize: '0.72rem', color: 'var(--admin-text-sub)', margin: 0 }}>No jobs</p>
                 ) : (
-                  items.map(renderOrderCard)
+                  items.map((wo) => renderOrderCard(wo))
                 )}
               </div>
             );
@@ -177,7 +226,7 @@ export function DispatchCalendar({
                   {formatSlotHour(slot)}
                 </div>
                 <div style={{ flex: 1, padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: '6px', minHeight: '42px' }}>
-                  {slotItems.map(renderOrderCard)}
+                  {slotItems.map((wo) => renderOrderCard(wo))}
                 </div>
               </div>
             );
@@ -188,7 +237,7 @@ export function DispatchCalendar({
                 Anytime
               </div>
               <div style={{ flex: 1, padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                {dayOrders.filter((wo) => !wo.scheduled_time).map(renderOrderCard)}
+                {dayOrders.filter((wo) => !wo.scheduled_time).map((wo) => renderOrderCard(wo))}
               </div>
             </div>
           )}
@@ -202,7 +251,7 @@ export function DispatchCalendar({
             Unscheduled Queue ({unscheduled.length})
           </h4>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '8px' }}>
-            {unscheduled.map(renderOrderCard)}
+            {unscheduled.map((wo) => renderOrderCard(wo))}
           </div>
         </div>
       )}

@@ -1,11 +1,14 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { ShieldCheck, Plus, Search, FileCheck2, ExternalLink } from 'lucide-react';
+import { ShieldCheck, Plus, Search, FileCheck2, ExternalLink, Trash2, AlertTriangle } from 'lucide-react';
+import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
 import { CertifiedRecordBuilder } from './CertifiedRecordBuilder';
 import { resolvePortalProfileId } from '../../utils/portalSync';
 import { formatPropertyAddress, formatPropertyOption } from '../../utils/propertyLabel';
 import { getEasternDateISO, formatDateSafe, parseDateSafe } from '../../utils/date';
+import { formatDisplayEmail } from '../../utils/adminDisplay';
+import { STANDARD_HOURLY_RATE } from '../../utils/pricing';
 
 export function PropertyRecordsPanel() {
   const [customers, setCustomers] = useState([]);
@@ -20,6 +23,10 @@ export function PropertyRecordsPanel() {
   const [feedSearch, setFeedSearch] = useState('');
   const [loadingFeed, setLoadingFeed] = useState(true);
   const [equipment, setEquipment] = useState([]);
+  const [invoiceTotalMap, setInvoiceTotalMap] = useState({});
+  const [timesheetById, setTimesheetById] = useState({});
+  const [deleteConfirm, setDeleteConfirm] = useState(null); // { type: 'record' | 'equipment', item }
+  const [deleting, setDeleting] = useState(false);
 
   const [showLogForm, setShowLogForm] = useState(false);
   const [editingRecord, setEditingRecord] = useState(null);
@@ -92,6 +99,77 @@ export function PropertyRecordsPanel() {
     setCustomers(data || []);
   }
 
+  async function fetchCostLookups(rows) {
+    const invIds = Array.from(new Set((rows || []).map((r) => r.source_invoice_id).filter(Boolean)));
+    const tsIds = Array.from(
+      new Set(
+        (rows || [])
+          .map((r) => (r.source_timesheet_key ? String(r.source_timesheet_key).split(':')[0] : null))
+          .filter(Boolean)
+      )
+    );
+    const [invRes, tsRes] = await Promise.allSettled([
+      invIds.length > 0
+        ? supabase.from('invoices').select('id, invoice_number, total_due').in('id', invIds)
+        : Promise.resolve({ data: [] }),
+      tsIds.length > 0
+        ? supabase.from('legacy_timesheets').select('id, hourly_rate, entries').in('id', tsIds)
+        : Promise.resolve({ data: [] }),
+    ]);
+    if (invRes.status === 'fulfilled' && !invRes.value.error && invRes.value.data?.length) {
+      setInvoiceTotalMap((prev) => {
+        const next = { ...prev };
+        for (const inv of invRes.value.data) {
+          next[inv.id] = {
+            totalCents: Math.round((Number(inv.total_due) || 0) * 100),
+            invoiceNumber: inv.invoice_number,
+          };
+        }
+        return next;
+      });
+    }
+    if (tsRes.status === 'fulfilled' && !tsRes.value.error && tsRes.value.data?.length) {
+      setTimesheetById((prev) => {
+        const next = { ...prev };
+        for (const ts of tsRes.value.data) {
+          next[ts.id] = ts;
+        }
+        return next;
+      });
+    }
+  }
+
+  function resolveRecordCost(r) {
+    if (!r) return null;
+    if (r.cost !== null && r.cost !== undefined && Number(r.cost) > 0) {
+      return { cents: Number(r.cost), note: null };
+    }
+    if (r.source_invoice_id && invoiceTotalMap[r.source_invoice_id]?.totalCents > 0) {
+      const linked = invoiceTotalMap[r.source_invoice_id];
+      return { cents: linked.totalCents, note: linked.invoiceNumber ? `Inv ${linked.invoiceNumber}` : 'Invoice' };
+    }
+    if (r.source_timesheet_key) {
+      const [tsId, idxStr] = String(r.source_timesheet_key).split(':');
+      const ts = timesheetById[tsId];
+      const idx = parseInt(idxStr, 10);
+      const entry = Array.isArray(ts?.entries) ? ts.entries[idx] : null;
+      const hrs = Number(entry?.hrs);
+      const rate = Number(ts?.hourly_rate);
+      if (Number.isFinite(hrs) && hrs > 0 && Number.isFinite(rate) && rate > 0) {
+        return { cents: Math.round(hrs * rate * 100), note: `${hrs}h × $${rate}/hr` };
+      }
+    }
+    // Fallback: parse logged hours from description "(2.50 hrs)" if available
+    const hrsMatch = String(r.description || '').match(/\((\d+(?:\.\d+)?)\s*hrs?\)/i);
+    if (hrsMatch) {
+      const parsedHrs = Number(hrsMatch[1]);
+      if (Number.isFinite(parsedHrs) && parsedHrs > 0) {
+        return { cents: Math.round(parsedHrs * STANDARD_HOURLY_RATE * 100), note: `${parsedHrs}h est.` };
+      }
+    }
+    return null;
+  }
+
   async function fetchRecentFeed() {
     setLoadingFeed(true);
     const { data } = await supabase
@@ -99,8 +177,10 @@ export function PropertyRecordsPanel() {
       .select('*, customer_properties(*)')
       .order('service_date', { ascending: false })
       .limit(30);
-    setRecentFeed(data || []);
+    const rows = data || [];
+    setRecentFeed(rows);
     setLoadingFeed(false);
+    fetchCostLookups(rows);
   }
 
   async function fetchProperties(customerId) {
@@ -140,7 +220,9 @@ export function PropertyRecordsPanel() {
 
   async function fetchRecords(propertyId) {
     const { data } = await supabase.from('property_records').select('*').eq('property_id', propertyId).order('service_date', { ascending: false });
-    setRecords(data || []);
+    const rows = data || [];
+    setRecords(rows);
+    fetchCostLookups(rows);
   }
 
   async function fetchEquipment(propertyId) {
@@ -299,17 +381,28 @@ export function PropertyRecordsPanel() {
     }
   }
 
-  async function deleteRecord(id) {
-    if (!confirm('Delete this record?')) return;
-    await supabase.from('property_records').delete().eq('id', id);
-    if (selectedPropertyId) fetchRecords(selectedPropertyId);
-    fetchRecentFeed();
-  }
-
-  async function deleteEquipment(id) {
-    if (!confirm('Delete this equipment?')) return;
-    await supabase.from('property_equipment').delete().eq('id', id);
-    fetchEquipment(selectedPropertyId);
+  async function confirmDeleteItem() {
+    if (!deleteConfirm) return;
+    setDeleting(true);
+    try {
+      if (deleteConfirm.type === 'record') {
+        const { error } = await supabase.from('property_records').delete().eq('id', deleteConfirm.item.id);
+        if (error) throw error;
+        toast.success('Service record deleted.');
+        if (selectedPropertyId) fetchRecords(selectedPropertyId);
+        fetchRecentFeed();
+      } else {
+        const { error } = await supabase.from('property_equipment').delete().eq('id', deleteConfirm.item.id);
+        if (error) throw error;
+        toast.success('Equipment deleted.');
+        if (selectedPropertyId) fetchEquipment(selectedPropertyId);
+      }
+      setDeleteConfirm(null);
+    } catch (err) {
+      toast.error(err?.message || 'Could not delete item.');
+    } finally {
+      setDeleting(false);
+    }
   }
 
   const filteredFeed = recentFeed.filter((item) => {
@@ -377,7 +470,7 @@ export function PropertyRecordsPanel() {
           <label>Select Customer</label>
           <select value={selectedCustomerId} onChange={(e) => setSelectedCustomerId(e.target.value)} style={{ width: '100%', padding: '8px', background: 'var(--admin-bg)', color: 'var(--text)', border: '1px solid var(--border)' }}>
             <option value="">-- All Customers (Recent Feed) --</option>
-            {customers.map((c) => <option key={c.id} value={c.id}>{c.first_name} {c.last_name} ({c.email})</option>)}
+            {customers.map((c) => <option key={c.id} value={c.id}>{c.first_name} {c.last_name} ({formatDisplayEmail(c.email)})</option>)}
           </select>
         </div>
         <div style={{ flex: 1, minWidth: '220px' }}>
@@ -425,15 +518,17 @@ export function PropertyRecordsPanel() {
               <table className="admin-table">
                 <thead><tr><th>Date</th><th>Property</th><th>Type</th><th>Description</th><th>Performed By</th><th>Cost</th><th>Actions</th></tr></thead>
                 <tbody>
-                  {filteredFeed.map((r) => (
+                  {filteredFeed.map((r) => {
+                    const resolvedCost = resolveRecordCost(r);
+                    return (
                     <tr key={r.id}>
-                      <td>{formatDateSafe(r.service_date)}</td>
+                      <td style={{ whiteSpace: 'nowrap' }}>{formatDateSafe(r.service_date)}</td>
                       <td>
                         {r.customer_properties?.property_code && (
                           <div style={{ marginBottom: '2px' }}>
                             <Link
                               to={`/admin/properties/${encodeURIComponent(r.property_id)}`}
-                              className="font-mono text-[11px] font-bold tracking-wider px-1.5 py-0.5 rounded bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/35 hover:bg-[#D4AF37]/25 no-underline"
+                              className="inline-block font-mono text-[11px] font-bold tracking-wider px-1.5 py-0.5 rounded bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/35 hover:bg-[#D4AF37]/25 no-underline whitespace-nowrap"
                             >
                               {r.customer_properties.property_code}
                             </Link>
@@ -441,17 +536,32 @@ export function PropertyRecordsPanel() {
                         )}
                         <span>{formatPropertyAddress(r.customer_properties) || '—'}</span>
                       </td>
-                      <td><span style={{ padding: '2px 8px', background: 'var(--admin-panel)', borderRadius: '10px', fontSize: '0.75rem', color: 'var(--accent)' }}>{r.service_type}</span></td>
+                      <td><span style={{ padding: '2px 8px', background: 'var(--admin-panel)', borderRadius: '10px', fontSize: '0.75rem', color: 'var(--accent)', whiteSpace: 'nowrap' }}>{r.service_type}</span></td>
                       <td>{r.description}</td>
                       <td>{formatPerformedBy(r.performed_by)}</td>
-                      <td>{r.cost ? `$${(r.cost / 100).toFixed(2)}` : '—'}</td>
-                      <td style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                        <button type="button" className="btn-sm" onClick={() => setViewingRecord(r)}>View</button>
-                        <button type="button" className="btn-sm" onClick={() => startEditRecord(r)}>Edit</button>
-                        <button type="button" className="btn-sm btn-sm--danger" onClick={() => deleteRecord(r.id)}>Delete</button>
+                      <td style={{ whiteSpace: 'nowrap' }}>
+                        {resolvedCost ? (
+                          <div>
+                            <span style={{ fontWeight: 600, color: '#10b981' }}>${(resolvedCost.cents / 100).toFixed(2)}</span>
+                            {resolvedCost.note && (
+                              <div style={{ fontSize: '0.68rem', color: 'var(--admin-text-sub)' }}>{resolvedCost.note}</div>
+                            )}
+                          </div>
+                        ) : '—'}
+                      </td>
+                      <td>
+                        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+                          <button type="button" className="btn-sm" onClick={() => setViewingRecord(r)}>View</button>
+                          <button type="button" className="btn-sm" onClick={() => startEditRecord(r)}>Edit</button>
+                          <span style={{ width: '1px', height: '18px', background: 'rgba(255,255,255,0.12)', margin: '0 2px' }} aria-hidden="true" />
+                          <button type="button" className="btn-sm btn-sm--danger" onClick={() => setDeleteConfirm({ type: 'record', item: r })} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                            <Trash2 size={12} /> Delete
+                          </button>
+                        </div>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -514,20 +624,37 @@ export function PropertyRecordsPanel() {
                   <table className="admin-table">
                     <thead><tr><th>Date</th><th>Type</th><th>Description</th><th>Performed By</th><th>Cost</th><th>Actions</th></tr></thead>
                     <tbody>
-                      {records.map((r) => (
+                      {records.map((r) => {
+                        const resolvedCost = resolveRecordCost(r);
+                        return (
                         <tr key={r.id}>
-                          <td>{formatDateSafe(r.service_date)}</td>
-                          <td><span style={{ padding: '2px 8px', background: 'var(--admin-panel)', borderRadius: '10px', fontSize: '0.75rem', color: 'var(--accent)' }}>{r.service_type}</span></td>
+                          <td style={{ whiteSpace: 'nowrap' }}>{formatDateSafe(r.service_date)}</td>
+                          <td><span style={{ padding: '2px 8px', background: 'var(--admin-panel)', borderRadius: '10px', fontSize: '0.75rem', color: 'var(--accent)', whiteSpace: 'nowrap' }}>{r.service_type}</span></td>
                           <td>{r.description}</td>
                           <td>{formatPerformedBy(r.performed_by)}</td>
-                          <td>{r.cost ? `$${(r.cost / 100).toFixed(2)}` : '—'}</td>
-                          <td style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                            <button type="button" className="btn-sm" onClick={() => setViewingRecord(r)}>View</button>
-                            <button type="button" className="btn-sm" onClick={() => startEditRecord(r)}>Edit</button>
-                            <button type="button" className="btn-sm btn-sm--danger" onClick={() => deleteRecord(r.id)}>Delete</button>
+                          <td style={{ whiteSpace: 'nowrap' }}>
+                            {resolvedCost ? (
+                              <div>
+                                <span style={{ fontWeight: 600, color: '#10b981' }}>${(resolvedCost.cents / 100).toFixed(2)}</span>
+                                {resolvedCost.note && (
+                                  <div style={{ fontSize: '0.68rem', color: 'var(--admin-text-sub)' }}>{resolvedCost.note}</div>
+                                )}
+                              </div>
+                            ) : '—'}
+                          </td>
+                          <td>
+                            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+                              <button type="button" className="btn-sm" onClick={() => setViewingRecord(r)}>View</button>
+                              <button type="button" className="btn-sm" onClick={() => startEditRecord(r)}>Edit</button>
+                              <span style={{ width: '1px', height: '18px', background: 'rgba(255,255,255,0.12)', margin: '0 2px' }} aria-hidden="true" />
+                              <button type="button" className="btn-sm btn-sm--danger" onClick={() => setDeleteConfirm({ type: 'record', item: r })} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                <Trash2 size={12} /> Delete
+                              </button>
+                            </div>
                           </td>
                         </tr>
-                      ))}
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -587,7 +714,7 @@ export function PropertyRecordsPanel() {
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: '16px' }}>
                   {equipment.map((e) => (
                     <div key={e.id} style={{ background: 'var(--admin-bg)', padding: '16px', borderRadius: '4px', border: '1px solid var(--border)', position: 'relative' }}>
-                      <button className="btn-sm btn-sm--danger" onClick={() => deleteEquipment(e.id)} style={{ position: 'absolute', top: '8px', right: '8px', padding: '2px 6px', fontSize: '0.7rem' }}>Del</button>
+                      <button type="button" className="btn-sm btn-sm--danger" onClick={() => setDeleteConfirm({ type: 'equipment', item: e })} style={{ position: 'absolute', top: '8px', right: '8px', padding: '2px 8px', fontSize: '0.7rem' }}>Delete</button>
                       <h4 style={{ margin: '0 0 8px 0', color: 'var(--accent)' }}>{e.equipment_type}</h4>
                       <div style={{ fontSize: '0.85rem', color: 'var(--text)' }}>
                         {e.brand && <p style={{ margin: '4px 0' }}><strong>Brand:</strong> {e.brand}</p>}
@@ -618,15 +745,46 @@ export function PropertyRecordsPanel() {
               <div><strong>Date:</strong> {formatDateSafe(viewingRecord.service_date)}</div>
               <div><strong>Type:</strong> {viewingRecord.service_type}</div>
               <div><strong>Performed By:</strong> {formatPerformedBy(viewingRecord.performed_by)}</div>
-              <div><strong>Cost:</strong> {viewingRecord.cost ? `$${(viewingRecord.cost / 100).toFixed(2)}` : 'Included / N/A'}</div>
+              <div><strong>Cost:</strong> {(() => { const rc = resolveRecordCost(viewingRecord); return rc ? `$${(rc.cents / 100).toFixed(2)}${rc.note ? ` (${rc.note})` : ''}` : 'Included / N/A'; })()}</div>
               <div>
                 <strong>Description:</strong>
                 <p style={{ margin: '6px 0 0 0', padding: '10px', background: 'var(--admin-bg)', borderRadius: '4px', lineHeight: 1.5 }}>{viewingRecord.description}</p>
               </div>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '18px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginTop: '18px', paddingTop: '12px', borderTop: '1px solid var(--admin-border)' }}>
+              <button type="button" className="btn-sm btn-sm--danger" onClick={() => { const r = viewingRecord; setViewingRecord(null); setDeleteConfirm({ type: 'record', item: r }); }} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                <Trash2 size={12} /> Delete Record
+              </button>
               <button type="button" className="btn-sm" onClick={() => { const r = viewingRecord; setViewingRecord(null); startEditRecord(r); }}>Edit Record</button>
-              <button type="button" className="btn-sm btn-sm--danger" onClick={() => { const id = viewingRecord.id; setViewingRecord(null); deleteRecord(id); }}>Delete</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {deleteConfirm && (
+        <div className="fixed inset-0 z-[320] bg-black/80 flex items-center justify-center p-4">
+          <div className="bg-[#111111] border border-red-500/40 rounded-2xl max-w-[440px] w-full p-5 sm:p-6 text-white shadow-2xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-red-500/15 border border-red-500/40 flex items-center justify-center text-red-400 shrink-0">
+                <AlertTriangle size={18} />
+              </div>
+              <div>
+                <h3 className="m-0 text-base font-bold text-white">
+                  {deleteConfirm.type === 'record' ? 'Delete Verified Service Record?' : 'Delete Equipment Entry?'}
+                </h3>
+                <p className="m-0 mt-1 text-xs text-neutral-300 leading-relaxed">
+                  {deleteConfirm.type === 'record'
+                    ? `This will permanently remove the ${deleteConfirm.item.service_type || 'service'} log from ${formatDateSafe(deleteConfirm.item.service_date)} from both Admin Records and the client's Vault.`
+                    : `This will permanently remove ${deleteConfirm.item.equipment_type || 'this equipment'} from the property's equipment list.`}
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-white/10">
+              <button type="button" className="btn-sm" disabled={deleting} onClick={() => setDeleteConfirm(null)}>
+                Cancel
+              </button>
+              <button type="button" className="btn-sm btn-sm--danger" disabled={deleting} onClick={confirmDeleteItem}>
+                {deleting ? 'Deleting...' : 'Confirm Delete'}
+              </button>
             </div>
           </div>
         </div>

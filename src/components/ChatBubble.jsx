@@ -1,9 +1,10 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation } from 'react-router-dom';
-import { MessageSquare, X } from 'lucide-react';
+import { Clock, MessageSquare, Phone, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../lib/supabase';
+import { SITE_CONFIG } from '../config/site';
 
 const CHAT_ID_KEY = 'nips_chat_id';
 const CHAT_SECRET_KEY = 'nips_chat_secret';
@@ -73,9 +74,14 @@ function ChatBubble({
   const [starting, setStarting] = useState(false);
   const [sendingMsg, setSendingMsg] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
-  const messagesEndRef = useRef(null);
   const containerRef = useRef(null);
   const mobileSheetRef = useRef(null);
+  const mobileMessagesRef = useRef(null);
+  const desktopMessagesRef = useRef(null);
+  const floatingMessagesRef = useRef(null);
+  const mobileInputRef = useRef(null);
+  const desktopInputRef = useRef(null);
+  const floatingInputRef = useRef(null);
 
   const resetSession = useCallback(() => {
     const oldId = localStorage.getItem(CHAT_ID_KEY);
@@ -239,10 +245,34 @@ function ChatBubble({
   }, [open, variant, setOpenState]);
 
   useEffect(() => {
-    if (open) {
-      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-    }
-  }, [messages, open]);
+    if (!open) return undefined;
+    const raf = requestAnimationFrame(() => {
+      // Scroll ONLY the visible inner message list so opening chat never jumps the page scroll position
+      const listRefs = [desktopMessagesRef, mobileMessagesRef, floatingMessagesRef];
+      for (const ref of listRefs) {
+        const el = ref.current;
+        if (el && el.offsetParent !== null) {
+          el.scrollTop = el.scrollHeight;
+        }
+      }
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [messages, open, started]);
+
+  useEffect(() => {
+    if (!open || !started) return undefined;
+    const raf = requestAnimationFrame(() => {
+      const inputRefs = [desktopInputRef, mobileInputRef, floatingInputRef];
+      for (const ref of inputRefs) {
+        const el = ref.current;
+        if (el && el.offsetParent !== null) {
+          el.focus({ preventScroll: true });
+          break;
+        }
+      }
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [open, started]);
 
   async function startChat(e) {
     e.preventDefault();
@@ -377,36 +407,60 @@ function ChatBubble({
   const displayedUnreadCount = open ? 0 : unreadCount;
   const badgeText = displayedUnreadCount > 99 ? '99+' : String(displayedUnreadCount);
 
-  const chatWindowBody = (
+  const isTopbar = variant === 'topbar';
+
+  const renderChatWindowBody = (scrollRef, inputRef) => (
     <>
-      <div className="bg-[#111111] border-b border-white/10 px-4 py-3.5 flex justify-between items-center shrink-0">
-        <div>
-          <p className="font-heading font-bold uppercase tracking-wider text-sm text-white m-0">
-            Nailed It Support
-          </p>
-          <div className="flex items-center gap-2 mt-1">
-            <span className="w-2 h-2 rounded-full bg-green-500"></span>
-            <span className="text-xs text-[#a0a0a0]">Online</span>
-            {accountNumber && (
-              <span className="text-[10px] font-mono text-brand-gold bg-brand-gold/10 border border-brand-gold/30 px-1.5 py-0.5 rounded">
-                {accountNumber}
+      <div className="bg-[#111111] border-b border-white/10 px-4 py-3 shrink-0 space-y-1.5">
+        <div className="flex justify-between items-start gap-2">
+          <div className="min-w-0">
+            <p className="font-heading font-bold uppercase tracking-wider text-sm text-white m-0">
+              {isTopbar ? 'Direct Dispatch & Support' : 'Nailed It Support'}
+            </p>
+            <div className="flex flex-wrap items-center gap-2 mt-1">
+              <span className="inline-flex items-center gap-1.5 text-xs text-[#a0a0a0]">
+                <span className="w-2 h-2 rounded-full bg-green-500"></span>
+                <span>Online</span>
               </span>
-            )}
+              {accountNumber && (
+                <span className="text-[10px] font-mono text-brand-gold bg-brand-gold/10 border border-brand-gold/30 px-1.5 py-0.5 rounded">
+                  {accountNumber}
+                </span>
+              )}
+            </div>
           </div>
+          <button
+            type="button"
+            aria-label={isTopbar ? 'Close direct dispatch and support chat' : 'Close live chat'}
+            className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg bg-white/5 hover:bg-white/10 text-[#CBD5E1] hover:text-brand-gold transition-colors cursor-pointer shrink-0"
+            onClick={() => setOpenState(false)}
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
-        <button
-          type="button"
-          aria-label="Close live chat"
-          className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg bg-white/5 text-[#CBD5E1] hover:text-brand-gold transition-colors cursor-pointer"
-          onClick={() => setOpenState(false)}
-        >
-          <X className="w-4 h-4" />
-        </button>
+
+        {isTopbar && (
+          <div className="flex items-start gap-1.5 pt-1 border-t border-white/10 text-[11px] text-[#CBD5E1] leading-snug">
+            <Clock className="w-3.5 h-3.5 text-brand-gold shrink-0 mt-0.5" />
+            <span>
+              Typical reply under 2 hrs · Mon–Fri 7:00&nbsp;a.m.–7:00&nbsp;p.m., Sat–Sun 12:00&nbsp;p.m.–5:00&nbsp;p.m.
+            </span>
+          </div>
+        )}
       </div>
 
       {!started ? (
-        <form className="p-5 flex flex-col gap-4 bg-[#111111]" onSubmit={startChat}>
-          <p className="text-sm text-center text-white mb-1 m-0">Have a question? Chat with us live.</p>
+        <form className="p-5 flex flex-col gap-3.5 bg-[#111111]" onSubmit={startChat}>
+          <div className="bg-[#0A0A0A] border border-brand-gold/25 rounded-xl p-3.5 space-y-1.5 text-center">
+            <p className="text-sm font-semibold text-white m-0">
+              {isTopbar ? 'Welcome to Direct Dispatch & Support' : 'Have a question? Chat with us live.'}
+            </p>
+            <p className="text-xs text-[#CBD5E1] m-0 leading-relaxed">
+              {isTopbar
+                ? 'Message Charles and our Rome dispatch desk directly for scheduling, estimates, billing, or property questions.'
+                : 'Send us a note and our Rome team will follow up right away.'}
+            </p>
+          </div>
           {visitorEmail ? (
             <p className="text-xs text-center text-[#CBD5E1] m-0">
               Signed in as <strong className="text-white">{visitorEmail}</strong>
@@ -426,49 +480,78 @@ function ChatBubble({
           >
             {starting ? 'Connecting...' : 'Start Chat'}
           </button>
+          {isTopbar && (
+            <a
+              href={SITE_CONFIG.phoneHref}
+              className="inline-flex items-center justify-center gap-1.5 text-[11px] text-[#9CA3AF] hover:text-brand-gold no-underline transition-colors"
+            >
+              <Phone className="w-3 h-3 text-brand-gold" />
+              <span>Urgent 24/7 emergency? Call {SITE_CONFIG.phone}</span>
+            </a>
+          )}
         </form>
       ) : (
         <>
-          <div className="p-4 overflow-y-auto flex-1 flex flex-col gap-3 bg-[#111111] min-h-[240px] max-h-[360px]">
-            {messages.map((msg) => {
-              let displayMsg = msg.message;
-              let agentName = null;
-              if (msg.sender === 'admin') {
-                const match = displayMsg.match(/^\[Agent (.*?)\]:\s*(.*)$/);
-                if (match) {
-                  agentName = match[1];
-                  displayMsg = match[2];
+          <div
+            ref={scrollRef}
+            className="p-4 overflow-y-auto flex-1 flex flex-col gap-3 bg-[#111111] min-h-[240px] max-h-[360px]"
+          >
+            {messages.length === 0 ? (
+              <div className="my-auto bg-[#0A0A0A] border border-brand-gold/25 rounded-xl p-4 space-y-2 text-center">
+                <p className="text-xs font-heading font-bold uppercase tracking-wider text-brand-gold m-0">
+                  Direct Dispatch Connected
+                </p>
+                <p className="text-xs text-[#CBD5E1] leading-relaxed m-0">
+                  Welcome! Send a message below for scheduling, quotes, billing, or property questions. Our Rome dispatch desk typically replies within 2 hours during business hours.
+                </p>
+                <p className="text-[11px] text-[#9CA3AF] m-0">
+                  Need 24/7 emergency dispatch? Call{' '}
+                  <a href={SITE_CONFIG.phoneHref} className="text-brand-gold font-semibold no-underline hover:underline">
+                    {SITE_CONFIG.phone}
+                  </a>
+                  .
+                </p>
+              </div>
+            ) : (
+              messages.map((msg) => {
+                let displayMsg = msg.message;
+                let agentName = null;
+                if (msg.sender === 'admin') {
+                  const match = displayMsg.match(/^\[Agent (.*?)\]:\s*(.*)$/);
+                  if (match) {
+                    agentName = match[1];
+                    displayMsg = match[2];
+                  }
                 }
-              }
-              const isVisitor = msg.sender === 'visitor';
+                const isVisitor = msg.sender === 'visitor';
 
-              return (
-                <div
-                  key={msg.id}
-                  className={`max-w-[85%] p-3 rounded-lg text-sm leading-relaxed ${
-                    isVisitor
-                      ? 'self-end bg-brand-gold text-[#0A0A0A] rounded-br-sm'
-                      : 'self-start bg-[#0A0A0A] border border-white/10 text-white rounded-bl-sm'
-                  }`}
-                >
-                  {agentName && (
-                    <span className="block text-xs font-bold text-brand-gold mb-1 uppercase tracking-wide">
-                      {agentName}
-                    </span>
-                  )}
-                  {displayMsg}
-                </div>
-              );
-            })}
-            <div ref={messagesEndRef} />
+                return (
+                  <div
+                    key={msg.id}
+                    className={`max-w-[85%] p-3 rounded-lg text-sm leading-relaxed ${
+                      isVisitor
+                        ? 'self-end bg-brand-gold text-[#0A0A0A] rounded-br-sm'
+                        : 'self-start bg-[#0A0A0A] border border-white/10 text-white rounded-bl-sm'
+                    }`}
+                  >
+                    {agentName && (
+                      <span className="block text-xs font-bold text-brand-gold mb-1 uppercase tracking-wide">
+                        {agentName}
+                      </span>
+                    )}
+                    {displayMsg}
+                  </div>
+                );
+              })
+            )}
           </div>
           <form className="p-3 sm:p-4 border-t border-white/10 bg-[#111111] flex gap-2 shrink-0" onSubmit={sendMessage}>
             <input
+              ref={inputRef}
               className="flex-1 min-h-[44px] bg-[#0A0A0A] border border-white/15 text-white px-3 py-2 rounded-lg focus:outline-none focus:border-brand-gold text-base sm:text-sm"
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="Type a message..."
-              autoFocus
             />
             <button
               type="submit"
@@ -525,12 +608,12 @@ function ChatBubble({
                   <div
                     ref={mobileSheetRef}
                     role="dialog"
-                    aria-label="Nailed It Support Chat"
+                    aria-label="Direct Dispatch and Support Chat"
                     className="w-full bg-[#111111] border-t border-white/15 rounded-t-2xl max-h-[85dvh] flex flex-col overflow-hidden shadow-2xl"
                     style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
                     onClick={(e) => e.stopPropagation()}
                   >
-                    {chatWindowBody}
+                    {renderChatWindowBody(mobileMessagesRef, mobileInputRef)}
                   </div>
                 </div>,
                 document.body
@@ -539,10 +622,10 @@ function ChatBubble({
             {/* Desktop Messenger-Style Popover (>= md) */}
             <div
               role="dialog"
-              aria-label="Nailed It Support Chat"
+              aria-label="Direct Dispatch and Support Chat"
               className="hidden md:flex flex-col absolute right-0 mt-2 w-[360px] max-h-[520px] bg-[#111111] border border-white/15 rounded-2xl shadow-2xl z-50 overflow-hidden print:hidden"
             >
-              {chatWindowBody}
+              {renderChatWindowBody(desktopMessagesRef, desktopInputRef)}
             </div>
           </>
         )}
@@ -554,7 +637,7 @@ function ChatBubble({
     <div className="fixed z-40 bottom-20 right-4 md:bottom-6 md:right-6 font-body flex flex-col items-end print:hidden">
       {open && (
         <div className="mb-6 w-[340px] max-w-[calc(100vw-32px)] bg-[#111111] border border-white/10 rounded-xl shadow-[0_12px_40px_rgba(0,0,0,0.8)] overflow-hidden flex flex-col animate-[pageFadeIn_0.2s_ease-out]">
-          {chatWindowBody}
+          {renderChatWindowBody(floatingMessagesRef, floatingInputRef)}
         </div>
       )}
 

@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import {
   Phone,
   Mail,
+  MapPin,
   Clock,
   ShieldAlert,
   Siren,
@@ -25,17 +26,29 @@ import { supabase } from '../lib/supabase';
 import { processPickedAttachments, resolveUploadContentType } from '../utils/photoAttachments';
 import { sanitizeAndWatermarkImage } from '../utils/imageSanitizer';
 import { PROJECTS } from '../components/BeforeAfterGallery';
-import portrait from '../assets/charlesImg.jpg';
 import storeFront from '../assets/storeFront.webp';
+
+const URGENCY_OPTIONS = [
+  'Emergency / Today',
+  'Within 24–48 Hours',
+  'This Week / Flexible',
+];
+
+const CONTACT_METHOD_OPTIONS = ['SMS', 'Call', 'Email', 'No Preference'];
 
 const contactSchema = z
   .object({
     name: z.string().min(2, 'Please provide your name'),
     phone: z.string().min(10, 'Please provide a valid phone number'),
     email: z.string().email('Please provide a valid email address').optional().or(z.literal('')),
+    company_website: z.string().optional(),
     propertyAddress: z.string().optional(),
-    contactPreference: z.enum(['SMS', 'Call', 'No Preference']),
+    urgency: z.enum(['Emergency / Today', 'Within 24–48 Hours', 'This Week / Flexible']),
+    contactPreference: z.enum(['SMS', 'Call', 'Email', 'No Preference']),
     message: z.string().min(10, 'Please describe what you need help with'),
+    termsAccepted: z.boolean().refine((val) => val === true, {
+      message: 'Please agree to the Terms of Service and Privacy Policy to continue.',
+    }),
     smsConsent: z.boolean().optional(),
   })
   .superRefine((data, ctx) => {
@@ -43,7 +56,14 @@ const contactSchema = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['smsConsent'],
-        message: 'Please check the SMS & Terms consent box above when selecting SMS.',
+        message: 'Please check the SMS consent box below when selecting SMS.',
+      });
+    }
+    if (data.contactPreference === 'Email' && !data.email?.trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['email'],
+        message: 'Please enter your email address when selecting Email as your preferred contact method.',
       });
     }
   });
@@ -73,13 +93,17 @@ function Contact() {
     resolver: zodResolver(contactSchema),
     defaultValues: {
       email: '',
+      company_website: '',
       propertyAddress: '',
+      urgency: 'Within 24–48 Hours',
       contactPreference: 'No Preference',
+      termsAccepted: false,
       smsConsent: false,
     },
   });
 
   const selectedPreference = watch('contactPreference');
+  const selectedUrgency = watch('urgency');
 
   useEffect(() => {
     if (hash === '#estimate-form') {
@@ -138,6 +162,14 @@ function Contact() {
   }
 
   const onSubmit = async (data) => {
+    // Honeypot spam trap: automated bots populate hidden fields; silently succeed without writing to DB/Formspree
+    if (data.company_website && data.company_website.trim().length > 0) {
+      toast.success('Message Sent Successfully!', {
+        description: 'We will reach out to you within the next 2 hours.',
+      });
+      setSubmittedSuccess(true);
+      return;
+    }
     setIsSubmitting(true);
     try {
       const attachmentPaths = [];
@@ -175,8 +207,8 @@ function Contact() {
         phone: data.phone,
         interest: selectedProject
           ? `Free Photo/Video Estimate — ${selectedProject.title} (${selectedProject.trackingId})`
-          : `Free Photo/Video Estimate (${data.contactPreference})`,
-        message: `${projectLine}Preferred Contact: ${data.contactPreference}\n${addressLine}SMS Consent: ${data.smsConsent ? 'Yes' : 'No'}\n\n${data.message}${photoNote}`,
+          : `Free Photo/Video Estimate (${data.urgency} · ${data.contactPreference})`,
+        message: `${projectLine}Urgency / Timeframe: ${data.urgency}\nPreferred Contact: ${data.contactPreference}\n${addressLine}SMS Consent: ${data.smsConsent ? 'Yes' : 'No'}\nTerms Accepted: Yes\n\n${data.message}${photoNote}`,
       };
 
       const { error } = await supabase.from('contact_submissions').insert(dbData);
@@ -190,7 +222,9 @@ function Contact() {
           email: data.email?.trim() || '',
           phone: data.phone,
           property_address: data.propertyAddress?.trim() || '',
+          urgency: data.urgency,
           contact_preference: data.contactPreference,
+          terms_accepted: Boolean(data.termsAccepted),
           sms_consent: Boolean(data.smsConsent),
           ...(selectedProject
             ? {
@@ -212,7 +246,14 @@ function Contact() {
         setSubmittedSuccess(true);
         setFiles([]);
         if (fileInputRef.current) fileInputRef.current.value = '';
-        reset({ email: '', propertyAddress: '', contactPreference: 'No Preference', smsConsent: false });
+        reset({
+          email: '',
+          propertyAddress: '',
+          urgency: 'Within 24–48 Hours',
+          contactPreference: 'No Preference',
+          termsAccepted: false,
+          smsConsent: false,
+        });
       } else {
         throw new Error('Formspree returned an error');
       }
@@ -287,7 +328,7 @@ function Contact() {
               <span className="text-[11px] font-bold uppercase tracking-widest text-emerald-400">Option 2 &bull; In-Person</span>
               <h3 className="text-xl text-white group-hover:text-emerald-300 font-heading font-bold uppercase tracking-wide mt-1 mb-2 font-number transition-colors">$100 Onsite Evaluation (100% Credited)</h3>
               <p className="text-sm text-[#CBD5E1] leading-relaxed mb-4">
-                Best for hidden leaks, appliance diagnostics, structural checks, or multi-room scopes. Your <span className="font-number font-bold text-white">$100</span> fee is credited <span className="font-number font-bold text-white">100%</span> toward your completed repair if approved within 30 days.
+                Best for hidden leaks, appliance diagnostics, exterior water-intrusion checks, or multi-room scopes. Your <span className="font-number font-bold text-white">$100</span> fee is credited <span className="font-number font-bold text-white">100%</span> toward your completed repair if approved within 30 days.
               </p>
             </div>
             <span className="inline-flex items-center justify-center bg-emerald-500/15 group-hover:bg-emerald-500 text-emerald-300 group-hover:text-[#0A0A0A] border border-emerald-500/40 font-heading font-bold uppercase tracking-wider text-xs px-4 py-2.5 rounded-lg transition-all w-fit">
@@ -297,49 +338,19 @@ function Contact() {
         </div>
       </section>
 
-      {/* Main Bio Grid */}
-      <section className="max-w-6xl mx-auto px-4 mb-16">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center bg-[#111111] border border-white/10 p-8 md:p-12 rounded-xl shadow-2xl">
-          <div className="order-2 lg:order-1 flex flex-col">
-            <div className="overflow-hidden rounded-xl border border-white/15 shadow-2xl">
-              <img
-                src={portrait}
-                alt="Charles Willis, Owner & Field Operations"
-                className="w-full h-auto object-cover block"
-              />
-            </div>
-            <div className="mt-4 bg-[#0A0A0A] border border-brand-gold/60 px-5 py-3.5 rounded-lg flex items-center justify-between shadow-lg">
-              <div>
-                <p className="text-white font-heading font-bold uppercase tracking-wider text-base">Charles Willis</p>
-                <p className="text-brand-gold text-xs font-bold uppercase tracking-widest">Owner &amp; Field Operations</p>
-              </div>
-              <span className="text-xs text-[#CBD5E1] font-body uppercase tracking-wider hidden sm:inline">Rome, GA</span>
-            </div>
-          </div>
-
-          <div className="order-1 lg:order-2">
-            <h2 className="text-3xl md:text-4xl text-white font-heading font-bold uppercase tracking-wider mb-6">
-              Built on Trust. <span className="block text-brand-gold mt-2">Driven by Craftsmanship.</span>
-            </h2>
-            <div className="h-1 w-16 bg-brand-gold mb-8"></div>
-            <p className="text-lg text-[#CBD5E1] leading-relaxed mb-6">
-              Charles Willis is a skilled tradesman and Rome, GA native who built Nailed It Property Solutions to fix an industry plagued by unreliability.
-            </p>
-            <p className="text-md text-[#e2e8f0] leading-relaxed mb-6 border-l-4 border-brand-gold pl-6 italic">
-              &ldquo;I started this company because I saw too many homeowners getting ghosted by contractors, overcharged for simple fixes, or left with sub-par work. I wanted to bring professionalism and transparency back to the trades.&rdquo;
-            </p>
-            <p className="text-md text-[#CBD5E1] leading-relaxed">
-              With a diverse background in heavy equipment operation, fine carpentry, and comprehensive property management, Charles possesses the unique ability to diagnose complex structural issues while maintaining an eye for finish details.
-            </p>
-          </div>
-        </div>
-      </section>
-
       <section className="max-w-6xl mx-auto px-4">
         <div className="flex flex-col md:flex-row gap-12">
           {/* Contact Info Sidebar */}
           <div className="w-full md:w-1/3 bg-[#111111]/90 border border-white/10 p-8 rounded-xl shadow-lg h-fit space-y-6">
             <h2 className="text-2xl text-white font-heading font-bold uppercase tracking-wider border-b border-white/10 pb-4">Reach Out Directly</h2>
+
+            <div>
+              <h3 className="text-[#CBD5E1] text-xs uppercase tracking-wider mb-1 font-bold">Office Address</h3>
+              <p className="inline-flex items-start gap-2 text-white font-semibold text-sm">
+                <MapPin className="w-4 h-4 text-brand-gold shrink-0 mt-0.5" />
+                <span>{SITE_CONFIG.addressDisplay}</span>
+              </p>
+            </div>
 
             <div>
               <h3 className="text-[#CBD5E1] text-xs uppercase tracking-wider mb-1 font-bold">Service Area</h3>
@@ -486,6 +497,20 @@ function Contact() {
               </div>
             ) : (
               <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+                {/* Hidden honeypot field to block automated outreach spam */}
+                <div
+                  aria-hidden="true"
+                  style={{ position: 'absolute', left: '-9999px', width: '1px', height: '1px', overflow: 'hidden', opacity: 0, pointerEvents: 'none' }}
+                >
+                  <label htmlFor="contact-company-website">Company Website</label>
+                  <input
+                    id="contact-company-website"
+                    type="text"
+                    tabIndex={-1}
+                    autoComplete="off"
+                    {...register('company_website')}
+                  />
+                </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   <div>
                     <label htmlFor="name" className="block text-sm font-bold text-[#CBD5E1] uppercase tracking-wider mb-2">
@@ -494,6 +519,7 @@ function Contact() {
                     <input
                       type="text"
                       id="name"
+                      required
                       {...register('name')}
                       placeholder="Your name"
                       className={`w-full bg-[#0A0A0A] border border-white/15 rounded-md px-4 py-3 text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold transition-colors ${errors.name ? 'border-red-500' : ''}`}
@@ -507,6 +533,7 @@ function Contact() {
                     <input
                       type="tel"
                       id="phone"
+                      required
                       {...register('phone')}
                       placeholder="(706) 555-0199"
                       className={`w-full bg-[#0A0A0A] border border-white/15 rounded-md px-4 py-3 text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold transition-colors ${errors.phone ? 'border-red-500' : ''}`}
@@ -518,11 +545,12 @@ function Contact() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   <div>
                     <label htmlFor="email" className="block text-sm font-bold text-[#CBD5E1] uppercase tracking-wider mb-2">
-                      Email Address
+                      Email Address {selectedPreference === 'Email' && <span className="text-brand-gold">*</span>}
                     </label>
                     <input
                       type="email"
                       id="email"
+                      required={selectedPreference === 'Email'}
                       {...register('email')}
                       placeholder="you@example.com"
                       className={`w-full bg-[#0A0A0A] border border-white/15 rounded-md px-4 py-3 text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold transition-colors ${errors.email ? 'border-red-500' : ''}`}
@@ -545,10 +573,41 @@ function Contact() {
 
                 <div>
                   <span className="block text-sm font-bold text-[#CBD5E1] uppercase tracking-wider mb-2">
+                    Urgency / Timeframe <span className="text-brand-gold">*</span>
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    {URGENCY_OPTIONS.map((option) => {
+                      const active = selectedUrgency === option;
+                      return (
+                        <label
+                          key={option}
+                          className={`flex items-center justify-center rounded-md border px-3 py-3 text-xs sm:text-sm font-bold uppercase tracking-wider cursor-pointer transition-all text-center ${
+                            active
+                              ? 'border-brand-gold bg-brand-gold/15 text-brand-gold shadow-[0_0_12px_rgba(197,160,89,0.2)]'
+                              : 'border-white/15 bg-[#0A0A0A] text-[#CBD5E1] hover:border-white/30'
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            value={option}
+                            required
+                            {...register('urgency')}
+                            className="sr-only"
+                          />
+                          <span>{option}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                  {errors.urgency && <p className="text-red-400 text-xs mt-1">{errors.urgency.message}</p>}
+                </div>
+
+                <div>
+                  <span className="block text-sm font-bold text-[#CBD5E1] uppercase tracking-wider mb-2">
                     Preferred Contact Method <span className="text-brand-gold">*</span>
                   </span>
-                  <div className="grid grid-cols-3 gap-3">
-                    {['SMS', 'Call', 'No Preference'].map((option) => {
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    {CONTACT_METHOD_OPTIONS.map((option) => {
                       const active = selectedPreference === option;
                       return (
                         <label
@@ -562,6 +621,7 @@ function Contact() {
                           <input
                             type="radio"
                             value={option}
+                            required
                             {...register('contactPreference')}
                             className="sr-only"
                           />
@@ -580,6 +640,7 @@ function Contact() {
                   <textarea
                     id="message"
                     rows="4"
+                    required
                     placeholder="Describe what needs repair, maintenance, or an estimate..."
                     {...register('message')}
                     className={`w-full bg-[#0A0A0A] border border-white/15 rounded-md px-4 py-3 text-white placeholder:text-[#64748B] focus:outline-none focus:border-brand-gold transition-colors ${errors.message ? 'border-red-500' : ''}`}
@@ -627,23 +688,41 @@ function Contact() {
                   )}
                 </div>
 
-                <div>
-                  <label className="flex items-start gap-3 p-3.5 rounded-lg bg-[#0A0A0A] border border-white/15 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      {...register('smsConsent')}
-                      className="mt-0.5 w-4 h-4 accent-brand-gold shrink-0"
-                    />
-                    <span className="text-xs text-[#CBD5E1] leading-relaxed">
-                      I agree to the{' '}
-                      <Link to="/terms" className="text-brand-gold hover:underline font-semibold">Terms of Service</Link>{' '}
-                      and{' '}
-                      <Link to="/privacy" className="text-brand-gold hover:underline font-semibold">Privacy Policy</Link>{' '}
-                      and consent to receive SMS estimate and dispatch updates from Nailed It Property Solutions LLC. Message &amp; data rates may apply. Reply STOP to opt out, HELP for help.
-                      {selectedPreference === 'SMS' && <span className="text-brand-gold font-bold"> *</span>}
-                    </span>
-                  </label>
-                  {errors.smsConsent && <p className="text-red-400 text-xs mt-1">{errors.smsConsent.message}</p>}
+                <div className="space-y-3">
+                  <div>
+                    <label className="flex items-start gap-3 p-3.5 rounded-lg bg-[#0A0A0A] border border-white/15 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        required
+                        {...register('termsAccepted')}
+                        className="mt-0.5 w-4 h-4 accent-brand-gold shrink-0"
+                      />
+                      <span className="text-xs text-[#CBD5E1] leading-relaxed">
+                        I agree to the{' '}
+                        <Link to="/terms" className="text-brand-gold hover:underline font-semibold">Terms of Service</Link>{' '}
+                        and{' '}
+                        <Link to="/privacy" className="text-brand-gold hover:underline font-semibold">Privacy Policy</Link>.{' '}
+                        <span className="text-brand-gold font-bold">*</span>
+                      </span>
+                    </label>
+                    {errors.termsAccepted && <p className="text-red-400 text-xs mt-1">{errors.termsAccepted.message}</p>}
+                  </div>
+
+                  <div>
+                    <label className="flex items-start gap-3 p-3.5 rounded-lg bg-[#0A0A0A] border border-white/15 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        required={selectedPreference === 'SMS'}
+                        {...register('smsConsent')}
+                        className="mt-0.5 w-4 h-4 accent-brand-gold shrink-0"
+                      />
+                      <span className="text-xs text-[#CBD5E1] leading-relaxed">
+                        I consent to receive SMS estimate and dispatch updates from Nailed It Property Solutions LLC. Message &amp; data rates may apply. Reply STOP to opt out, HELP for help.
+                        {selectedPreference === 'SMS' && <span className="text-brand-gold font-bold"> *</span>}
+                      </span>
+                    </label>
+                    {errors.smsConsent && <p className="text-red-400 text-xs mt-1">{errors.smsConsent.message}</p>}
+                  </div>
                 </div>
 
                 <button

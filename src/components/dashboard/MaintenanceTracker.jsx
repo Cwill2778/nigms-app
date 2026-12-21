@@ -1,8 +1,28 @@
 import { useState } from 'react';
+import { Calendar, Wrench } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
+import { formatDateSafe } from '../../utils/date';
+import { formatPropertyOption } from '../../utils/propertyLabel';
 
-export function MaintenanceTracker({ submissions = [], onRefresh, onRequestRepair }) {
+const REQUEST_STATUS_STYLES = {
+  pending: { label: 'Submitted', cls: 'bg-amber-950/50 text-amber-300 border-amber-500/40' },
+  submitted: { label: 'Submitted', cls: 'bg-amber-950/50 text-amber-300 border-amber-500/40' },
+  new: { label: 'Submitted', cls: 'bg-amber-950/50 text-amber-300 border-amber-500/40' },
+  scheduled: { label: 'Scheduled', cls: 'bg-sky-950/50 text-sky-300 border-sky-500/40' },
+  in_progress: { label: 'In Progress', cls: 'bg-brand-gold/15 text-brand-gold border-brand-gold/40' },
+  completed: { label: 'Completed', cls: 'bg-emerald-950/50 text-emerald-300 border-emerald-500/40' },
+  cancelled: { label: 'Cancelled', cls: 'bg-white/10 text-[#9CA3AF] border-white/15' },
+  declined: { label: 'Declined', cls: 'bg-white/10 text-[#9CA3AF] border-white/15' },
+};
+
+export function MaintenanceTracker({
+  submissions = [],
+  serviceRequests = [],
+  properties = [],
+  onRefresh,
+  onRequestRepair,
+}) {
   const [processingId, setProcessingId] = useState(null);
   const [declineTarget, setDeclineTarget] = useState(null);
   const [declineNotes, setDeclineNotes] = useState('');
@@ -118,6 +138,68 @@ export function MaintenanceTracker({ submissions = [], onRefresh, onRequestRepai
         </div>
       )}
 
+      {/* CLIENT SERVICE REQUESTS (SAFE CLIENT-FACING SUMMARY) */}
+      {serviceRequests.length > 0 && (
+        <div className="space-y-4">
+          <h3 className="text-lg font-heading font-bold uppercase tracking-wider text-white flex items-center gap-2">
+            <Wrench className="w-4 h-4 text-brand-gold" />
+            <span>Your Service Requests ({serviceRequests.length})</span>
+          </h3>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {serviceRequests.map((req) => {
+              const statusKey = String(req.status || 'pending').toLowerCase();
+              const statusMeta = REQUEST_STATUS_STYLES[statusKey] || {
+                label: statusKey.replace(/_/g, ' '),
+                cls: 'bg-white/10 text-[#CBD5E1] border-white/15',
+              };
+              const prop = properties.find((p) => p.id === req.property_id);
+              const priorityLabel = req.priority
+                ? String(req.priority).replace(/_/g, ' ')
+                : null;
+
+              return (
+                <div
+                  key={req.id}
+                  className="bg-[#0A0A0A] border border-white/10 p-5 rounded-xl space-y-2.5 flex flex-col justify-between"
+                >
+                  <div className="space-y-2">
+                    <div className="flex items-start justify-between gap-3">
+                      <h4 className="text-sm font-bold text-white m-0 leading-snug">
+                        {req.title || 'Maintenance Request'}
+                      </h4>
+                      <span
+                        className={`text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border whitespace-nowrap shrink-0 ${statusMeta.cls}`}
+                      >
+                        {statusMeta.label}
+                      </span>
+                    </div>
+                    {prop && (
+                      <p className="text-xs text-brand-gold/90 font-medium m-0">
+                        {formatPropertyOption(prop)}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="pt-2 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs text-[#CBD5E1]">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Calendar className="w-3.5 h-3.5 text-brand-gold" />
+                      {req.scheduled_date
+                        ? `Scheduled: ${formatDateSafe(req.scheduled_date)}`
+                        : `Submitted ${formatDateSafe(req.created_at)}`}
+                    </span>
+                    {priorityLabel && (
+                      <span className="text-[11px] uppercase tracking-wider px-2 py-0.5 rounded bg-white/5 border border-white/10 text-[#CBD5E1]">
+                        {priorityLabel}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* BUDGET QUOTE / REQUEST SUBMISSIONS */}
       {submissions.length > 0 ? (
         <div className="space-y-4">
@@ -138,20 +220,20 @@ export function MaintenanceTracker({ submissions = [], onRefresh, onRequestRepai
                   </div>
                   <p className="text-sm text-white line-clamp-2">{sub.description}</p>
                   <p className="text-xs text-[#CBD5E1]">
-                    Submitted {new Date(sub.created_at).toLocaleDateString()}
+                    Submitted {formatDateSafe(sub.created_at)}
                   </p>
                 </div>
               </div>
             ))}
           </div>
         </div>
-      ) : (
+      ) : serviceRequests.length === 0 ? (
         <div className="bg-[#0A0A0A] border border-white/10 rounded-xl p-8 text-center">
           <p className="text-sm text-[#CBD5E1] m-0">
             Need a repair, inspection, or maintenance visit? Use the <strong className="text-brand-gold">+ Submit Service Request</strong> button above and our team will follow up shortly.
           </p>
         </div>
-      )}
+      ) : null}
 
       {/* DECLINE REASON MODAL */}
       {declineTarget && (

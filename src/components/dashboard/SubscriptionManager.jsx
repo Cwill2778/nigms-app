@@ -1,9 +1,17 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { Clock, CalendarDays, Check, CheckCircle2, Wrench } from 'lucide-react';
+import { Clock, CalendarDays, Check, CheckCircle2, PhoneCall, Wrench } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
-import { formatPropertyAddress } from '../../utils/propertyLabel';
+import { SITE_CONFIG } from '../../config/site';
+import { formatPropertyOption } from '../../utils/propertyLabel';
+import {
+  formatMonthlyAmount,
+  getCurrentCalendarSeason,
+  resolveCanonicalPortalCustomer,
+} from '../../utils/clientPortalSync';
+
+const BASE_EMERGENCY_DISPATCH_FEE = 150;
 
 const TIERS_DATA = [
   {
@@ -15,9 +23,9 @@ const TIERS_DATA = [
     response: '48 Hours',
     inspections: '2x / year (Bi-Annual)',
     repairDiscount: '5%',
-    dispatchFee: 'Standard',
+    dispatchFee: `$${BASE_EMERGENCY_DISPATCH_FEE} standard after-hours fee`,
     features: [
-      '2 Comprehensive Safety & Plumbing Audits per year',
+      '2 Comprehensive Safety & Baseline Audits per year',
       'Smoke & CO detector + exterior moisture inspection',
       'Verified digital property log in The Vault',
       '5% off quoted out-of-scope repairs'
@@ -33,7 +41,7 @@ const TIERS_DATA = [
     response: '24 Hours Priority',
     inspections: '4x / year (Quarterly)',
     repairDiscount: '12%',
-    dispatchFee: '50% Discounted',
+    dispatchFee: `50% off ($75 vs. $${BASE_EMERGENCY_DISPATCH_FEE} base)`,
     features: [
       '4 Seasonal Turnover visits per year',
       '5 hours of included annual routine labor',
@@ -51,21 +59,45 @@ const TIERS_DATA = [
     response: '4 Hours Emergency',
     inspections: '12x / year (Monthly)',
     repairDiscount: '25%',
-    dispatchFee: '100% Waived',
+    dispatchFee: `100% waived ($0 vs. $${BASE_EMERGENCY_DISPATCH_FEE} base)`,
     features: [
       'Monthly on-site preventative tune-ups',
       '8 hours of included annual labor',
       'Appliance efficiency & dryer vent clearing',
-      '100% waived emergency dispatch fees',
+      `100% waived $${BASE_EMERGENCY_DISPATCH_FEE} emergency dispatch fee`,
       '25% off additional quoted repairs'
     ]
   }
 ];
 
 const LABOR_BLOCKS = [
-  { id: 'labor_5', name: '5-Hour Punch-List Block', hours: 5, price: 350, desc: 'Ideal for seasonal tune-ups and small repair punch lists.' },
-  { id: 'labor_10', name: '10-Hour Property Block', hours: 10, price: 700, desc: 'Best for multi-room repairs or rental turnovers.' },
-  { id: 'labor_20', name: '20-Hour Portfolio Block', hours: 20, price: 1400, desc: 'Built for landlords and investors across multiple properties.' },
+  {
+    id: 'labor_5',
+    name: '5-Hour Punch-List Block',
+    hours: 5,
+    price: 350,
+    standardPrice: 400,
+    rateComparison: '$70/hr vs. $80/hr standard · Save $50',
+    desc: 'Ideal for seasonal tune-ups and small repair punch lists.',
+  },
+  {
+    id: 'labor_10',
+    name: '10-Hour Property Block',
+    hours: 10,
+    price: 700,
+    standardPrice: 800,
+    rateComparison: '$70/hr vs. $80/hr standard · Save $100',
+    desc: 'Best for multi-room repairs or rental turnovers.',
+  },
+  {
+    id: 'labor_20',
+    name: '20-Hour Portfolio Block',
+    hours: 20,
+    price: 1400,
+    standardPrice: 1600,
+    rateComparison: '$70/hr vs. $80/hr standard · Save $200',
+    desc: 'Built for landlords and investors across multiple properties.',
+  },
 ];
 
 const SEASONAL_CHECKLIST = {
@@ -120,24 +152,23 @@ export function SubscriptionManager({
   properties = [],
   laborBlocks = [],
   userId,
+  userEmail = '',
+  crmCustomer: initialCrmCustomer = null,
+  globalPropertyId = 'all',
 }) {
-  const [activeSeason, setActiveSeason] = useState('spring');
-  const [selectedPropertyId, setSelectedPropertyId] = useState(properties[0]?.id || '');
+  const [activeSeason, setActiveSeason] = useState(() => getCurrentCalendarSeason());
   const [completedItems, setCompletedItems] = useState({});
   const [checkingOutId, setCheckingOutId] = useState(null);
   const [laborLedger, setLaborLedger] = useState([]);
   const [loadingLedger, setLoadingLedger] = useState(true);
   const [mountNow] = useState(() => Date.now());
 
-  useEffect(() => {
-    let active = true;
-    if (properties.length > 0 && !selectedPropertyId) {
-      Promise.resolve().then(() => {
-        if (active) setSelectedPropertyId(properties[0].id);
-      });
-    }
-    return () => { active = false; };
-  }, [properties, selectedPropertyId]);
+  // Unified property filter synced with the top Dashboard property selector
+  const activeChecklistProperty =
+    (globalPropertyId && globalPropertyId !== 'all'
+      ? properties.find((p) => p.id === globalPropertyId)
+      : properties[0]) || null;
+  const selectedPropertyId = activeChecklistProperty?.id || '';
 
   useEffect(() => {
     let active = true;
@@ -147,37 +178,31 @@ export function SubscriptionManager({
         return;
       }
       try {
-        let ownCrmCustomerId = null;
-        const { data: crmByAuth } = await supabase
-          .from('customers')
-          .select('id')
-          .eq('auth_user_id', userId)
-          .limit(1)
-          .maybeSingle();
-        ownCrmCustomerId = crmByAuth?.id || null;
-        if (!ownCrmCustomerId) {
+        let lookupEmail = (userEmail || '').trim();
+        if (!lookupEmail && !initialCrmCustomer?.id) {
           const { data: { session: s } } = await supabase.auth.getSession();
-          const email = (s?.user?.email || '').trim();
-          if (email) {
-            const { data: crmByEmail } = await supabase
-              .from('customers')
-              .select('id')
-              .ilike('email', email)
-              .limit(1)
-              .maybeSingle();
-            ownCrmCustomerId = crmByEmail?.id || null;
-          }
+          lookupEmail = (s?.user?.email || '').trim();
         }
-        if (!ownCrmCustomerId) {
-          if (active) setLaborLedger([]);
-          return;
-        }
-        const { data } = await supabase
+        const canonicalCustomer = initialCrmCustomer?.id
+          ? initialCrmCustomer
+          : await resolveCanonicalPortalCustomer(userId, lookupEmail);
+        const ownCrmCustomerId = canonicalCustomer?.id || null;
+
+        let query = supabase
           .from('labor_hour_transactions')
           .select('*')
-          .eq('customer_id', ownCrmCustomerId)
           .order('created_at', { ascending: false })
           .limit(25);
+
+        if (ownCrmCustomerId && ownCrmCustomerId !== userId) {
+          query = query.or(`customer_id.eq.${ownCrmCustomerId},customer_id.eq.${userId}`);
+        } else if (ownCrmCustomerId) {
+          query = query.eq('customer_id', ownCrmCustomerId);
+        } else {
+          query = query.eq('customer_id', userId);
+        }
+
+        const { data } = await query;
         if (active) setLaborLedger(data ?? []);
       } catch (err) {
         console.warn('Error loading labor ledger:', err);
@@ -188,7 +213,7 @@ export function SubscriptionManager({
     }
     loadLaborLedger();
     return () => { active = false; };
-  }, [userId]);
+  }, [userId, userEmail, initialCrmCustomer]);
 
   useEffect(() => {
     let active = true;
@@ -324,15 +349,16 @@ export function SubscriptionManager({
           <div className="text-left md:text-right">
             <p className="text-xs text-[#CBD5E1] uppercase tracking-wider font-bold">Monthly Rate</p>
             <p className="text-4xl font-number font-bold text-brand-gold">
-              ${currentTierObj ? currentTierObj.price : 0}
-              <span className="text-sm font-normal text-[#CBD5E1]"> /mo</span>
+              {formatMonthlyAmount((currentTierObj ? currentTierObj.price : 0) * 100)}
             </p>
             <p className="text-xs text-[#9CA3AF] mt-1">
-              {totalBlockHours > 0
-                ? `${totalBlockHours.toFixed(1)} pre-purchased labor hrs available`
-                : currentTierObj
-                  ? 'Cancel anytime with 30-day notice'
-                  : 'No monthly commitment — pay only for services you book'}
+              {laborLedger.length > 0 && Number(laborLedger[0].running_balance ?? 0) > 0
+                ? `${Number(laborLedger[0].running_balance).toFixed(2)} banked labor hrs available`
+                : totalBlockHours > 0
+                  ? `${totalBlockHours.toFixed(1)} pre-purchased labor hrs available`
+                  : currentTierObj
+                    ? 'Month-to-month · Cancel anytime with 30-day notice'
+                    : 'No monthly commitment — pay only for services you book'}
             </p>
           </div>
         </div>
@@ -381,12 +407,24 @@ export function SubscriptionManager({
 
       {/* SECTION 2: SUBSCRIPTION TIERS */}
       <div className="space-y-6">
-        <div>
+        <div className="space-y-2">
           <h3 className="text-2xl text-white font-heading font-bold uppercase tracking-wider">
             Membership Tier Comparison
           </h3>
-          <p className="text-sm text-[#CBD5E1] mt-1">
-            Enroll or switch tiers securely via Stripe Checkout.
+          <p className="text-sm text-[#CBD5E1]">
+            Enroll or switch tiers securely via Stripe Checkout. All plans are <strong className="text-white">month-to-month</strong> with <strong className="text-white">30-day notice cancellation</strong> and no long-term lock-in.
+          </p>
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 text-xs text-[#CBD5E1] bg-[#0A0A0A] border border-white/10 rounded-xl px-4 py-3">
+            <span className="inline-flex items-start gap-2">
+              <PhoneCall className="w-3.5 h-3.5 text-brand-gold shrink-0 mt-0.5" />
+              <span>
+                <strong className="text-white">24/7 Emergency Dispatch (${BASE_EMERGENCY_DISPATCH_FEE} base fee):</strong>{' '}
+                Call <a href={SITE_CONFIG.phoneHref} className="text-brand-gold font-semibold no-underline hover:underline whitespace-nowrap">{SITE_CONFIG.phone}</a> anytime &mdash; during business hours calls connect to our Rome dispatch desk, and after hours calls route directly to our on-call 24/7 emergency line. Advanced members save 50% ($75); Premier members pay $0.
+              </span>
+            </span>
+          </div>
+          <p className="text-xs text-[#9CA3AF]">
+            <strong className="text-[#CBD5E1]">Multi-property coverage:</strong> Each monthly membership covers 1 primary property. Additional properties can be added on a multi-property plan, or use Discounted Labor Blocks across every property on your account.
           </p>
         </div>
 
@@ -491,8 +529,12 @@ export function SubscriptionManager({
             <div key={block.id} className="bg-[#0A0A0A] border border-white/10 rounded-xl p-6 flex flex-col justify-between">
               <div>
                 <h4 className="text-lg font-heading font-bold uppercase tracking-wider text-white mb-1">{block.name}</h4>
-                <div className="flex items-baseline gap-2 mb-3 font-number">
-                  <span className="text-2xl font-bold text-brand-gold">${block.price.toLocaleString()}</span>
+                <div className="mb-3 pb-3 border-b border-white/10 font-number">
+                  <div className="flex items-baseline gap-2.5">
+                    <span className="text-2xl font-bold text-brand-gold">${block.price.toLocaleString()}</span>
+                    <span className="text-xs text-[#94A3B8] line-through">${block.standardPrice.toLocaleString()}</span>
+                  </div>
+                  <p className="text-xs text-emerald-300 font-semibold mt-1">{block.rateComparison}</p>
                 </div>
                 <p className="text-xs text-[#CBD5E1] mb-5">{block.desc}</p>
               </div>
@@ -518,26 +560,13 @@ export function SubscriptionManager({
               <span>4-Season Preventative Care Checklist</span>
             </h3>
             <p className="text-xs text-[#CBD5E1] mt-1">
-              Synced per property to your account across devices.
+              {activeChecklistProperty
+                ? `Tracking for ${formatPropertyOption(activeChecklistProperty)}${properties.length > 1 ? ' · Use the top property filter to switch properties.' : ''}`
+                : 'Synced per property to your account across devices.'}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            {properties.length > 0 && (
-              <select
-                value={selectedPropertyId}
-                onChange={(e) => setSelectedPropertyId(e.target.value)}
-                aria-label="Checklist property"
-                className="bg-[#0A0A0A] border border-white/15 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-brand-gold"
-              >
-                {properties.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {formatPropertyAddress(p)}
-                  </option>
-                ))}
-              </select>
-            )}
-
             <div className="flex bg-[#0A0A0A] p-1 rounded-lg border border-white/10">
               {['spring', 'summer', 'fall', 'winter'].map((season) => (
                 <button
@@ -631,7 +660,7 @@ export function SubscriptionManager({
               <span>Skilled Labor Hours Ledger</span>
             </h3>
             <p className="text-xs text-[#CBD5E1] mt-1">
-              Bank-account-style transaction history of your credited and used skilled labor hours.
+              Complete log of your credited and used skilled labor hours.
             </p>
           </div>
           {laborLedger.length > 0 && (

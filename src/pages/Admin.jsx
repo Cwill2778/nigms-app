@@ -3,7 +3,7 @@ import { useLocation, useNavigate, Link } from 'react-router-dom';
 import {
   LayoutDashboard, Inbox, Wrench, Users, ShieldCheck, Box, CreditCard,
   UserCog, FileText, Settings as SettingsIcon, ExternalLink, Search, X, Trash2, UserPlus, Radio, BarChart2,
-  Eye, EyeOff, Copy, Phone, MapPin, ArrowLeft, LayoutGrid, ChevronDown, LogOut
+  Eye, EyeOff, Copy, Phone, MapPin, ArrowLeft, LayoutGrid, ChevronDown, LogOut, Info, AlertTriangle
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../lib/supabase';
@@ -24,12 +24,22 @@ import { LegacyWeeklyTimesheet } from '../components/admin/LegacyWeeklyTimesheet
 import { WelcomeOnboardingModal } from '../components/WelcomeOnboardingModal';
 import { AdminMessagesMenu, AdminNotificationsMenu } from '../components/admin/AdminTopBarMenus';
 import { AdminPropertyProfileView } from '../components/admin/AdminPropertyProfileView';
-import { markAdminChatSeen } from '../utils/adminChatSync';
+import { ADMIN_CHAT_SEEN_PREFIX, markAdminChatSeen } from '../utils/adminChatSync';
 import { SERVICE_ZONES, getZoneId } from '../config/serviceZones';
 import { resolvePortalProfileId } from '../utils/portalSync';
 import { normalizeTier, getTierMeta } from '../utils/tier';
 import { getEffectiveHourlyRate, STANDARD_HOURLY_RATE } from '../utils/pricing';
 import { formatPropertyAddress, isMultiUnitProperty } from '../utils/propertyLabel';
+import { signOutAndClearPortalState, verifyActiveStaffSession } from '../utils/authSession';
+import { AuthLoadingScreen, RestrictedAccessWall } from '../components/auth/AuthWalls';
+import {
+  isSyntheticEmail,
+  formatDisplayEmail,
+  getRealEmail,
+  normalizePhoneSpacing,
+  formatHours,
+  isTestCustomer,
+} from '../utils/adminDisplay';
 import './Admin.css';
 
 const NAV_GROUPS = [
@@ -122,6 +132,16 @@ function Admin() {
   const activeNavLabel = activeNavItem?.label || 'Command Center';
   const ActiveNavIcon = activeNavItem?.icon || LayoutGrid;
 
+  // Set unique document <title> per admin module
+  useEffect(() => {
+    const prevTitle = document.title;
+    const moduleTitle = activePropertyId ? 'Property Profile' : activeNavLabel;
+    document.title = `${moduleTitle} | Admin Command Center`;
+    return () => {
+      document.title = prevTitle;
+    };
+  }, [activePropertyId, activeNavLabel]);
+
   function goToTab(nextTab, nextSubtab = '') {
     navigate(nextSubtab ? `/admin/${nextTab}/${nextSubtab}` : `/admin/${nextTab}`);
   }
@@ -148,39 +168,33 @@ function Admin() {
   }
 
   const fetchAdminProfile = useCallback(async (user) => {
-    const { data } = await supabase
-      .from('admin_profiles')
-      .select('*')
-      .eq('user_id', user.id)
-      .maybeSingle();
+    const result = await verifyActiveStaffSession(user);
 
-    const allowedRoles = ['admin', 'owner', 'super_admin', 'dispatcher', 'technician', 'worker'];
-    if (data && data.is_active === false) {
+    if (result.isRevoked) {
       setAdminProfile(null);
       setIsAdminUser(false);
       setAuthChecked(true);
       setError('Access revoked. Please contact an administrator.');
       toast.error('Your staff access has been revoked.');
-      await supabase.auth.signOut();
+      await signOutAndClearPortalState();
       return;
     }
 
-    if (data && allowedRoles.includes((data.role || '').toLowerCase())) {
-      if (user?.user_metadata?.needs_password_setup === true && !data.password_set_at) {
-        setAdminProfile(data);
+    if (result.isStaff && result.profile) {
+      if (result.needsPasswordSetup) {
+        setAdminProfile(result.profile);
         setIsAdminUser(false);
         setAuthChecked(true);
         navigate('/set-password', { replace: true });
         return;
       }
-      setAdminProfile(data);
+      setAdminProfile(result.profile);
       setIsAdminUser(true);
       setAuthChecked(true);
     } else {
       setAdminProfile(null);
       setIsAdminUser(false);
       setAuthChecked(true);
-      navigate('/dashboard', { replace: true });
     }
   }, [navigate]);
 
@@ -248,7 +262,7 @@ function Admin() {
   useEffect(() => {
     let active = true;
     const q = globalSearch.trim();
-    if (!session || q.length < 2) {
+    if (!session || !isAdminUser || q.length < 2) {
       Promise.resolve().then(() => {
         if (!active) return;
         setSearchResults([]);
@@ -324,9 +338,9 @@ function Admin() {
         ...(custs || []).map((c) => ({
           id: `c-${c.id}`,
           type: 'Customer',
-          label: `${c.first_name || ''} ${c.last_name || ''}`.trim() || c.email,
-          sub: [c.account_number, c.email].filter(Boolean).join(' · '),
-          queryValue: c.email || `${c.first_name || ''} ${c.last_name || ''}`.trim(),
+          label: `${c.first_name || ''} ${c.last_name || ''}`.trim() || formatDisplayEmail(c.email, 'Client'),
+          sub: [c.account_number, formatDisplayEmail(c.email)].filter(Boolean).join(' · '),
+          queryValue: getRealEmail(c.email) || `${c.first_name || ''} ${c.last_name || ''}`.trim(),
           tab: 'crm',
           subtab: '',
         })),
@@ -353,7 +367,7 @@ function Admin() {
       setSearchOpen(true);
     }, 250);
     return () => clearTimeout(timer);
-  }, [globalSearch, session]);
+  }, [globalSearch, session, isAdminUser]);
 
   async function enableDispatchAlerts() {
     await registerServiceWorker();
@@ -369,7 +383,7 @@ function Admin() {
 
   // Realtime listener for new leads (no auto permission prompt on sign-in)
   useEffect(() => {
-    if (!session) return;
+    if (!session || !isAdminUser) return;
 
     const channel = supabase
       .channel('admin-nyp')
@@ -391,7 +405,7 @@ function Admin() {
       .subscribe();
 
     return () => { supabase.removeChannel(channel); };
-  }, [session]);
+  }, [session, isAdminUser]);
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -427,13 +441,13 @@ function Admin() {
 
   const handleLogout = async () => {
     setLoggingOut(true);
-    await supabase.auth.signOut();
+    await signOutAndClearPortalState();
     setLoggingOut(false);
-    navigate('/admin/login', { replace: true });
+    navigate('/login', { replace: true });
   };
 
   if (loading || (session && !authChecked)) {
-    return <div className="admin"><p>Verifying access...</p></div>;
+    return <AuthLoadingScreen label="Verifying administrator access..." />;
   }
 
   if (!session) {
@@ -481,11 +495,82 @@ function Admin() {
   }
 
   if (!isAdminUser) {
-    return null;
+    return <RestrictedAccessWall />;
   }
 
   return (
     <div className={`admin admin-shell${viewDensity === 'compact' ? ' admin-density--compact' : ''}`}>
+      {/* PERSISTENT DESKTOP SIDEBAR (lg+) */}
+      <aside className="admin-sidebar hidden lg:flex print:hidden" aria-label="Admin Navigation">
+        <div className="px-4 py-4 border-b border-white/10">
+          <Link to="/admin/live-ops" className="block no-underline">
+            <div
+              style={{
+                fontFamily: 'var(--heading)',
+                fontSize: '0.95rem',
+                fontWeight: 700,
+                color: 'var(--admin-accent)',
+                textTransform: 'uppercase',
+                letterSpacing: '0.08em',
+              }}
+            >
+              Command Center
+            </div>
+            <div className="text-[11px] text-[#94A3B8] truncate mt-0.5">
+              {adminProfile?.first_name} {adminProfile?.last_name}
+              {adminProfile?.role ? ` · ${adminProfile.role}` : ''}
+            </div>
+          </Link>
+        </div>
+
+        <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-4">
+          {NAV_GROUPS.map((group) => (
+            <div key={`sb-${group.label}`}>
+              <div className="px-2.5 pb-1.5 text-[10px] font-bold uppercase tracking-widest text-[#64748B]">
+                {group.label}
+              </div>
+              <div className="space-y-0.5">
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  const active = !activePropertyId && tab === item.id;
+                  const inboxBadge = item.id === 'inbox' ? (unreadChatCount + newLeadCount) : 0;
+                  return (
+                    <Link
+                      key={`sb-link-${item.id}`}
+                      to={`/admin/${item.id}`}
+                      aria-current={active ? 'page' : undefined}
+                      className={`admin-sidebar-link${active ? ' admin-sidebar-link--active' : ''}`}
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <Icon size={15} className="shrink-0" />
+                        <span className="truncate">{item.label}</span>
+                      </span>
+                      {inboxBadge > 0 && (
+                        <span className="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-[#D4AF37] text-[#0A0A0A] shrink-0">
+                          {inboxBadge > 99 ? '99+' : inboxBadge}
+                        </span>
+                      )}
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </nav>
+
+        <div className="p-3 border-t border-white/10">
+          <Link
+            to="/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center justify-center gap-1.5 w-full py-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold uppercase tracking-wider text-[#C5A059] no-underline transition-colors"
+          >
+            <span>View Public Site</span>
+            <ExternalLink size={12} />
+          </Link>
+        </div>
+      </aside>
+
       {/* MAIN CONTENT AREA */}
       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', background: 'var(--admin-bg)' }}>
         {/* Slim Sticky Top Utility Bar */}
@@ -494,10 +579,14 @@ function Admin() {
             <span className="sm:hidden shrink-0" style={{ fontFamily: 'var(--heading)', fontSize: '0.85rem', fontWeight: 700, color: 'var(--admin-accent)', textTransform: 'uppercase', letterSpacing: '0.08em', whiteSpace: 'nowrap' }}>
               Admin
             </span>
-            <span className="hidden sm:inline shrink-0" style={{ fontFamily: 'var(--heading)', fontSize: '0.95rem', fontWeight: 700, color: 'var(--admin-accent)', textTransform: 'uppercase', letterSpacing: '0.08em', whiteSpace: 'nowrap' }}>
+            <span className="hidden sm:inline lg:hidden shrink-0" style={{ fontFamily: 'var(--heading)', fontSize: '0.95rem', fontWeight: 700, color: 'var(--admin-accent)', textTransform: 'uppercase', letterSpacing: '0.08em', whiteSpace: 'nowrap' }}>
               Command Center
             </span>
-            <span className="hidden sm:inline text-xs text-[#A0A0A0] font-mono">
+            <span className="hidden lg:inline-flex items-center gap-2 shrink-0" style={{ fontFamily: 'var(--heading)', fontSize: '0.95rem', fontWeight: 700, color: 'var(--admin-text)', textTransform: 'uppercase', letterSpacing: '0.06em', whiteSpace: 'nowrap' }}>
+              <ActiveNavIcon size={16} color="var(--admin-accent)" />
+              <span>{activePropertyId ? 'Property Profile' : activeNavLabel}</span>
+            </span>
+            <span className="hidden sm:inline lg:hidden text-xs text-[#A0A0A0] font-mono">
               {adminProfile?.first_name} {adminProfile?.last_name}
             </span>
           </div>
@@ -566,8 +655,8 @@ function Admin() {
             )}
           </form>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            {/* Header Navigation Menu Trigger + Popover */}
-            <div ref={navMenuRef} className="relative">
+            {/* Mobile/Tablet Navigation Menu Trigger + Popover (hidden on lg+ where persistent left sidebar renders) */}
+            <div ref={navMenuRef} className="relative lg:hidden">
               <button
                 type="button"
                 onClick={() => {
@@ -886,25 +975,32 @@ function DashboardPanel({ adminProfile, onNavigate }) {
       todayStart.setHours(0, 0, 0, 0);
       const todayIso = todayStart.toISOString();
 
-      const [{ data: pageViews }, { data: sessions }, { data: leads }, { count: unreadContacts }] = await Promise.all([
-        supabase.from('site_events').select('id, created_at').eq('event_type', 'page_view'),
-        supabase.from('site_sessions').select('visitor_id, started_at'),
-        supabase.from('name_your_price').select('*').order('created_at', { ascending: false }).limit(5),
-        supabase.from('contact_submissions').select('id', { count: 'exact', head: true }).eq('read', false),
+      const [{ data: pageViews }, { data: sessions }, { data: leads }, { data: contactsData }] = await Promise.all([
+        supabase.from('site_events').select('id, created_at, page_path').eq('event_type', 'page_view'),
+        supabase.from('site_sessions').select('visitor_id, started_at, landing_page, exit_page'),
+        supabase.from('name_your_price').select('*').order('created_at', { ascending: false }).limit(15),
+        supabase.from('contact_submissions').select('id, read, lead_status').eq('read', false),
       ]);
 
-      const todayViews = (pageViews || []).filter((v) => v.created_at >= todayIso).length;
-      const uniqueVisitors = new Set((sessions || []).map((s) => s.visitor_id)).size;
-      const newQuotes = (leads || []).filter((l) => l.status === 'new').length;
-      const newLeads = newQuotes + (unreadContacts || 0);
+      const validViews = (pageViews || []).filter((v) => !(v.page_path || '').toLowerCase().startsWith('/admin'));
+      const validSessions = (sessions || []).filter(
+        (s) => !(s.landing_page || '').toLowerCase().startsWith('/admin') && !(s.exit_page || '').toLowerCase().startsWith('/admin')
+      );
+      const activeLeads = (leads || []).filter((l) => !['spam', 'archived'].includes((l.status || '').toLowerCase()));
+      const activeUnreadContacts = (contactsData || []).filter((c) => !['spam', 'archived'].includes((c.lead_status || '').toLowerCase())).length;
+
+      const todayViews = validViews.filter((v) => v.created_at >= todayIso).length;
+      const uniqueVisitors = new Set(validSessions.map((s) => s.visitor_id)).size;
+      const newQuotes = activeLeads.filter((l) => l.status === 'new').length;
+      const newLeads = newQuotes + activeUnreadContacts;
 
       setStats({
-        total: (pageViews || []).length,
+        total: validViews.length,
         today: todayViews,
         uniqueVisitors,
         newLeads,
       });
-      setRecentLeads(leads || []);
+      setRecentLeads(activeLeads.slice(0, 5));
       setLoading(false);
     }
     fetchQuickStats();
@@ -1022,6 +1118,7 @@ function BillingPanel({ subtab, onSubtab, onOpenCustomer }) {
   const [loading, setLoading] = useState(true);
   const [filterTier, setFilterTier] = useState('all');
   const [backfillingStripe, setBackfillingStripe] = useState(false);
+  const [showBackfillConfirm, setShowBackfillConfirm] = useState(false);
   const [backfillSummary, setBackfillSummary] = useState('');
   const [showChargeModal, setShowChargeModal] = useState(false);
 
@@ -1092,9 +1189,12 @@ function BillingPanel({ subtab, onSubtab, onOpenCustomer }) {
             type="button"
             className="btn-sm"
             disabled={backfillingStripe}
-            onClick={handleBackfillStripe}
+            onClick={() => setShowBackfillConfirm(true)}
+            title="Links CRM customers who do not yet have a stripe_customer_id to their matching Stripe Customer record (by email) or creates one in Stripe. Does not charge any cards."
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
           >
-            {backfillingStripe ? 'Syncing Stripe...' : 'Sync / Backfill Stripe Customers'}
+            <Info size={13} />
+            <span>{backfillingStripe ? 'Syncing Stripe...' : 'Sync / Backfill Stripe Customers'}</span>
           </button>
           <a
             href="https://dashboard.stripe.com"
@@ -1119,6 +1219,40 @@ function BillingPanel({ subtab, onSubtab, onOpenCustomer }) {
           onClose={() => setShowChargeModal(false)}
           onCompleted={fetchBilling}
         />
+      )}
+      {showBackfillConfirm && (
+        <div className="fixed inset-0 z-[320] bg-black/80 flex items-center justify-center p-4">
+          <div className="bg-[#111111] border border-[#D4AF37]/40 rounded-2xl max-w-[460px] w-full p-5 sm:p-6 text-white shadow-2xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-[#D4AF37]/15 border border-[#D4AF37]/40 flex items-center justify-center text-[#D4AF37] shrink-0">
+                <Info size={18} />
+              </div>
+              <div>
+                <h3 className="m-0 text-base font-bold text-white">Sync / Backfill Stripe Customers?</h3>
+                <p className="m-0 mt-1 text-xs text-neutral-300 leading-relaxed">
+                  This scans CRM customers who don&apos;t yet have a linked <code>stripe_customer_id</code>, matches them to existing Stripe customers by email, or creates new Stripe customer profiles. <strong>No cards are charged and no emails are sent.</strong>
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-white/10">
+              <button type="button" className="btn-sm" disabled={backfillingStripe} onClick={() => setShowBackfillConfirm(false)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="cta-button"
+                style={{ padding: '7px 14px', fontSize: '0.78rem' }}
+                disabled={backfillingStripe}
+                onClick={async () => {
+                  setShowBackfillConfirm(false);
+                  await handleBackfillStripe();
+                }}
+              >
+                Run Stripe Sync
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       <div className="admin-subtabs" style={{ marginBottom: '20px' }}>
@@ -1662,7 +1796,7 @@ function TeamPanel({ currentAdmin, onSelfProfileUpdated }) {
                     </span>
                   </div>
                 </div>
-                <div className="text-xs text-[#9CA3AF] font-mono">{empDisplay}</div>
+                <div className="text-xs text-[#9CA3AF] font-mono whitespace-nowrap">{empDisplay}</div>
                 {isCallerAdmin && (
                   <div className="space-y-2 pt-1">
                     <select
@@ -1690,13 +1824,15 @@ function TeamPanel({ currentAdmin, onSelfProfileUpdated }) {
                           {actingUserId === a.user_id ? 'Sending...' : 'Resend Invite'}
                         </button>
                       )}
-                      {!isSelf && !isLastAdmin && (
-                        isActive ? (
+                    </div>
+                    {!isSelf && !isLastAdmin && (
+                      <div className="pt-2 border-t border-white/10 flex justify-end">
+                        {isActive ? (
                           <button
                             type="button"
                             disabled={actingUserId === a.user_id}
                             onClick={() => setRevokeTarget(a)}
-                            className="btn-sm btn-sm--danger min-h-[44px] flex-1"
+                            className="btn-sm btn-sm--danger min-h-[40px] px-3"
                           >
                             Revoke Access
                           </button>
@@ -1705,14 +1841,14 @@ function TeamPanel({ currentAdmin, onSelfProfileUpdated }) {
                             type="button"
                             disabled={actingUserId === a.user_id}
                             onClick={() => handleRestoreMember(a)}
-                            className="btn-sm min-h-[44px] flex-1"
+                            className="btn-sm min-h-[40px] px-3"
                             style={{ borderColor: '#10b981', color: '#10b981' }}
                           >
                             Restore Access
                           </button>
-                        )
-                      )}
-                    </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -1741,7 +1877,7 @@ function TeamPanel({ currentAdmin, onSelfProfileUpdated }) {
                 return (
                   <tr key={a.id} style={{ opacity: isActive ? 1 : 0.72 }}>
                     <td style={{ fontWeight: 600 }}>{a.first_name} {a.last_name} {isSelf && <span style={{ fontSize: '0.7rem', color: 'var(--admin-accent)' }}>(You)</span>}</td>
-                    <td><code style={{ fontSize: '0.75rem', background: 'rgba(255,138,0,0.1)', padding: '2px 6px', borderRadius: '3px' }}>{empDisplay}</code></td>
+                    <td style={{ whiteSpace: 'nowrap' }}><code style={{ fontSize: '0.75rem', background: 'rgba(255,138,0,0.1)', padding: '2px 6px', borderRadius: '3px', whiteSpace: 'nowrap', display: 'inline-block' }}>{empDisplay}</code></td>
                     <td>{a.email}</td>
                     <td>
                       <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
@@ -1799,26 +1935,29 @@ function TeamPanel({ currentAdmin, onSelfProfileUpdated }) {
                             </button>
                           )}
                           {!isSelf && !isLastAdmin && (
-                            isActive ? (
-                              <button
-                                type="button"
-                                disabled={actingUserId === a.user_id}
-                                onClick={() => setRevokeTarget(a)}
-                                className="btn-sm btn-sm--danger"
-                              >
-                                Revoke Access
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                disabled={actingUserId === a.user_id}
-                                onClick={() => handleRestoreMember(a)}
-                                className="btn-sm"
-                                style={{ borderColor: '#10b981', color: '#10b981' }}
-                              >
-                                Restore Access
-                              </button>
-                            )
+                            <>
+                              <span style={{ width: '1px', height: '18px', background: 'rgba(255,255,255,0.12)', margin: '0 2px' }} aria-hidden="true" />
+                              {isActive ? (
+                                <button
+                                  type="button"
+                                  disabled={actingUserId === a.user_id}
+                                  onClick={() => setRevokeTarget(a)}
+                                  className="btn-sm btn-sm--danger"
+                                >
+                                  Revoke Access
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={actingUserId === a.user_id}
+                                  onClick={() => handleRestoreMember(a)}
+                                  className="btn-sm"
+                                  style={{ borderColor: '#10b981', color: '#10b981' }}
+                                >
+                                  Restore Access
+                                </button>
+                              )}
+                            </>
                           )}
                         </div>
                       ) : (
@@ -2100,6 +2239,7 @@ function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = nu
   const [triggerCreditKey, setTriggerCreditKey] = useState(0);
   const [showChargeModal, setShowChargeModal] = useState(false);
   const [backfillingStripe, setBackfillingStripe] = useState(false);
+  const [showBackfillConfirm, setShowBackfillConfirm] = useState(false);
   const [laborBalanceMap, setLaborBalanceMap] = useState({});
   const [openedAsNew, setOpenedAsNew] = useState(false);
   const [creditInitialAllotment, setCreditInitialAllotment] = useState(true);
@@ -2110,6 +2250,7 @@ function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = nu
     initial_property_address: '', initial_property_city: 'Rome', initial_property_state: 'GA',
     initial_property_zip: '', initial_property_zone: 'North Rome',
     is_grandfathered: false, custom_hourly_rate: '', grandfathered_until: '', grandfathered_note: '',
+    is_test: false,
   });
   const [propertyForm, setPropertyForm] = useState({
     address_line_1: '', address_line_2: '', city: 'Rome', state: 'GA',
@@ -2258,7 +2399,7 @@ function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = nu
       }
     }
     const canonicalTier = normalizeTier(form.subscription_tier);
-    const { data: inserted, error } = await supabase.from('customers').insert({
+    const baseInsert = {
       first_name: form.first_name.trim(),
       last_name: form.last_name.trim(),
       email: safeEmail,
@@ -2282,7 +2423,14 @@ function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = nu
         form.is_grandfathered && form.grandfathered_note?.trim()
           ? form.grandfathered_note.trim()
           : null,
-    }).select().single();
+      is_test: Boolean(form.is_test),
+    };
+    let { data: inserted, error } = await supabase.from('customers').insert(baseInsert).select().single();
+    if (error && /is_test/i.test(error.message || '')) {
+      const withoutTest = { ...baseInsert };
+      delete withoutTest.is_test;
+      ({ data: inserted, error } = await supabase.from('customers').insert(withoutTest).select().single());
+    }
     if (error) { toast.error('Error inserting customer: ' + error.message); return; }
 
     let activeCustomer = inserted;
@@ -2353,10 +2501,15 @@ function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = nu
 
   async function handleEditCustomer(e) {
     e.preventDefault();
-    if (!form.first_name || !form.last_name || !form.email) {
-      toast.error('Please fill out First Name, Last Name, and Email.');
+    if (!form.first_name || !form.last_name) {
+      toast.error('Please fill out First Name and Last Name.');
       return;
     }
+    const resolvedEmail =
+      (form.email || '').trim() ||
+      (selected?.email && isSyntheticEmail(selected.email)
+        ? selected.email
+        : `pending-${crypto.randomUUID().slice(0, 8)}@no-email.local`);
     if (form.is_grandfathered) {
       const parsedRate = Number(form.custom_hourly_rate);
       if (form.custom_hourly_rate === '' || !Number.isFinite(parsedRate) || parsedRate < 0) {
@@ -2364,10 +2517,10 @@ function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = nu
         return;
       }
     }
-    const { data: updated, error } = await supabase.from('customers').update({
+    const updatePayload = {
       first_name: form.first_name,
       last_name: form.last_name,
-      email: form.email,
+      email: resolvedEmail,
       phone: form.phone || null,
       secondary_phone: form.secondary_phone || null,
       mailing_address: form.mailing_address || null,
@@ -2388,7 +2541,14 @@ function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = nu
         form.is_grandfathered && form.grandfathered_note?.trim()
           ? form.grandfathered_note.trim()
           : null,
-    }).eq('id', selected.id).select().single();
+      is_test: Boolean(form.is_test),
+    };
+    let { data: updated, error } = await supabase.from('customers').update(updatePayload).eq('id', selected.id).select().single();
+    if (error && /is_test/i.test(error.message || '')) {
+      const withoutTest = { ...updatePayload };
+      delete withoutTest.is_test;
+      ({ data: updated, error } = await supabase.from('customers').update(withoutTest).eq('id', selected.id).select().single());
+    }
     if (error) {
       toast.error('Error updating customer: ' + error.message);
       return;
@@ -2396,7 +2556,7 @@ function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = nu
     toast.success('Client information updated.');
     fetchCustomers();
     setView('detail');
-    setSelected(updated || { ...selected, ...form });
+    setSelected(updated || { ...selected, ...form, email: resolvedEmail });
   }
 
   async function handleDeleteCustomer(id) {
@@ -2738,6 +2898,7 @@ function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = nu
     setSelected(customer);
     setForm({
       ...customer,
+      email: isSyntheticEmail(customer.email) ? '' : (customer.email || ''),
       role: customer.role || 'homeowner',
       status: customer.status || 'lead',
       subscription_tier: canonicalTier,
@@ -2749,6 +2910,7 @@ function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = nu
       custom_hourly_rate: customer.custom_hourly_rate != null ? String(customer.custom_hourly_rate) : '',
       grandfathered_until: customer.grandfathered_until ? String(customer.grandfathered_until).slice(0, 10) : '',
       grandfathered_note: customer.grandfathered_note || '',
+      is_test: Boolean(customer.is_test),
     });
     setView('edit');
   }
@@ -2789,34 +2951,76 @@ function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = nu
       {/* MAIN LIST */}
       <div style={{ width: '100%', display: 'flex', flexDirection: 'column' }}>
         <div className="customers-header">
-          <h2>Customers ({filtered.length})</h2>
+          <h2 style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+            <span>Customers</span>
+            {loading ? (
+              <span className="inline-block h-5 w-10 rounded bg-white/10 animate-pulse align-middle" aria-label="Loading count" />
+            ) : (
+              <span>({filtered.length})</span>
+            )}
+          </h2>
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
             <button
               type="button"
               className="btn-sm"
               disabled={backfillingStripe}
-              onClick={async () => {
-                setBackfillingStripe(true);
-                try {
-                  const { data, error } = await supabase.functions.invoke('admin-billing-action', {
-                    body: { action: 'backfill_stripe_customers' },
-                  });
-                  if (error) throw error;
-                  if (data?.error) throw new Error(data.error);
-                  toast.success(`Matched ${data.matched || 0} existing, created ${data.created || 0} new Stripe customers.`);
-                  fetchCustomers();
-                } catch (err) {
-                  toast.error(err.message || 'Stripe backfill failed.');
-                } finally {
-                  setBackfillingStripe(false);
-                }
-              }}
+              onClick={() => setShowBackfillConfirm(true)}
+              title="Links CRM customers who do not yet have a stripe_customer_id to their matching Stripe Customer record (by email) or creates one in Stripe. Does not charge any cards."
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
             >
-              {backfillingStripe ? 'Syncing Stripe...' : 'Sync / Backfill Stripe Customers'}
+              <Info size={13} />
+              <span>{backfillingStripe ? 'Syncing Stripe...' : 'Sync / Backfill Stripe Customers'}</span>
             </button>
             <button className="cta-button" style={{ padding: '8px 16px', fontSize: '0.8rem' }} onClick={() => { resetForm(); setView('add'); setSelected(null); }}>+ New Client</button>
           </div>
         </div>
+        {showBackfillConfirm && (
+          <div className="fixed inset-0 z-[320] bg-black/80 flex items-center justify-center p-4">
+            <div className="bg-[#111111] border border-[#D4AF37]/40 rounded-2xl max-w-[460px] w-full p-5 sm:p-6 text-white shadow-2xl space-y-4">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-full bg-[#D4AF37]/15 border border-[#D4AF37]/40 flex items-center justify-center text-[#D4AF37] shrink-0">
+                  <Info size={18} />
+                </div>
+                <div>
+                  <h3 className="m-0 text-base font-bold text-white">Sync / Backfill Stripe Customers?</h3>
+                  <p className="m-0 mt-1 text-xs text-neutral-300 leading-relaxed">
+                    This scans CRM customers missing a <code>stripe_customer_id</code>, matches existing Stripe profiles by email, or creates new Stripe customer records so invoices and payment links work seamlessly. <strong>No cards are charged and no customer emails are sent.</strong>
+                  </p>
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-white/10">
+                <button type="button" className="btn-sm" disabled={backfillingStripe} onClick={() => setShowBackfillConfirm(false)}>
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="cta-button"
+                  style={{ padding: '7px 14px', fontSize: '0.78rem' }}
+                  disabled={backfillingStripe}
+                  onClick={async () => {
+                    setShowBackfillConfirm(false);
+                    setBackfillingStripe(true);
+                    try {
+                      const { data, error } = await supabase.functions.invoke('admin-billing-action', {
+                        body: { action: 'backfill_stripe_customers' },
+                      });
+                      if (error) throw error;
+                      if (data?.error) throw new Error(data.error);
+                      toast.success(`Matched ${data.matched || 0} existing, created ${data.created || 0} new Stripe customers.`);
+                      fetchCustomers();
+                    } catch (err) {
+                      toast.error(err.message || 'Stripe backfill failed.');
+                    } finally {
+                      setBackfillingStripe(false);
+                    }
+                  }}
+                >
+                  Run Stripe Sync
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         <div className="customers-filters">
           <input
@@ -2854,7 +3058,7 @@ function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = nu
               whiteSpace: 'nowrap',
             }}
           >
-            New Signups ({newSignupsCount})
+            New Signups ({loading ? '—' : newSignupsCount})
           </button>
         </div>
 
@@ -2901,11 +3105,18 @@ function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = nu
                             NEW
                           </span>
                         )}
+                        {isTestCustomer(c) && (
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-neutral-700/80 text-neutral-300 uppercase tracking-wider">
+                            TEST
+                          </span>
+                        )}
                       </div>
-                      <p className="text-xs text-[#A0A0A0] truncate m-0 mt-0.5">{c.email}</p>
+                      <p className={`text-xs truncate m-0 mt-0.5 ${isSyntheticEmail(c.email) ? 'text-[#64748B] italic' : 'text-[#A0A0A0]'}`}>
+                        {formatDisplayEmail(c.email)}
+                      </p>
                     </div>
                     {c.account_number && (
-                      <code className="text-[11px] px-2 py-0.5 rounded bg-[#ff8a00]/15 text-[#C5A059] font-bold shrink-0">
+                      <code className="text-[11px] px-2 py-0.5 rounded bg-[#ff8a00]/15 text-[#C5A059] font-bold shrink-0 whitespace-nowrap">
                         {c.account_number}
                       </code>
                     )}
@@ -2932,7 +3143,7 @@ function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = nu
                     </div>
                     <div>
                       <span className="text-[10px] uppercase text-[#A0A0A0] block">Banked</span>
-                      <span className="text-[#C5A059] font-bold block">{bankedHrs} hrs</span>
+                      <span className="text-[#C5A059] font-bold block">{formatHours(bankedHrs)}</span>
                     </div>
                   </div>
 
@@ -3007,6 +3218,11 @@ function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = nu
                         {c.account_number}
                       </code>
                     )}
+                    {isTestCustomer(c) && (
+                      <span style={{ marginLeft: '6px', fontSize: '0.66rem', padding: '1px 6px', borderRadius: '3px', background: 'rgba(100,116,139,0.28)', color: '#cbd5e1', fontWeight: 700, whiteSpace: 'nowrap', display: 'inline-block' }}>
+                        TEST
+                      </span>
+                    )}
                     {(() => {
                       const legacyRate = getEffectiveHourlyRate(c, STANDARD_HOURLY_RATE);
                       return legacyRate.isGrandfathered ? (
@@ -3016,7 +3232,15 @@ function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = nu
                       ) : null;
                     })()}
                     <br />
-                    <span style={{ fontSize: '0.75rem', color: 'var(--text-sub)' }}>{c.email}</span>
+                    <span
+                      style={{
+                        fontSize: '0.75rem',
+                        color: isSyntheticEmail(c.email) ? '#64748b' : 'var(--text-sub)',
+                        fontStyle: isSyntheticEmail(c.email) ? 'italic' : 'normal',
+                      }}
+                    >
+                      {formatDisplayEmail(c.email)}
+                    </span>
                   </td>
                   {view === 'list' && (
                     <td>
@@ -3063,8 +3287,8 @@ function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = nu
                   </div>
                 </div>
                 <div>
-                  <label>Email {view === 'edit' ? '*' : '(Optional — client can provide when claiming portal)'}</label>
-                  <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required={view === 'edit'} placeholder="client@example.com" />
+                  <label>Email (Optional — leave blank if no email on file)</label>
+                  <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="client@example.com" />
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                   <div>
@@ -3194,6 +3418,24 @@ function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = nu
                       </div>
                     </div>
                   )}
+                </div>
+                <div className="bg-[#0A0A0A] border border-white/10 rounded-xl p-3.5">
+                  <label className="flex items-center justify-between gap-3 cursor-pointer">
+                    <span>
+                      <span className="text-xs font-bold uppercase tracking-wider text-neutral-200 block">
+                        Test / Internal Account
+                      </span>
+                      <span className="text-[11px] text-[#94A3B8] block">
+                        Flag this profile so it is excluded from Live Ops &amp; Billing MTD Revenue when &ldquo;Exclude Test Accounts&rdquo; is active.
+                      </span>
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(form.is_test)}
+                      onChange={(e) => setForm({ ...form, is_test: e.target.checked })}
+                      className="w-4 h-4 accent-[#C5A059] shrink-0"
+                    />
+                  </label>
                 </div>
                 <div>
                   <label>Internal Notes</label>
@@ -3347,7 +3589,7 @@ function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = nu
                         </span>
                       </div>
                       <span className="text-xs font-bold text-[#C5A059] font-mono">
-                        Banked Labor: {bankedHours} hrs
+                        Banked Labor: {formatHours(bankedHours)}
                       </span>
                     </div>
 
@@ -3553,8 +3795,15 @@ function CustomersPanel({ initialSearch = '', currentAdmin, focusCustomerId = nu
               <div className="customer-detail-body">
                 <div>
                   <div className="customer-detail-grid" style={{ marginBottom: '24px' }}>
-                    <div className="detail-field"><span className="detail-label">Account #</span><code>{selected.account_number || '—'}</code></div>
-                    <div className="detail-field"><span className="detail-label">Email</span><a href={`mailto:${selected.email}`}>{selected.email}</a></div>
+                    <div className="detail-field"><span className="detail-label">Account #</span><code style={{ whiteSpace: 'nowrap' }}>{selected.account_number || '—'}</code></div>
+                    <div className="detail-field">
+                      <span className="detail-label">Email</span>
+                      {getRealEmail(selected.email) ? (
+                        <a href={`mailto:${getRealEmail(selected.email)}`}>{getRealEmail(selected.email)}</a>
+                      ) : (
+                        <span style={{ color: '#64748b', fontStyle: 'italic' }}>No email on file</span>
+                      )}
+                    </div>
                     <div className="detail-field"><span className="detail-label">Phone</span>{selected.phone ? <a href={`tel:${selected.phone}`}>{formatPhone(selected.phone)}</a> : '—'}</div>
                     <div className="detail-field"><span className="detail-label">Secondary</span>{selected.secondary_phone ? formatPhone(selected.secondary_phone) : '—'}</div>
                     <div className="detail-field"><span className="detail-label">Mailing Address</span>{selected.mailing_address ? `${selected.mailing_address}, ${selected.mailing_city || 'Rome'}, ${selected.mailing_state || 'GA'} ${selected.mailing_zip || ''}` : 'No mailing address on file'}</div>
@@ -3939,9 +4188,17 @@ function ReviewsPanel() {
   const [reviews, setReviews] = useState([]);
   const [loading, setLoading] = useState(true);
   const [editingId, setEditingId] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [newReview, setNewReview] = useState({ name: '', stars: 5, text: '', date: '' });
 
-  useEffect(() => { fetchReviews(); }, []);
+  useEffect(() => {
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) fetchReviews();
+    });
+    return () => { active = false; };
+  }, []);
 
   async function fetchReviews() {
     setLoading(true);
@@ -3955,11 +4212,18 @@ function ReviewsPanel() {
     fetchReviews();
   }
 
-  async function deleteReview(id) {
-    if (confirm('Delete this review?')) {
-      await supabase.from('reviews').delete().eq('id', id);
+  async function confirmDeleteReview() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    const { error } = await supabase.from('reviews').delete().eq('id', deleteTarget.id);
+    if (error) {
+      toast.error(error.message);
+    } else {
+      toast.success('Review deleted.');
       fetchReviews();
     }
+    setDeleting(false);
+    setDeleteTarget(null);
   }
 
   async function saveReview(e) {
@@ -3967,8 +4231,10 @@ function ReviewsPanel() {
     if (editingId) {
       await supabase.from('reviews').update(newReview).eq('id', editingId);
       setEditingId(null);
+      toast.success('Review updated.');
     } else {
       await supabase.from('reviews').insert({ ...newReview, published: false });
+      toast.success('Review added as draft.');
     }
     setNewReview({ name: '', stars: 5, text: '', date: '' });
     fetchReviews();
@@ -3984,8 +4250,12 @@ function ReviewsPanel() {
       <h2>{editingId ? 'Edit Review' : 'Add Review'}</h2>
       <form className="admin-form" onSubmit={saveReview}>
         <input placeholder="Name" value={newReview.name} onChange={(e) => setNewReview({ ...newReview, name: e.target.value })} required />
-        <select value={newReview.stars} onChange={(e) => setNewReview({ ...newReview, stars: parseInt(e.target.value) })}>
-          <option value={5}>5 Stars</option><option value={4}>4 Stars</option><option value={3}>3 Stars</option>
+        <select value={newReview.stars} onChange={(e) => setNewReview({ ...newReview, stars: parseInt(e.target.value, 10) })}>
+          <option value={5}>5 Stars</option>
+          <option value={4}>4 Stars</option>
+          <option value={3}>3 Stars</option>
+          <option value={2}>2 Stars</option>
+          <option value={1}>1 Star</option>
         </select>
         <textarea placeholder="Review text" value={newReview.text} onChange={(e) => setNewReview({ ...newReview, text: e.target.value })} required />
         <input placeholder="Date (e.g. June 2026)" value={newReview.date} onChange={(e) => setNewReview({ ...newReview, date: e.target.value })} />
@@ -3997,13 +4267,20 @@ function ReviewsPanel() {
         </div>
       </form>
 
-      <h2>All Reviews ({reviews.length})</h2>
+      <h2 style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+        <span>All Reviews</span>
+        {loading ? (
+          <span className="inline-block h-5 w-10 rounded bg-white/10 animate-pulse align-middle" aria-label="Loading count" />
+        ) : (
+          <span>({reviews.length})</span>
+        )}
+      </h2>
       {loading ? (
         <p className="empty-state">Loading reviews...</p>
       ) : (
         <div style={{ overflowX: 'auto' }}>
           <table className="admin-table">
-            <thead><tr><th>Name</th><th>Review Preview</th><th>Stars</th><th>Status</th><th>Actions</th></tr></thead>
+            <thead><tr><th>Name</th><th>Review Preview</th><th>Stars</th><th>Date</th><th>Status</th><th>Actions</th></tr></thead>
             <tbody>
               {reviews.map((r) => (
                 <tr key={r.id}>
@@ -4011,15 +4288,19 @@ function ReviewsPanel() {
                   <td style={{ maxWidth: '320px', fontSize: '0.82rem', color: 'var(--admin-text-sub)' }}>
                     {r.text ? `${r.text.slice(0, 90)}${r.text.length > 90 ? '…' : ''}` : '—'}
                   </td>
-                  <td>{'★'.repeat(r.stars)}</td>
+                  <td style={{ whiteSpace: 'nowrap', color: '#D4AF37' }}>{'★'.repeat(Math.max(1, Math.min(5, r.stars || 5)))}</td>
+                  <td style={{ whiteSpace: 'nowrap', fontSize: '0.8rem', color: 'var(--admin-text-sub)' }}>
+                    {r.date || (r.created_at ? new Date(r.created_at).toLocaleDateString() : '—')}
+                  </td>
                   <td>{r.published ? 'Published' : 'Draft'}</td>
                   <td>
-                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                      <button className="btn-sm" onClick={() => startEdit(r)}>Edit</button>
-                      <button className="btn-sm" onClick={() => togglePublish(r.id, r.published)}>
+                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+                      <button type="button" className="btn-sm" onClick={() => startEdit(r)}>Edit</button>
+                      <button type="button" className="btn-sm" onClick={() => togglePublish(r.id, r.published)}>
                         {r.published ? 'Unpublish' : 'Publish'}
                       </button>
-                      <button className="btn-sm btn-sm--danger" onClick={() => deleteReview(r.id)}>Delete</button>
+                      <span style={{ width: '1px', height: '18px', background: 'rgba(255,255,255,0.12)' }} aria-hidden="true" />
+                      <button type="button" className="btn-sm btn-sm--danger" onClick={() => setDeleteTarget(r)}>Delete</button>
                     </div>
                   </td>
                 </tr>
@@ -4028,97 +4309,338 @@ function ReviewsPanel() {
           </table>
         </div>
       )}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-[320] bg-black/80 flex items-center justify-center p-4">
+          <div className="bg-[#111111] border border-red-500/40 rounded-2xl max-w-[420px] w-full p-5 sm:p-6 text-white shadow-2xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-red-500/15 border border-red-500/40 flex items-center justify-center text-red-400 shrink-0">
+                <AlertTriangle size={18} />
+              </div>
+              <div>
+                <h3 className="m-0 text-base font-bold text-white">Delete Review?</h3>
+                <p className="m-0 mt-1 text-xs text-neutral-300 leading-relaxed">
+                  Permanently delete the review by <strong>{deleteTarget.name}</strong>? This cannot be undone.
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-white/10">
+              <button type="button" className="btn-sm" disabled={deleting} onClick={() => setDeleteTarget(null)}>Cancel</button>
+              <button type="button" className="btn-sm btn-sm--danger" disabled={deleting} onClick={confirmDeleteReview}>
+                {deleting ? 'Deleting...' : 'Confirm Delete'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }
 
-// FAQ Panel
+const DEFAULT_SEED_FAQS = [
+  {
+    question: 'What services does Nailed It Property Solutions specialize in?',
+    answer: 'We specialize in residential maintenance, reliable home repairs, and structured preventative care across Rome and Floyd County, GA. From quick fixes, drywall, trim, and deck repairs to tiered preventative maintenance subscriptions, every visit is documented in The Vault.',
+    sort_order: 1,
+    published: true,
+  },
+  {
+    question: 'Do you charge for estimates?',
+    answer: 'Yes, we charge $100 for onsite evaluations, and if you approve the work within 30 days we credit 100% of that fee toward your bill. Over-the-phone and photo estimates that do not require an onsite visit are free.',
+    sort_order: 2,
+    published: true,
+  },
+  {
+    question: 'What is your primary service area?',
+    answer: 'We proudly serve homeowners, landlords, and property managers across Rome, Floyd County, Lindale, Armuchee, Cave Spring, Silver Creek, and surrounding areas.',
+    sort_order: 3,
+    published: true,
+  },
+  {
+    question: 'Why do you emphasize preventative care and maintenance subscriptions?',
+    answer: 'A home is usually your most valuable asset, and routine upkeep prevents small leaks, drafts, and wear from turning into expensive emergencies. Our Core, Advanced, and Premier plans keep seasonal checklists and banked labor hours ready year-round.',
+    sort_order: 4,
+    published: true,
+  },
+  {
+    question: 'How do you handle communication and customer service?',
+    answer: 'You always know who is coming, when they will arrive, and what was completed. We send arrival updates, provide transparent scope and pricing upfront, and log timestamped proof-of-work records directly in your private Client Portal.',
+    sort_order: 5,
+    published: true,
+  },
+];
+
+// FAQ Panel (wired directly to live public /faq page via public.faqs)
 function FAQPanel() {
   const [faqs, setFaqs] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [editingId, setEditingId] = useState(null);
+  const [seeding, setSeeding] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [newFaq, setNewFaq] = useState({ question: '', answer: '' });
 
-  useEffect(() => { fetchFaqs(); }, []);
+  useEffect(() => {
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) fetchFaqs();
+    });
+    return () => { active = false; };
+  }, []);
 
   async function fetchFaqs() {
-    const { data } = await supabase.from('faqs').select('*').order('sort_order');
-    setFaqs(data || []);
+    setLoading(true);
+    setLoadError('');
+    const { data, error } = await supabase.from('faqs').select('*').order('sort_order');
+    if (error) {
+      setLoadError(error.message);
+      setFaqs([]);
+    } else {
+      setFaqs(data || []);
+    }
+    setLoading(false);
   }
 
   async function togglePublish(id, published) {
-    await supabase.from('faqs').update({ published: !published }).eq('id', id);
+    const { error } = await supabase.from('faqs').update({ published: !published }).eq('id', id);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    toast.success(!published ? 'FAQ published to live /faq page.' : 'FAQ hidden from live /faq page.');
     fetchFaqs();
   }
 
-  async function deleteFaq(id) {
-    if (confirm('Delete this FAQ?')) {
-      await supabase.from('faqs').delete().eq('id', id);
+  async function confirmDeleteFaq() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    const { error } = await supabase.from('faqs').delete().eq('id', deleteTarget.id);
+    if (error) {
+      toast.error(error.message);
+    } else {
+      toast.success('FAQ deleted.');
       fetchFaqs();
     }
+    setDeleting(false);
+    setDeleteTarget(null);
   }
 
-  async function addFaq(e) {
+  async function saveFaq(e) {
     e.preventDefault();
-    await supabase.from('faqs').insert({ ...newFaq, sort_order: faqs.length + 1, published: true });
+    if (!newFaq.question.trim() || !newFaq.answer.trim()) {
+      toast.error('Please enter both a question and an answer.');
+      return;
+    }
+    if (editingId) {
+      const { error } = await supabase
+        .from('faqs')
+        .update({ question: newFaq.question.trim(), answer: newFaq.answer.trim() })
+        .eq('id', editingId);
+      if (error) {
+        toast.error(error.message);
+        return;
+      }
+      setEditingId(null);
+      toast.success('FAQ updated on live /faq page.');
+    } else {
+      const { error } = await supabase
+        .from('faqs')
+        .insert({ question: newFaq.question.trim(), answer: newFaq.answer.trim(), sort_order: faqs.length + 1, published: true });
+      if (error) {
+        toast.error(error.message);
+        return;
+      }
+      toast.success('FAQ published to live /faq page.');
+    }
     setNewFaq({ question: '', answer: '' });
     fetchFaqs();
   }
 
+  async function seedDefaultFaqs() {
+    setSeeding(true);
+    const { error } = await supabase.from('faqs').insert(DEFAULT_SEED_FAQS);
+    if (error) {
+      toast.error(error.message);
+    } else {
+      toast.success('Default FAQs imported and published to /faq.');
+      fetchFaqs();
+    }
+    setSeeding(false);
+  }
+
   return (
     <>
-      <h2>Add FAQ</h2>
-      <form className="admin-form" onSubmit={addFaq}>
-        <input placeholder="Question" value={newFaq.question} onChange={(e) => setNewFaq({ ...newFaq, question: e.target.value })} />
-        <textarea placeholder="Answer" value={newFaq.answer} onChange={(e) => setNewFaq({ ...newFaq, answer: e.target.value })} />
-        <button type="submit" className="cta-button" style={{ alignSelf: 'flex-start' }}>Add FAQ</button>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '12px' }}>
+        <h2 style={{ margin: 0 }}>{editingId ? 'Edit FAQ' : 'Add FAQ'}</h2>
+        <Link
+          to="/faq"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="btn-sm no-underline"
+          style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', color: '#D4AF37', borderColor: 'rgba(212,175,55,0.45)' }}
+        >
+          <span>View Live /faq</span>
+          <ExternalLink size={12} />
+        </Link>
+      </div>
+      <p style={{ fontSize: '0.8rem', color: 'var(--admin-text-sub)', marginTop: 0, marginBottom: '14px' }}>
+        Published items below sync live to the public <code>/faq</code> page.
+      </p>
+      <form className="admin-form" onSubmit={saveFaq}>
+        <input placeholder="Question *" value={newFaq.question} onChange={(e) => setNewFaq({ ...newFaq, question: e.target.value })} required />
+        <textarea placeholder="Answer *" value={newFaq.answer} onChange={(e) => setNewFaq({ ...newFaq, answer: e.target.value })} required />
+        <div style={{ display: 'flex', gap: '8px' }}>
+          <button type="submit" className="cta-button" style={{ alignSelf: 'flex-start' }}>
+            {editingId ? 'Update FAQ' : 'Add FAQ'}
+          </button>
+          {editingId && (
+            <button type="button" className="btn-sm" onClick={() => { setEditingId(null); setNewFaq({ question: '', answer: '' }); }}>
+              Cancel
+            </button>
+          )}
+        </div>
       </form>
 
-      <h2>All FAQs ({faqs.length})</h2>
-      <table className="admin-table">
-        <thead><tr><th>Question</th><th>Status</th><th>Actions</th></tr></thead>
-        <tbody>
-          {faqs.length === 0 ? (
-            <tr>
-              <td colSpan={3} style={{ textAlign: 'center', color: 'var(--admin-text-sub)', padding: '24px' }}>
-                No FAQs added yet. Use the form above to publish your first FAQ.
-              </td>
-            </tr>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginTop: '20px', marginBottom: '12px' }}>
+        <h2 style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+          <span>All FAQs</span>
+          {loading ? (
+            <span className="inline-block h-5 w-10 rounded bg-white/10 animate-pulse align-middle" aria-label="Loading count" />
           ) : (
-            faqs.map((f) => (
-              <tr key={f.id}>
-                <td>{f.question.substring(0, 60)}...</td>
-                <td>{f.published ? '✅' : '⏸'}</td>
-                <td>
-                  <button className="btn-sm" onClick={() => togglePublish(f.id, f.published)}>
-                    {f.published ? 'Hide' : 'Show'}
-                  </button>
-                  <button className="btn-sm btn-sm--danger" onClick={() => deleteFaq(f.id)}>Delete</button>
-                </td>
-              </tr>
-            ))
+            <span>({faqs.length})</span>
           )}
-        </tbody>
-      </table>
+        </h2>
+        {!loading && faqs.length === 0 && (
+          <button type="button" className="btn-sm" disabled={seeding} onClick={seedDefaultFaqs} style={{ borderColor: '#D4AF37', color: '#D4AF37' }}>
+            {seeding ? 'Importing...' : 'Import Default Live FAQs'}
+          </button>
+        )}
+      </div>
+      {loadError && <p style={{ color: '#f87171', fontSize: '0.82rem' }}>Error loading FAQs: {loadError}</p>}
+      {loading ? (
+        <p className="empty-state">Loading FAQs...</p>
+      ) : (
+        <div style={{ overflowX: 'auto' }}>
+          <table className="admin-table">
+            <thead><tr><th>Question</th><th>Status</th><th>Actions</th></tr></thead>
+            <tbody>
+              {faqs.length === 0 ? (
+                <tr>
+                  <td colSpan={3} style={{ textAlign: 'center', color: 'var(--admin-text-sub)', padding: '24px' }}>
+                    No FAQs stored yet. Use the form above or click &ldquo;Import Default Live FAQs&rdquo; to populate <code>/faq</code>.
+                  </td>
+                </tr>
+              ) : (
+                faqs.map((f) => (
+                  <tr key={f.id}>
+                    <td>
+                      <div style={{ fontWeight: 600 }}>{f.question}</div>
+                      <div style={{ fontSize: '0.76rem', color: 'var(--admin-text-sub)', marginTop: '2px' }}>
+                        {(f.answer || '').slice(0, 110)}{(f.answer || '').length > 110 ? '…' : ''}
+                      </div>
+                    </td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{f.published ? 'Published' : 'Hidden'}</td>
+                    <td>
+                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+                        <button
+                          type="button"
+                          className="btn-sm"
+                          onClick={() => {
+                            setEditingId(f.id);
+                            setNewFaq({ question: f.question || '', answer: f.answer || '' });
+                          }}
+                        >
+                          Edit
+                        </button>
+                        <button type="button" className="btn-sm" onClick={() => togglePublish(f.id, f.published)}>
+                          {f.published ? 'Hide' : 'Publish'}
+                        </button>
+                        <span style={{ width: '1px', height: '18px', background: 'rgba(255,255,255,0.12)' }} aria-hidden="true" />
+                        <button type="button" className="btn-sm btn-sm--danger" onClick={() => setDeleteTarget(f)}>Delete</button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-[320] bg-black/80 flex items-center justify-center p-4">
+          <div className="bg-[#111111] border border-red-500/40 rounded-2xl max-w-[420px] w-full p-5 sm:p-6 text-white shadow-2xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-red-500/15 border border-red-500/40 flex items-center justify-center text-red-400 shrink-0">
+                <AlertTriangle size={18} />
+              </div>
+              <div>
+                <h3 className="m-0 text-base font-bold text-white">Delete FAQ?</h3>
+                <p className="m-0 mt-1 text-xs text-neutral-300 leading-relaxed">
+                  Remove <strong>&ldquo;{deleteTarget.question}&rdquo;</strong> from the CMS and live <code>/faq</code> page?
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-white/10">
+              <button type="button" className="btn-sm" disabled={deleting} onClick={() => setDeleteTarget(null)}>Cancel</button>
+              <button type="button" className="btn-sm btn-sm--danger" disabled={deleting} onClick={confirmDeleteFaq}>
+                {deleting ? 'Deleting...' : 'Confirm Delete'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }
 
-// Contacts Panel
+const UNIFIED_INBOX_STATUSES = ['new', 'contacted', 'quoted', 'won', 'lost', 'spam', 'archived'];
+const UNIFIED_INBOX_STATUS_COLORS = {
+  new: '#ff8a00',
+  contacted: '#2196f3',
+  quoted: '#a855f7',
+  won: '#10b981',
+  lost: '#ef4444',
+  spam: '#dc2626',
+  archived: '#64748b',
+};
+
+function normalizeInboxStatus(raw, fallback = 'new') {
+  const s = String(raw || '').trim().toLowerCase();
+  if (!s) return fallback;
+  if (UNIFIED_INBOX_STATUSES.includes(s)) return s;
+  if (s === 'viewed' || s === 'reviewed') return 'contacted';
+  if (s === 'countered') return 'quoted';
+  if (s === 'accepted' || s === 'converted') return 'won';
+  if (s === 'declined') return 'lost';
+  return fallback;
+}
+
+function formatChatRelativeTime(iso) {
+  if (!iso) return '';
+  const diffSec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+  if (diffSec < 45) return 'just now';
+  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
+  if (diffSec < 86400 * 7) return `${Math.floor(diffSec / 86400)}d ago`;
+  return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
 // Contacts Panel — Realtime Contact Form Submissions
 function ContactsPanel() {
   const [contacts, setContacts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [statusFilter, setStatusFilter] = useState('active'); // 'active' | 'all' | 'new' | 'spam' | 'archived'
   const [selectedContact, setSelectedContact] = useState(null);
   const [signedAttachments, setSignedAttachments] = useState([]);
   const [converting, setConverting] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [leadStatusMap, setLeadStatusMap] = useState(() => {
     try { return JSON.parse(localStorage.getItem('nips_contact_lead_status') || '{}'); } catch { return {}; }
   });
   const [quickEstTarget, setQuickEstTarget] = useState(null);
   const [quickEstAmount, setQuickEstAmount] = useState('');
   const [quickEstNotes, setQuickEstNotes] = useState('');
-
-  const LEAD_PILLS = ['new', 'contacted', 'quoted', 'won', 'lost'];
-  const LEAD_COLORS = { new: '#ff8a00', contacted: '#2196f3', quoted: '#a855f7', won: '#10b981', lost: '#ef4444' };
 
   async function fetchContacts() {
     setLoading(true);
@@ -4139,14 +4661,27 @@ function ContactsPanel() {
   }
 
   function getContactStage(c) {
-    return c.lead_status || leadStatusMap[c.id] || (c.read ? 'contacted' : 'new');
+    return normalizeInboxStatus(c.lead_status || leadStatusMap[c.id] || (c.read ? 'contacted' : 'new'));
   }
 
   async function setContactStage(c, stage) {
-    const nextMap = { ...leadStatusMap, [c.id]: stage };
+    const normalized = normalizeInboxStatus(stage);
+    const nextMap = { ...leadStatusMap, [c.id]: normalized };
     setLeadStatusMap(nextMap);
-    localStorage.setItem('nips_contact_lead_status', JSON.stringify(nextMap));
-    await supabase.from('contact_submissions').update({ lead_status: stage, read: stage !== 'new' }).eq('id', c.id);
+    try {
+      localStorage.setItem('nips_contact_lead_status', JSON.stringify(nextMap));
+    } catch {
+      // Ignore storage errors
+    }
+    const { error } = await supabase
+      .from('contact_submissions')
+      .update({ lead_status: normalized, read: normalized !== 'new' })
+      .eq('id', c.id);
+    if (error) {
+      // Fallback if lead_status migration hasn't been applied yet
+      await supabase.from('contact_submissions').update({ read: normalized !== 'new' }).eq('id', c.id);
+    }
+    toast.success(`Contact status updated to ${normalized.toUpperCase()}.`);
     fetchContacts();
   }
 
@@ -4156,7 +4691,7 @@ function ContactsPanel() {
       const parts = (c.name || '').trim().split(/\s+/);
       const firstName = parts[0] || 'Client';
       const lastName = parts.slice(1).join(' ') || 'Lead';
-      const emailVal = c.email && c.email !== 'Not provided' ? c.email.trim() : `lead-${c.id.slice(0, 8)}@naileditpropertysolutions.com`;
+      const emailVal = getRealEmail(c.email) || `pending-${c.id.slice(0, 8)}@no-email.local`;
       const { data: existing } = await supabase.from('customers').select('id').eq('email', emailVal).limit(1);
       if (existing && existing.length > 0) {
         toast.info('Customer already exists in CRM.');
@@ -4194,8 +4729,8 @@ function ContactsPanel() {
       `Best regards,\nNailed It Property Solutions\n(706) 237-8184`
     );
     navigator.clipboard?.writeText(diagUrl);
-    if (quickEstTarget.email && quickEstTarget.email !== 'Not provided') {
-      window.open(`mailto:${quickEstTarget.email}?subject=${encodeURIComponent('Your Estimate & Booking Link — Nailed It Property Solutions')}&body=${body}`, '_blank');
+    if (getRealEmail(quickEstTarget.email)) {
+      window.open(`mailto:${getRealEmail(quickEstTarget.email)}?subject=${encodeURIComponent('Your Estimate & Booking Link — Nailed It Property Solutions')}&body=${body}`, '_blank');
     }
     setContactStage(quickEstTarget, 'quoted');
     setQuickEstTarget(null);
@@ -4252,11 +4787,21 @@ function ContactsPanel() {
     }
   }
 
-  async function deleteContact(id) {
-    if (!confirm('Delete this contact submission?')) return;
-    await supabase.from('contact_submissions').delete().eq('id', id);
-    if (selectedContact?.id === id) setSelectedContact(null);
-    fetchContacts();
+  async function confirmDeleteContact() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      const { error } = await supabase.from('contact_submissions').delete().eq('id', deleteTarget.id);
+      if (error) throw error;
+      if (selectedContact?.id === deleteTarget.id) setSelectedContact(null);
+      toast.success('Contact submission deleted.');
+      fetchContacts();
+    } catch (err) {
+      toast.error(err?.message || 'Could not delete submission.');
+    } finally {
+      setDeleting(false);
+      setDeleteTarget(null);
+    }
   }
 
   async function convertToWorkOrder(c) {
@@ -4265,14 +4810,14 @@ function ContactsPanel() {
       const parts = (c.name || 'Customer').trim().split(/\s+/);
       const firstName = parts[0] || 'Customer';
       const lastName = parts.slice(1).join(' ') || 'Lead';
-      const emailVal = c.email && c.email !== 'Not provided' ? c.email : `${c.phone?.replace(/\D/g, '') || Date.now()}@lead.local`;
+      const emailVal = getRealEmail(c.email) || `pending-${c.id.slice(0, 8)}@no-email.local`;
 
       let customerId = null;
       const { data: existing } = await supabase.from('customers').select('id').eq('email', emailVal).limit(1);
       if (existing && existing.length > 0) {
         customerId = existing[0].id;
       } else {
-        const { data: created } = await supabase
+        const { data: created, error: custErr } = await supabase
           .from('customers')
           .insert({
             first_name: firstName,
@@ -4285,10 +4830,11 @@ function ContactsPanel() {
           })
           .select('id')
           .single();
+        if (custErr) throw custErr;
         customerId = created?.id || null;
       }
 
-      await supabase.from('work_orders').insert({
+      const { error: woErr } = await supabase.from('work_orders').insert({
         customer_id: customerId,
         title: `Estimate Request: ${c.name}`,
         description: c.message || c.interest || 'Contact form estimate request',
@@ -4296,28 +4842,65 @@ function ContactsPanel() {
         source: 'phone_call',
         assigned_technician: 'Charles',
       });
+      if (woErr) throw woErr;
 
-      if (!c.read) {
-        await supabase.from('contact_submissions').update({ read: true }).eq('id', c.id);
-      }
-      alert('Converted to Customer + Work Order in Dispatch!');
-      fetchContacts();
+      await setContactStage(c, 'won');
+      toast.success(`Converted "${c.name}" to CRM + Work Order in Dispatch!`);
+    } catch (err) {
+      toast.error(err?.message || 'Could not convert to Work Order.');
     } finally {
       setConverting(false);
     }
   }
 
+  const activeCount = contacts.filter((c) => !['spam', 'archived'].includes(getContactStage(c))).length;
+  const spamCount = contacts.filter((c) => getContactStage(c) === 'spam').length;
+  const archivedCount = contacts.filter((c) => getContactStage(c) === 'archived').length;
+
+  const visibleContacts = contacts.filter((c) => {
+    const stage = getContactStage(c);
+    if (statusFilter === 'active') return stage !== 'spam' && stage !== 'archived';
+    if (statusFilter === 'all') return true;
+    return stage === statusFilter;
+  });
+
   return (
     <div style={{ minWidth: 0 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '8px' }}>
-        <h2 style={{ margin: 0 }}>Contact Submissions ({contacts.length})</h2>
-        <button className="btn-sm" onClick={fetchContacts}>Refresh</button>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
+        <h2 style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+          <span>Contact Submissions</span>
+          {loading ? (
+            <span className="inline-block h-5 w-10 rounded bg-white/10 animate-pulse align-middle" aria-label="Loading count" />
+          ) : (
+            <span>({visibleContacts.length})</span>
+          )}
+        </h2>
+        <button type="button" className="btn-sm" onClick={fetchContacts}>Refresh</button>
+      </div>
+
+      <div className="admin-subtabs" style={{ marginBottom: '14px' }}>
+        {[
+          { id: 'active', label: `Active${loading ? '' : ` (${activeCount})`}` },
+          { id: 'new', label: 'New' },
+          { id: 'spam', label: `Spam${loading ? '' : ` (${spamCount})`}` },
+          { id: 'archived', label: `Archived${loading ? '' : ` (${archivedCount})`}` },
+          { id: 'all', label: `All${loading ? '' : ` (${contacts.length})`}` },
+        ].map((f) => (
+          <button
+            key={f.id}
+            type="button"
+            className={`admin-subtab${statusFilter === f.id ? ' admin-subtab--active' : ''}`}
+            onClick={() => setStatusFilter(f.id)}
+          >
+            {f.label}
+          </button>
+        ))}
       </div>
 
       {loading ? (
         <p className="empty-state">Loading contact requests...</p>
-      ) : contacts.length === 0 ? (
-        <p className="empty-state">No contact submissions found. When visitors fill out the contact form, submissions will appear here in real time.</p>
+      ) : visibleContacts.length === 0 ? (
+        <p className="empty-state">No contact submissions in this view.</p>
       ) : (
         <div style={{ overflowX: 'auto', width: '100%' }}>
           <table className="admin-table">
@@ -4332,7 +4915,7 @@ function ContactsPanel() {
               </tr>
             </thead>
             <tbody>
-              {contacts.map((c) => {
+              {visibleContacts.map((c) => {
                 const stage = getContactStage(c);
                 return (
                 <tr key={c.id} style={{ background: stage === 'new' ? 'rgba(255, 138, 0, 0.05)' : 'transparent' }}>
@@ -4340,23 +4923,24 @@ function ContactsPanel() {
                     <select
                       value={stage}
                       onChange={(e) => setContactStage(c, e.target.value)}
-                      style={{ fontSize: '0.7rem', padding: '3px 6px', borderRadius: '4px', background: LEAD_COLORS[stage] || '#555', color: '#fff', fontWeight: 700, border: 'none', textTransform: 'uppercase', cursor: 'pointer' }}
+                      style={{ fontSize: '0.7rem', padding: '3px 6px', borderRadius: '4px', background: UNIFIED_INBOX_STATUS_COLORS[stage] || '#555', color: '#fff', fontWeight: 700, border: 'none', textTransform: 'uppercase', cursor: 'pointer' }}
                     >
-                      {LEAD_PILLS.map((p) => (
+                      {UNIFIED_INBOX_STATUSES.map((p) => (
                         <option key={p} value={p} style={{ background: '#1a1a1d', color: '#fff' }}>{p.toUpperCase()}</option>
                       ))}
                     </select>
                   </td>
                   <td style={{ fontWeight: c.read ? 'normal' : 'bold' }}>{c.name}</td>
                   <td>
-                    {c.email && c.email !== 'Not provided' && <div style={{ fontSize: '0.8rem', wordBreak: 'break-all' }}>{c.email}</div>}
+                    {getRealEmail(c.email) && <div style={{ fontSize: '0.8rem', wordBreak: 'break-all' }}>{getRealEmail(c.email)}</div>}
                     {c.phone && <div style={{ fontSize: '0.78rem', color: 'var(--admin-text-sub)', whiteSpace: 'nowrap' }}>{formatPhone(c.phone)}</div>}
                   </td>
                   <td><span className="customer-badge">{c.interest || 'General'}</span></td>
-                  <td>{new Date(c.created_at).toLocaleDateString()}</td>
+                  <td style={{ whiteSpace: 'nowrap' }}>{new Date(c.created_at).toLocaleDateString()}</td>
                   <td>
-                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
                       <button
+                        type="button"
                         className="btn-sm"
                         onClick={() => setSelectedContact(selectedContact?.id === c.id ? null : c)}
                         style={{ fontSize: '0.75rem', padding: '4px 8px' }}
@@ -4364,19 +4948,32 @@ function ContactsPanel() {
                         {selectedContact?.id === c.id ? 'Hide' : 'View'}
                       </button>
                       <button
+                        type="button"
+                        className="btn-sm"
+                        disabled={converting}
+                        onClick={() => convertToWorkOrder(c)}
+                        style={{ fontSize: '0.75rem', padding: '4px 8px', borderColor: 'rgba(37,99,235,0.55)', color: '#93c5fd' }}
+                        title="Create CRM lead and Work Order in Dispatch"
+                      >
+                        Convert
+                      </button>
+                      <button
+                        type="button"
                         className="btn-sm"
                         onClick={() => toggleRead(c.id, c.read)}
                         style={{ fontSize: '0.75rem', padding: '4px 8px', opacity: 0.85 }}
                       >
-                        {c.read ? 'Mark Unread' : 'Mark Read'}
+                        {c.read ? 'Unread' : 'Read'}
                       </button>
+                      <span style={{ width: '1px', height: '18px', background: 'rgba(255,255,255,0.12)' }} aria-hidden="true" />
                       <button
+                        type="button"
                         className="btn-sm btn-sm--danger"
-                        onClick={() => deleteContact(c.id)}
-                        style={{ fontSize: '0.75rem', padding: '4px 8px' }}
-                        aria-label="Delete submission"
+                        onClick={() => setDeleteTarget(c)}
+                        style={{ fontSize: '0.75rem', padding: '4px 8px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                        aria-label={`Delete submission from ${c.name}`}
                       >
-                        <Trash2 size={12} />
+                        <Trash2 size={12} /> Delete
                       </button>
                     </div>
                   </td>
@@ -4421,6 +5018,7 @@ function ContactsPanel() {
                 <span>{converting ? 'Converting...' : 'Convert to Work Order'}</span>
               </button>
               <button
+                type="button"
                 className="btn-sm"
                 onClick={() => setSelectedContact(null)}
                 style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
@@ -4431,7 +5029,7 @@ function ContactsPanel() {
             </div>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px', marginBottom: '16px', fontSize: '0.85rem' }}>
-            <div><strong>Email:</strong> {selectedContact.email && selectedContact.email !== 'Not provided' ? <a href={`mailto:${selectedContact.email}`} style={{ color: 'var(--admin-accent)' }}>{selectedContact.email}</a> : 'Not provided'}</div>
+            <div><strong>Email:</strong> {getRealEmail(selectedContact.email) ? <a href={`mailto:${getRealEmail(selectedContact.email)}`} style={{ color: 'var(--admin-accent)' }}>{getRealEmail(selectedContact.email)}</a> : <span style={{ color: '#64748b', fontStyle: 'italic' }}>No email on file</span>}</div>
             <div><strong>Phone:</strong> {selectedContact.phone ? <a href={`tel:${selectedContact.phone}`} style={{ color: 'var(--admin-accent)' }}>{formatPhone(selectedContact.phone)}</a> : 'Not provided'}</div>
             <div><strong>Interest:</strong> {selectedContact.interest || 'General'}</div>
             <div><strong>Received:</strong> {new Date(selectedContact.created_at).toLocaleString()}</div>
@@ -4459,6 +5057,43 @@ function ContactsPanel() {
               </div>
             </div>
           )}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '16px', paddingTop: '12px', borderTop: '1px solid var(--admin-border)', flexWrap: 'wrap', gap: '8px' }}>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              <button type="button" className="btn-sm" onClick={() => setContactStage(selectedContact, 'spam')} style={{ borderColor: 'rgba(220,38,38,0.5)', color: '#fca5a5' }}>
+                Mark Spam
+              </button>
+              <button type="button" className="btn-sm" onClick={() => setContactStage(selectedContact, 'archived')}>
+                Archive
+              </button>
+            </div>
+            <button type="button" className="btn-sm btn-sm--danger" onClick={() => setDeleteTarget(selectedContact)} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+              <Trash2 size={12} /> Delete Submission
+            </button>
+          </div>
+        </div>
+      )}
+
+      {deleteTarget && (
+        <div className="fixed inset-0 z-[320] bg-black/80 flex items-center justify-center p-4">
+          <div className="bg-[#111111] border border-red-500/40 rounded-2xl max-w-[440px] w-full p-5 sm:p-6 text-white shadow-2xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-red-500/15 border border-red-500/40 flex items-center justify-center text-red-400 shrink-0">
+                <AlertTriangle size={18} />
+              </div>
+              <div>
+                <h3 className="m-0 text-base font-bold text-white">Delete Contact Submission?</h3>
+                <p className="m-0 mt-1 text-xs text-neutral-300 leading-relaxed">
+                  Permanently delete the message from <strong>{deleteTarget.name}</strong>? You can also mark it as <em>Spam</em> or <em>Archived</em> instead.
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-white/10">
+              <button type="button" className="btn-sm" disabled={deleting} onClick={() => setDeleteTarget(null)}>Cancel</button>
+              <button type="button" className="btn-sm btn-sm--danger" disabled={deleting} onClick={confirmDeleteContact}>
+                {deleting ? 'Deleting...' : 'Confirm Delete'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
@@ -4483,18 +5118,22 @@ function ContactsPanel() {
 
 // Settings Panel
 function SettingsPanel() {
-  const [promo, setPromo] = useState({ enabled: false, text: '' });
-  const [biz, setBiz] = useState({
+  const defaultBiz = {
     business_address: '1600 Shorter Ave Ste H, Rome, GA 30165',
     business_hours: 'Mon–Fri 7:00 a.m.–7:00 p.m., Sat–Sun 12:00 p.m.–5:00 p.m.',
-    default_tax_rate: '0.07',
+    default_tax_rate_pct: '7.0',
     invoice_prefix: 'NIPS-INV',
     invoice_terms: 'Due upon receipt. 90-Day Workmanship Guarantee.',
     sms_template: 'Hi {{first_name}}, Nailed It Property Solutions is en route for {{task}}.',
     email_template: 'Hello {{first_name}}, your service record and invoice are ready in your Client Portal.',
-  });
+  };
+
+  const [promo, setPromo] = useState({ enabled: false, text: '' });
+  const [biz, setBiz] = useState(defaultBiz);
+  const [savedSnapshot, setSavedSnapshot] = useState({ promo: { enabled: false, text: '' }, biz: defaultBiz });
   const [isLoading, setIsLoading] = useState(true);
-  const [savedMsg, setSavedMsg] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [taxError, setTaxError] = useState('');
 
   useEffect(() => {
     Promise.all([
@@ -4503,43 +5142,102 @@ function SettingsPanel() {
       supabase.from('site_settings').select('*').eq('key', 'business_config').maybeSingle(),
     ])
       .then(([{ data: promoRes }, { data: bizRes }, { data: fallbackBiz }]) => {
-        if (promoRes?.value) setPromo(promoRes.value);
+        const nextPromo = promoRes?.value
+          ? {
+              enabled: Boolean(promoRes.value.enabled),
+              text: normalizePhoneSpacing(promoRes.value.text || ''),
+            }
+          : { enabled: false, text: '' };
+
         const cfg = bizRes || fallbackBiz?.value;
-        if (cfg) {
-          setBiz((prev) => ({
-            business_address: cfg.business_address || prev.business_address,
-            business_hours: cfg.business_hours || prev.business_hours,
-            default_tax_rate: String(cfg.default_tax_rate ?? prev.default_tax_rate),
-            invoice_prefix: cfg.invoice_prefix || prev.invoice_prefix,
-            invoice_terms: cfg.invoice_terms || prev.invoice_terms,
-            sms_template: cfg.sms_template || prev.sms_template,
-            email_template: cfg.email_template || prev.email_template,
-          }));
+        const rawRate = cfg?.default_tax_rate;
+        let pctStr = defaultBiz.default_tax_rate_pct;
+        if (rawRate !== undefined && rawRate !== null && rawRate !== '') {
+          const num = Number(rawRate);
+          if (Number.isFinite(num) && num >= 0) {
+            const pctVal = num <= 1 ? num * 100 : num;
+            pctStr = Number(pctVal.toFixed(2)).toString();
+            if (!pctStr.includes('.')) pctStr = `${pctStr}.0`;
+          }
         }
+
+        const nextBiz = cfg
+          ? {
+              business_address: cfg.business_address || defaultBiz.business_address,
+              business_hours: cfg.business_hours || defaultBiz.business_hours,
+              default_tax_rate_pct: pctStr,
+              invoice_prefix: cfg.invoice_prefix || defaultBiz.invoice_prefix,
+              invoice_terms: cfg.invoice_terms || defaultBiz.invoice_terms,
+              sms_template: cfg.sms_template || defaultBiz.sms_template,
+              email_template: cfg.email_template || defaultBiz.email_template,
+            }
+          : defaultBiz;
+
+        setPromo(nextPromo);
+        setBiz(nextBiz);
+        setSavedSnapshot({ promo: nextPromo, biz: nextBiz });
       })
       .finally(() => setIsLoading(false));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const isDirty =
+    JSON.stringify({ promo, biz }) !== JSON.stringify(savedSnapshot);
+
   async function savePromo() {
-    const bizPayload = {
-      id: 'default',
-      business_address: biz.business_address.trim() || '1600 Shorter Ave Ste H, Rome, GA 30165',
-      business_hours: biz.business_hours,
-      default_tax_rate: parseFloat(biz.default_tax_rate) || 0.07,
-      invoice_prefix: biz.invoice_prefix.trim() || 'NIPS-INV',
-      invoice_terms: biz.invoice_terms,
-      sms_template: biz.sms_template,
-      email_template: biz.email_template,
-      updated_at: new Date().toISOString(),
-    };
-    await Promise.all([
-      supabase.from('site_settings').upsert({ key: 'promo_banner', value: promo, updated_at: new Date().toISOString() }),
-      supabase.from('site_settings').upsert({ key: 'business_config', value: bizPayload, updated_at: new Date().toISOString() }),
-      supabase.from('business_settings').upsert(bizPayload),
-    ]);
-    setSavedMsg('Settings saved!');
-    toast.success('Site & business settings saved.');
-    setTimeout(() => setSavedMsg(''), 3000);
+    const pctNum = parseFloat(biz.default_tax_rate_pct);
+    if (!Number.isFinite(pctNum) || pctNum < 0 || pctNum > 15) {
+      setTaxError('Sales tax rate must be a percentage between 0% and 15%.');
+      toast.error('Sales tax rate must be between 0% and 15%.');
+      return;
+    }
+    setTaxError('');
+    setSaving(true);
+    try {
+      const normalizedPromo = {
+        enabled: Boolean(promo.enabled),
+        text: normalizePhoneSpacing(promo.text || ''),
+      };
+      const decimalTaxRate = Number((pctNum / 100).toFixed(4));
+      const formattedPctStr = Number(pctNum.toFixed(2)).toString();
+      const displayPctStr = formattedPctStr.includes('.') ? formattedPctStr : `${formattedPctStr}.0`;
+
+      const bizPayload = {
+        id: 'default',
+        business_address: biz.business_address.trim() || defaultBiz.business_address,
+        business_hours: biz.business_hours.trim() || defaultBiz.business_hours,
+        default_tax_rate: decimalTaxRate,
+        invoice_prefix: biz.invoice_prefix.trim() || 'NIPS-INV',
+        invoice_terms: biz.invoice_terms,
+        sms_template: biz.sms_template,
+        email_template: biz.email_template,
+        updated_at: new Date().toISOString(),
+      };
+
+      const results = await Promise.all([
+        supabase.from('site_settings').upsert({ key: 'promo_banner', value: normalizedPromo, updated_at: new Date().toISOString() }),
+        supabase.from('site_settings').upsert({ key: 'business_config', value: bizPayload, updated_at: new Date().toISOString() }),
+        supabase.from('business_settings').upsert(bizPayload),
+      ]);
+      const firstErr = results.find((r) => r.error)?.error;
+      if (firstErr) throw firstErr;
+
+      const nextSavedBiz = {
+        ...biz,
+        business_address: bizPayload.business_address,
+        business_hours: bizPayload.business_hours,
+        default_tax_rate_pct: displayPctStr,
+        invoice_prefix: bizPayload.invoice_prefix,
+      };
+      setPromo(normalizedPromo);
+      setBiz(nextSavedBiz);
+      setSavedSnapshot({ promo: normalizedPromo, biz: nextSavedBiz });
+      toast.success('Site & business settings saved.');
+    } catch (err) {
+      toast.error(err?.message || 'Could not save settings.');
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -4559,7 +5257,12 @@ function SettingsPanel() {
           <span>Promo Banner Enabled</span>
         </label>
         <label>Banner Text</label>
-        <textarea value={promo.text} onChange={(e) => setPromo({ ...promo, text: e.target.value })} placeholder="Enter announcement banner text..." />
+        <textarea
+          value={promo.text}
+          onChange={(e) => setPromo({ ...promo, text: e.target.value })}
+          onBlur={() => setPromo((prev) => ({ ...prev, text: normalizePhoneSpacing(prev.text) }))}
+          placeholder="Enter announcement banner text... e.g. Call (706) 237-8184"
+        />
 
         <h3 style={{ marginTop: '16px', marginBottom: '4px' }}>Business &amp; Billing Configuration</h3>
         <label>Business Address (Used on Printed Invoices, Dossiers &amp; Statements)</label>
@@ -4574,8 +5277,37 @@ function SettingsPanel() {
             <input value={biz.business_hours} onChange={(e) => setBiz({ ...biz, business_hours: e.target.value })} />
           </div>
           <div>
-            <label>Default Materials Sales Tax Rate (GA/Floyd)</label>
-            <input type="number" step="0.001" min="0" value={biz.default_tax_rate} onChange={(e) => setBiz({ ...biz, default_tax_rate: e.target.value })} />
+            <label>Default Materials Sales Tax Rate (%)</label>
+            <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+              <input
+                type="number"
+                step="0.1"
+                min="0"
+                max="15"
+                value={biz.default_tax_rate_pct}
+                onChange={(e) => {
+                  setTaxError('');
+                  setBiz({ ...biz, default_tax_rate_pct: e.target.value });
+                }}
+                placeholder="7.0"
+                style={{ width: '100%', paddingRight: '34px' }}
+              />
+              <span
+                style={{
+                  position: 'absolute',
+                  right: '12px',
+                  fontSize: '0.85rem',
+                  fontWeight: 700,
+                  color: 'var(--admin-accent)',
+                  pointerEvents: 'none',
+                }}
+              >
+                %
+              </span>
+            </div>
+            {taxError && (
+              <span style={{ fontSize: '0.72rem', color: '#f87171', display: 'block', marginTop: '4px' }}>{taxError}</span>
+            )}
           </div>
           <div>
             <label>Invoice Prefix</label>
@@ -4592,9 +5324,22 @@ function SettingsPanel() {
         <label>Email Notification Template</label>
         <textarea rows={2} value={biz.email_template} onChange={(e) => setBiz({ ...biz, email_template: e.target.value })} />
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginTop: '8px' }}>
-          <button className="cta-button" onClick={savePromo}>Save All Settings</button>
-          {savedMsg && <span style={{ color: '#4caf50', fontSize: '0.85rem', fontWeight: 600 }}>{savedMsg}</span>}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginTop: '8px', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="cta-button"
+            disabled={!isDirty || saving}
+            onClick={savePromo}
+            style={{
+              opacity: !isDirty || saving ? 0.45 : 1,
+              cursor: !isDirty || saving ? 'not-allowed' : 'pointer',
+            }}
+          >
+            {saving ? 'Saving...' : 'Save All Settings'}
+          </button>
+          <span style={{ fontSize: '0.78rem', color: isDirty ? '#f59e0b' : 'var(--admin-text-sub)' }}>
+            {isDirty ? 'Unsaved changes' : 'All changes saved'}
+          </span>
         </div>
       </div>
       )}
@@ -4602,11 +5347,12 @@ function SettingsPanel() {
       <div style={{ marginTop: '32px', padding: '20px', background: 'var(--admin-panel)', border: '1px solid var(--admin-border)', borderRadius: '6px', maxWidth: '640px' }}>
         <h3 style={{ margin: '0 0 12px 0' }}>Active Business Configuration</h3>
         <div style={{ display: 'grid', gap: '8px', fontSize: '0.85rem', color: 'var(--admin-text-sub)' }}>
-          <div><strong style={{ color: 'var(--admin-text)' }}>Business Address:</strong> {biz.business_address}</div>
+          <div><strong style={{ color: 'var(--admin-text)' }}>Business Address:</strong> {savedSnapshot.biz.business_address}</div>
           <div><strong style={{ color: 'var(--admin-text)' }}>Service Area:</strong> Rome &amp; Floyd County, GA</div>
           <div><strong style={{ color: 'var(--admin-text)' }}>Dispatch Phone:</strong> (706) 237-8184</div>
           <div><strong style={{ color: 'var(--admin-text)' }}>Public Email:</strong> info@naileditpropertysolutions.com</div>
-          <div><strong style={{ color: 'var(--admin-text)' }}>Business Hours:</strong> Mon–Fri 7:00 a.m.–7:00 p.m. · Sat–Sun 12:00 p.m.–5:00 p.m.</div>
+          <div><strong style={{ color: 'var(--admin-text)' }}>Business Hours:</strong> {isLoading ? 'Loading...' : savedSnapshot.biz.business_hours}</div>
+          <div><strong style={{ color: 'var(--admin-text)' }}>Default Materials Tax Rate:</strong> {isLoading ? '—' : `${savedSnapshot.biz.default_tax_rate_pct}%`}</div>
           <div><strong style={{ color: 'var(--admin-text)' }}>Stripe Tiers:</strong> Core ($49/mo), Advanced ($129/mo), Premier ($199/mo), Labor Packs ($350–$1,400), Diagnostic ($100)</div>
         </div>
       </div>
@@ -4654,7 +5400,15 @@ function ChatPanel({ adminProfile, initialConvoId = null, onClearInitialConvo })
       })
       .subscribe();
 
-    return () => { supabase.removeChannel(channel); };
+    function handleSeenSync() {
+      fetchConversations();
+    }
+    window.addEventListener('nips-admin-chat-seen', handleSeenSync);
+
+    return () => {
+      window.removeEventListener('nips-admin-chat-seen', handleSeenSync);
+      supabase.removeChannel(channel);
+    };
   }, []);
 
   useEffect(() => {
@@ -4666,19 +5420,61 @@ function ChatPanel({ adminProfile, initialConvoId = null, onClearInitialConvo })
   }, [initialConvoId]);
 
   async function fetchConversations() {
-    const { data, error } = await supabase
-      .from('chat_conversations')
-      .select('*')
-      .order('updated_at', { ascending: false });
-    if (error) {
-      setChatError(error.message);
+    const [convosRes, msgsRes] = await Promise.all([
+      supabase
+        .from('chat_conversations')
+        .select('*')
+        .order('updated_at', { ascending: false }),
+      supabase
+        .from('chat_messages')
+        .select('id, conversation_id, sender, created_at')
+        .order('created_at', { ascending: true })
+        .limit(500),
+    ]);
+    if (convosRes.error) {
+      setChatError(convosRes.error.message);
       setLoadingConvos(false);
       return;
     }
-    const sorted = [...(data || [])].sort((a, b) => {
+
+    const msgsByConvo = new Map();
+    for (const m of msgsRes.data || []) {
+      const list = msgsByConvo.get(m.conversation_id) || [];
+      list.push(m);
+      msgsByConvo.set(m.conversation_id, list);
+    }
+
+    const enriched = (convosRes.data || []).map((c) => {
+      const convoMsgs = msgsByConvo.get(c.id) || [];
+      const lastMsg = convoMsgs[convoMsgs.length - 1] || null;
+      const lastAdminReply = [...convoMsgs].reverse().find((m) => m.sender === 'admin');
+      let seenIso = null;
+      try {
+        seenIso = localStorage.getItem(`${ADMIN_CHAT_SEEN_PREFIX}${c.id}`);
+      } catch {
+        seenIso = null;
+      }
+
+      const unreadCount = convoMsgs.filter((m) => {
+        if (m.sender === 'admin') return false;
+        if (lastAdminReply && m.created_at <= lastAdminReply.created_at) return false;
+        if (seenIso && m.created_at <= seenIso) return false;
+        return true;
+      }).length;
+
+      return {
+        ...c,
+        unreadCount,
+        lastActivityAt: lastMsg?.created_at || c.updated_at || c.created_at,
+      };
+    });
+
+    const sorted = enriched.sort((a, b) => {
+      if (a.unreadCount > 0 && b.unreadCount === 0) return -1;
+      if (a.unreadCount === 0 && b.unreadCount > 0) return 1;
       if (a.status === 'active' && b.status !== 'active') return -1;
       if (a.status !== 'active' && b.status === 'active') return 1;
-      return new Date(b.updated_at || b.created_at) - new Date(a.updated_at || a.created_at);
+      return new Date(b.lastActivityAt) - new Date(a.lastActivityAt);
     });
     setConversations(sorted);
     setLoadingConvos(false);
@@ -4759,7 +5555,7 @@ function ChatPanel({ adminProfile, initialConvoId = null, onClearInitialConvo })
 
   return (
     <div style={{ display: 'flex', gap: '16px', minHeight: '400px', minWidth: 0, flexWrap: 'wrap' }}>
-      <div style={{ width: '200px', flex: '0 1 200px', borderRight: '1px solid var(--admin-border)', paddingRight: '12px' }}>
+      <div style={{ width: '230px', maxWidth: '100%', flex: '0 1 230px', minWidth: 0, overflow: 'hidden', borderRight: '1px solid var(--admin-border)', paddingRight: '12px' }}>
         <h3 style={{ marginBottom: '12px' }}>Conversations</h3>
         {chatError && !activeConvo && <p style={{ color: '#f44336', fontSize: '0.78rem', marginBottom: '8px' }}>{chatError}</p>}
         {loadingConvos ? (
@@ -4767,9 +5563,12 @@ function ChatPanel({ adminProfile, initialConvoId = null, onClearInitialConvo })
         ) : conversations.length === 0 ? (
           <p style={{ fontSize: '0.8rem' }}>No conversations yet.</p>
         ) : null}
-        {conversations.map((c) => (
+        {conversations.map((c) => {
+          const emailDisplay = getRealEmail(c.visitor_email);
+          return (
           <button
             key={c.id}
+            type="button"
             onClick={() => openConvo(c.id)}
             style={{
               display: 'block',
@@ -4778,20 +5577,45 @@ function ChatPanel({ adminProfile, initialConvoId = null, onClearInitialConvo })
               padding: '10px 12px',
               marginBottom: '6px',
               background: activeConvo === c.id ? 'var(--admin-accent-glow)' : 'var(--admin-panel)',
-              border: `1px solid ${activeConvo === c.id ? 'var(--admin-accent)' : 'var(--admin-border)'}`,
-              borderRadius: '2px',
+              border: `1px solid ${activeConvo === c.id ? 'var(--admin-accent)' : c.unreadCount > 0 ? 'rgba(212,175,55,0.45)' : 'var(--admin-border)'}`,
+              borderRadius: '4px',
               cursor: 'pointer',
               color: 'var(--admin-text)',
               fontSize: '0.8rem',
+              overflow: 'hidden',
+              minWidth: 0,
             }}
           >
-            <strong>{c.visitor_name || 'Visitor'}</strong>
-            <br />
-            <span style={{ fontSize: '0.7rem', color: 'var(--admin-text-sub)' }}>
-              {c.status === 'closed' ? 'Closed' : 'Active'}
-            </span>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', minWidth: 0 }}>
+              <strong className="truncate block" title={c.visitor_name || 'Visitor'} style={{ minWidth: 0, flex: 1 }}>
+                {c.visitor_name || 'Visitor'}
+              </strong>
+              {c.unreadCount > 0 && (
+                <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1.5 rounded-full bg-red-600 text-white text-[10px] font-bold shrink-0">
+                  {c.unreadCount > 99 ? '99+' : c.unreadCount}
+                </span>
+              )}
+            </div>
+            {emailDisplay && (
+              <div
+                className="truncate"
+                title={emailDisplay}
+                style={{ fontSize: '0.71rem', color: 'var(--admin-text-sub)', marginTop: '2px', maxWidth: '100%' }}
+              >
+                {emailDisplay}
+              </div>
+            )}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', marginTop: '4px', fontSize: '0.68rem', color: 'var(--admin-text-sub)' }}>
+              <span style={{ color: c.status === 'closed' ? '#94a3b8' : '#10b981', fontWeight: 600 }}>
+                {c.status === 'closed' ? 'Closed' : 'Active'}
+              </span>
+              <span style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>
+                {formatChatRelativeTime(c.lastActivityAt)}
+              </span>
+            </div>
           </button>
-        ))}
+          );
+        })}
       </div>
       <div style={{ flex: '1 1 300px', minWidth: 0, display: 'flex', gap: '16px', flexWrap: 'wrap' }}>
         {!activeConvo ? (
@@ -4802,6 +5626,7 @@ function ChatPanel({ adminProfile, initialConvoId = null, onClearInitialConvo })
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', gap: '8px', flexWrap: 'wrap' }}>
                 <h3 style={{ margin: 0 }}>Messages</h3>
                 <button
+                  type="button"
                   className={`btn-sm ${activeConversationObj?.status === 'closed' ? '' : 'btn-sm--danger'}`}
                   onClick={() => toggleConvoStatus(activeConvo, activeConversationObj?.status)}
                 >
@@ -4881,12 +5706,21 @@ function ChatPanel({ adminProfile, initialConvoId = null, onClearInitialConvo })
                 lookupResult.notFound ? (
                   <p style={{ fontSize: '0.8rem', color: 'var(--admin-accent)' }}>No customer found.</p>
                 ) : (
-                  <div style={{ background: 'var(--admin-panel)', padding: '12px', borderRadius: '4px', border: '1px solid var(--admin-border)' }}>
-                    <p style={{ margin: '0 0 8px 0', fontSize: '0.9rem', fontWeight: 'bold', color: 'var(--admin-text)' }}>
+                  <div style={{ background: 'var(--admin-panel)', padding: '12px', borderRadius: '4px', border: '1px solid var(--admin-border)', overflow: 'hidden', minWidth: 0 }}>
+                    <p className="truncate" style={{ margin: '0 0 8px 0', fontSize: '0.9rem', fontWeight: 'bold', color: 'var(--admin-text)' }}>
                       {lookupResult.first_name} {lookupResult.last_name}
                     </p>
-                    <p style={{ margin: '0 0 4px 0', fontSize: '0.8rem', color: 'var(--admin-text-sub)' }}>
-                      {lookupResult.email}
+                    <p
+                      className="truncate"
+                      title={formatDisplayEmail(lookupResult.email)}
+                      style={{
+                        margin: '0 0 4px 0',
+                        fontSize: '0.8rem',
+                        color: isSyntheticEmail(lookupResult.email) ? '#64748b' : 'var(--admin-text-sub)',
+                        fontStyle: isSyntheticEmail(lookupResult.email) ? 'italic' : 'normal',
+                      }}
+                    >
+                      {formatDisplayEmail(lookupResult.email)}
                     </p>
                     <p style={{ margin: '0 0 8px 0', fontSize: '0.8rem', color: 'var(--admin-text-sub)' }}>
                       {lookupResult.phone}
@@ -4909,10 +5743,13 @@ function QuotesPanel() {
   const [submissions, setSubmissions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
+  const [statusFilter, setStatusFilter] = useState('active'); // 'active' | 'all' | 'new' | 'spam' | 'archived'
   const [selected, setSelected] = useState(null);
   const [adminNotes, setAdminNotes] = useState('');
   const [counterPrice, setCounterPrice] = useState('');
   const [converting, setConverting] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [quoteSignedUrls, setQuoteSignedUrls] = useState({});
 
   useEffect(() => {
@@ -4968,11 +5805,21 @@ function QuotesPanel() {
     }
   }
 
-  async function deleteQuote(id) {
-    if (!confirm('Delete this quote submission?')) return;
-    await supabase.from('name_your_price').delete().eq('id', id);
-    if (selected === id) setSelected(null);
-    fetchSubmissions();
+  async function confirmDeleteQuote() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      const { error } = await supabase.from('name_your_price').delete().eq('id', deleteTarget.id);
+      if (error) throw error;
+      if (selected === deleteTarget.id) setSelected(null);
+      toast.success('Quote submission deleted.');
+      fetchSubmissions();
+    } catch (err) {
+      toast.error(err?.message || 'Could not delete quote.');
+    } finally {
+      setDeleting(false);
+      setDeleteTarget(null);
+    }
   }
 
   async function convertQuoteToWorkOrder(s) {
@@ -4981,14 +5828,14 @@ function QuotesPanel() {
       const parts = (s.customer_name || 'Customer').trim().split(/\s+/);
       const firstName = parts[0] || 'Customer';
       const lastName = parts.slice(1).join(' ') || 'Lead';
-      const emailVal = s.customer_email || `${(s.customer_phone || String(Date.now())).replace(/\D/g, '')}@lead.local`;
+      const emailVal = getRealEmail(s.customer_email) || `pending-${s.id.slice(0, 8)}@no-email.local`;
 
       let customerId = null;
       const { data: existing } = await supabase.from('customers').select('id').eq('email', emailVal).limit(1);
       if (existing && existing.length > 0) {
         customerId = existing[0].id;
       } else {
-        const { data: created } = await supabase
+        const { data: created, error: custErr } = await supabase
           .from('customers')
           .insert({
             first_name: firstName,
@@ -5001,10 +5848,11 @@ function QuotesPanel() {
           })
           .select('id')
           .single();
+        if (custErr) throw custErr;
         customerId = created?.id || null;
       }
 
-      await supabase.from('work_orders').insert({
+      const { error: woErr } = await supabase.from('work_orders').insert({
         customer_id: customerId,
         title: `Budget Quote ($${(s.offered_price / 100).toFixed(0)}): ${s.customer_name}`,
         description: s.description || 'Name Your Price quote conversion',
@@ -5013,50 +5861,54 @@ function QuotesPanel() {
         assigned_technician: 'Charles',
         estimated_cost: s.offered_price || null,
       });
+      if (woErr) throw woErr;
 
-      await supabase.from('name_your_price').update({ status: 'accepted', updated_at: new Date().toISOString() }).eq('id', s.id);
-      alert('Converted to Customer + Work Order in Dispatch!');
+      await updateStatus(s.id, 'won', { closeDetail: false, silent: true });
+      toast.success(`Converted "${s.customer_name}" to CRM + Work Order in Dispatch!`);
       fetchSubmissions();
+    } catch (err) {
+      toast.error(err?.message || 'Could not convert quote to Work Order.');
     } finally {
       setConverting(false);
     }
   }
 
-  async function updateStatus(id, status) {
-    const updates = { status, updated_at: new Date().toISOString() };
-    if (status === 'countered' && counterPrice) {
-      updates.counter_price = parseInt(counterPrice) * 100;
+  async function updateStatus(id, status, { closeDetail = true, silent = false } = {}) {
+    const normalized = normalizeInboxStatus(status);
+    const updates = { status: normalized, updated_at: new Date().toISOString() };
+    if (normalized === 'quoted' && counterPrice) {
+      updates.counter_price = parseInt(counterPrice, 10) * 100;
     }
     if (adminNotes.trim()) {
       updates.admin_notes = adminNotes.trim();
     }
-    await supabase.from('name_your_price').update(updates).eq('id', id);
+    let { error } = await supabase.from('name_your_price').update(updates).eq('id', id);
+    if (error && /check constraint/i.test(error.message || '')) {
+      // Fallback mapping if unified status SQL migration has not yet been applied
+      const legacyMap = { contacted: 'viewed', quoted: 'countered', won: 'accepted', lost: 'declined', spam: 'declined', archived: 'declined' };
+      const fallbackStatus = legacyMap[normalized] || 'viewed';
+      ({ error } = await supabase.from('name_your_price').update({ ...updates, status: fallbackStatus }).eq('id', id));
+    }
+    if (error) {
+      toast.error(error.message || 'Could not update quote status.');
+      return;
+    }
+    if (!silent) toast.success(`Quote marked ${normalized.toUpperCase()}.`);
     fetchSubmissions();
-    setSelected(null);
-    setAdminNotes('');
-    setCounterPrice('');
+    if (closeDetail) {
+      setSelected(null);
+      setAdminNotes('');
+      setCounterPrice('');
+    }
   }
 
-  async function markViewed(id) {
-    await supabase.from('name_your_price').update({ status: 'viewed', updated_at: new Date().toISOString() }).eq('id', id);
-    fetchSubmissions();
+  async function markContacted(id) {
+    await updateStatus(id, 'contacted', { closeDetail: false, silent: true });
   }
 
   function getSignedAttachmentUrl(path) {
     return quoteSignedUrls[path] || '';
   }
-
-  const statusColors = {
-    new: '#ff8a00',
-    viewed: '#2196f3',
-    contacted: '#2196f3',
-    quoted: '#a855f7',
-    accepted: '#10b981',
-    won: '#10b981',
-    countered: '#ff9800',
-    declined: '#f44336',
-    lost: '#f44336',
-  };
 
   async function convertQuoteToCrmOnly(s) {
     setConverting(true);
@@ -5064,7 +5916,7 @@ function QuotesPanel() {
       const parts = (s.customer_name || '').trim().split(/\s+/);
       const firstName = parts[0] || 'Client';
       const lastName = parts.slice(1).join(' ') || 'Lead';
-      const emailVal = s.customer_email || `quote-${Date.now()}@naileditpropertysolutions.com`;
+      const emailVal = getRealEmail(s.customer_email) || `pending-${s.id.slice(0, 8)}@no-email.local`;
       const { data: existing } = await supabase.from('customers').select('id').eq('email', emailVal).limit(1);
       if (existing && existing.length > 0) {
         toast.info('Customer already exists in CRM.');
@@ -5081,6 +5933,7 @@ function QuotesPanel() {
         if (error) throw error;
         toast.success(`Added ${s.customer_name} to CRM!`);
       }
+      await updateStatus(s.id, 'contacted', { closeDetail: false, silent: true });
     } catch (err) {
       toast.error(err.message || 'Could not convert to CRM.');
     } finally {
@@ -5099,8 +5952,8 @@ function QuotesPanel() {
       `Nailed It Property Solutions · (706) 237-8184`
     );
     navigator.clipboard?.writeText(diagUrl);
-    if (s.customer_email) {
-      window.open(`mailto:${s.customer_email}?subject=${encodeURIComponent('Quick Estimate & Booking Link — Nailed It Property Solutions')}&body=${body}`, '_blank');
+    if (getRealEmail(s.customer_email)) {
+      window.open(`mailto:${getRealEmail(s.customer_email)}?subject=${encodeURIComponent('Quick Estimate & Booking Link — Nailed It Property Solutions')}&body=${body}`, '_blank');
     }
     updateStatus(s.id, 'quoted');
     toast.success('Quick Estimate email opened & status marked QUOTED.');
@@ -5109,19 +5962,20 @@ function QuotesPanel() {
   if (selected) {
     const s = submissions.find((sub) => sub.id === selected);
     if (!s) return null;
+    const normStatus = normalizeInboxStatus(s.status);
 
     return (
       <>
-        <button className="btn-sm" onClick={() => setSelected(null)} style={{ marginBottom: '16px' }}>&larr; Back to List</button>
+        <button type="button" className="btn-sm" onClick={() => setSelected(null)} style={{ marginBottom: '16px' }}>&larr; Back to List</button>
         <div style={{ border: '1px solid var(--border)', borderRadius: '4px', padding: '24px', background: 'var(--bg-primary)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '8px' }}>
             <h2 style={{ margin: 0 }}>{s.customer_name}</h2>
-            <span style={{ background: statusColors[s.status] || 'var(--border)', color: '#fff', padding: '4px 10px', borderRadius: '3px', fontSize: '0.75rem', fontWeight: 600 }}>{s.status.toUpperCase()}</span>
+            <span style={{ background: UNIFIED_INBOX_STATUS_COLORS[normStatus] || 'var(--border)', color: '#fff', padding: '4px 10px', borderRadius: '3px', fontSize: '0.75rem', fontWeight: 600 }}>{normStatus.toUpperCase()}</span>
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px', marginBottom: '20px', fontSize: '0.85rem' }}>
             <p><strong>Phone:</strong> {s.customer_phone || '—'}</p>
-            <p><strong>Email:</strong> {s.customer_email || '—'}</p>
+            <p><strong>Email:</strong> {getRealEmail(s.customer_email) || <span style={{ color: '#64748b', fontStyle: 'italic' }}>No email on file</span>}</p>
             <p><strong>Offered Price:</strong> <span style={{ fontSize: '1.3rem', fontWeight: 700, color: 'var(--accent)' }}>${(s.offered_price / 100).toFixed(0)}</span></p>
             <p><strong>Materials:</strong> {s.materials_supplied_by === 'customer' ? 'Customer supplies' : s.materials_supplied_by === 'nailedit' ? 'Nailed It supplies' : 'Not sure yet'}</p>
             <p><strong>Submitted:</strong> {new Date(s.created_at).toLocaleString()}</p>
@@ -5172,66 +6026,183 @@ function QuotesPanel() {
                 />
               </div>
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                <button className="cta-button" style={{ padding: '10px 16px', fontSize: '0.8rem' }} onClick={() => updateStatus(s.id, 'won')}>Mark Won</button>
-                <button className="cta-button" style={{ padding: '10px 16px', fontSize: '0.8rem', background: '#a855f7' }} onClick={() => sendQuoteEstimateEmail(s)}>Send Quick Estimate</button>
-                <button className="cta-button" style={{ padding: '10px 16px', fontSize: '0.8rem', background: '#ff9800' }} onClick={() => updateStatus(s.id, 'countered')}>Send Counter</button>
-                <button className="btn-sm" disabled={converting} onClick={() => convertQuoteToCrmOnly(s)}>Convert to CRM Client</button>
-                <button className="cta-button" style={{ padding: '10px 16px', fontSize: '0.8rem', background: '#2563eb' }} disabled={converting} onClick={() => convertQuoteToWorkOrder(s)}>
+                <button type="button" className="cta-button" style={{ padding: '10px 16px', fontSize: '0.8rem' }} onClick={() => updateStatus(s.id, 'won')}>Mark Won</button>
+                <button type="button" className="cta-button" style={{ padding: '10px 16px', fontSize: '0.8rem', background: '#a855f7' }} onClick={() => sendQuoteEstimateEmail(s)}>Send Quick Estimate</button>
+                <button type="button" className="btn-sm" disabled={converting} onClick={() => convertQuoteToCrmOnly(s)}>Convert to CRM Client</button>
+                <button type="button" className="cta-button" style={{ padding: '10px 16px', fontSize: '0.8rem', background: '#2563eb' }} disabled={converting} onClick={() => convertQuoteToWorkOrder(s)}>
                   {converting ? 'Converting...' : 'Convert to Work Order'}
                 </button>
-                <button className="btn-sm btn-sm--danger" onClick={() => updateStatus(s.id, 'lost')}>Mark Lost</button>
+                <button type="button" className="btn-sm" onClick={() => updateStatus(s.id, 'lost')}>Mark Lost</button>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', paddingTop: '12px', borderTop: '1px solid var(--admin-border)' }}>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  <button type="button" className="btn-sm" onClick={() => updateStatus(s.id, 'spam')} style={{ borderColor: 'rgba(220,38,38,0.5)', color: '#fca5a5' }}>Mark Spam</button>
+                  <button type="button" className="btn-sm" onClick={() => updateStatus(s.id, 'archived')}>Archive</button>
+                </div>
+                <button type="button" className="btn-sm btn-sm--danger" onClick={() => setDeleteTarget(s)} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                  <Trash2 size={12} /> Delete Quote
+                </button>
               </div>
             </div>
           </div>
         </div>
+        {deleteTarget && (
+          <div className="fixed inset-0 z-[320] bg-black/80 flex items-center justify-center p-4">
+            <div className="bg-[#111111] border border-red-500/40 rounded-2xl max-w-[440px] w-full p-5 sm:p-6 text-white shadow-2xl space-y-4">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-full bg-red-500/15 border border-red-500/40 flex items-center justify-center text-red-400 shrink-0">
+                  <AlertTriangle size={18} />
+                </div>
+                <div>
+                  <h3 className="m-0 text-base font-bold text-white">Delete Quote Submission?</h3>
+                  <p className="m-0 mt-1 text-xs text-neutral-300 leading-relaxed">
+                    Permanently delete the quote from <strong>{deleteTarget.customer_name}</strong> (${((deleteTarget.offered_price || 0) / 100).toFixed(0)})? You can also mark it as <em>Spam</em> or <em>Archived</em>.
+                  </p>
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-white/10">
+                <button type="button" className="btn-sm" disabled={deleting} onClick={() => setDeleteTarget(null)}>Cancel</button>
+                <button type="button" className="btn-sm btn-sm--danger" disabled={deleting} onClick={confirmDeleteQuote}>
+                  {deleting ? 'Deleting...' : 'Confirm Delete'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </>
     );
   }
 
-  const newCount = submissions.filter((s) => s.status === 'new').length;
+  const activeQuotesCount = submissions.filter((s) => !['spam', 'archived'].includes(normalizeInboxStatus(s.status))).length;
+  const newCount = submissions.filter((s) => normalizeInboxStatus(s.status) === 'new').length;
+  const spamQuotesCount = submissions.filter((s) => normalizeInboxStatus(s.status) === 'spam').length;
+  const archivedQuotesCount = submissions.filter((s) => normalizeInboxStatus(s.status) === 'archived').length;
+
+  const visibleQuotes = submissions.filter((s) => {
+    const st = normalizeInboxStatus(s.status);
+    if (statusFilter === 'active') return st !== 'spam' && st !== 'archived';
+    if (statusFilter === 'all') return true;
+    return st === statusFilter;
+  });
 
   return (
     <>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '8px' }}>
-        <h2 style={{ margin: 0 }}>Name Your Price Submissions {newCount > 0 && <span style={{ background: 'var(--accent)', color: '#1a1a1d', padding: '2px 8px', borderRadius: '10px', fontSize: '0.8rem', marginLeft: '8px' }}>{newCount} new</span>}</h2>
-        <button className="btn-sm" onClick={fetchSubmissions}>Refresh</button>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
+        <h2 style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <span>Name Your Price Submissions</span>
+          {loading ? (
+            <span className="inline-block h-5 w-10 rounded bg-white/10 animate-pulse align-middle" aria-label="Loading count" />
+          ) : (
+            <>
+              <span>({visibleQuotes.length})</span>
+              {newCount > 0 && <span style={{ background: 'var(--accent)', color: '#1a1a1d', padding: '2px 8px', borderRadius: '10px', fontSize: '0.78rem' }}>{newCount} new</span>}
+            </>
+          )}
+        </h2>
+        <button type="button" className="btn-sm" onClick={fetchSubmissions}>Refresh</button>
       </div>
+
+      <div className="admin-subtabs" style={{ marginBottom: '14px' }}>
+        {[
+          { id: 'active', label: `Active${loading ? '' : ` (${activeQuotesCount})`}` },
+          { id: 'new', label: `New${loading ? '' : ` (${newCount})`}` },
+          { id: 'spam', label: `Spam${loading ? '' : ` (${spamQuotesCount})`}` },
+          { id: 'archived', label: `Archived${loading ? '' : ` (${archivedQuotesCount})`}` },
+          { id: 'all', label: `All${loading ? '' : ` (${submissions.length})`}` },
+        ].map((f) => (
+          <button
+            key={f.id}
+            type="button"
+            className={`admin-subtab${statusFilter === f.id ? ' admin-subtab--active' : ''}`}
+            onClick={() => setStatusFilter(f.id)}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+
       {loadError && <p style={{ color: '#f44336', fontSize: '0.85rem', marginBottom: '12px' }}>Error loading quotes: {loadError}</p>}
       {loading ? (
         <p className="empty-state">Loading quote submissions...</p>
-      ) : submissions.length === 0 ? (
-        <p style={{ fontSize: '0.85rem', color: 'var(--text-sub)' }}>No submissions yet.</p>
+      ) : visibleQuotes.length === 0 ? (
+        <p className="empty-state">No quote submissions in this view.</p>
       ) : (
         <div style={{ overflowX: 'auto' }}>
           <table className="admin-table">
             <thead><tr><th>Name</th><th>Price</th><th>Status</th><th>Date</th><th>Actions</th></tr></thead>
             <tbody>
-              {submissions.map((s) => (
+              {visibleQuotes.map((s) => {
+                const normStatus = normalizeInboxStatus(s.status);
+                return (
                 <tr key={s.id}>
                   <td>{s.customer_name}</td>
-                  <td style={{ fontWeight: 600, color: 'var(--accent)' }}>${(s.offered_price / 100).toFixed(0)}</td>
+                  <td style={{ fontWeight: 600, color: 'var(--accent)', whiteSpace: 'nowrap' }}>${(s.offered_price / 100).toFixed(0)}</td>
                   <td>
                     <select
-                      value={s.status || 'new'}
-                      onChange={(e) => updateStatus(s.id, e.target.value)}
-                      style={{ background: statusColors[s.status] || '#555', color: '#fff', padding: '3px 8px', borderRadius: '3px', fontSize: '0.7rem', border: 'none', fontWeight: 700, textTransform: 'uppercase', cursor: 'pointer' }}
+                      value={normStatus}
+                      onChange={(e) => updateStatus(s.id, e.target.value, { closeDetail: false })}
+                      style={{ background: UNIFIED_INBOX_STATUS_COLORS[normStatus] || '#555', color: '#fff', padding: '3px 8px', borderRadius: '3px', fontSize: '0.7rem', border: 'none', fontWeight: 700, textTransform: 'uppercase', cursor: 'pointer' }}
                     >
-                      {['new', 'contacted', 'quoted', 'won', 'lost', 'viewed', 'countered', 'accepted', 'declined'].map((st) => (
+                      {UNIFIED_INBOX_STATUSES.map((st) => (
                         <option key={st} value={st} style={{ background: '#1a1a1d', color: '#fff' }}>{st.toUpperCase()}</option>
                       ))}
                     </select>
                   </td>
-                  <td>{new Date(s.created_at).toLocaleDateString()}</td>
+                  <td style={{ whiteSpace: 'nowrap' }}>{new Date(s.created_at).toLocaleDateString()}</td>
                   <td>
-                    <div style={{ display: 'flex', gap: '6px' }}>
-                      <button className="btn-sm" onClick={() => { setSelected(s.id); if (s.status === 'new') markViewed(s.id); }}>View</button>
-                      <button className="btn-sm btn-sm--danger" onClick={() => deleteQuote(s.id)} aria-label="Delete quote"><Trash2 size={12} /></button>
+                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+                      <button type="button" className="btn-sm" onClick={() => { setSelected(s.id); if (normStatus === 'new') markContacted(s.id); }}>View</button>
+                      <button
+                        type="button"
+                        className="btn-sm"
+                        disabled={converting}
+                        onClick={() => convertQuoteToWorkOrder(s)}
+                        style={{ borderColor: 'rgba(37,99,235,0.55)', color: '#93c5fd' }}
+                        title="Create CRM lead and Work Order in Dispatch"
+                      >
+                        Convert
+                      </button>
+                      <span style={{ width: '1px', height: '18px', background: 'rgba(255,255,255,0.12)' }} aria-hidden="true" />
+                      <button
+                        type="button"
+                        className="btn-sm btn-sm--danger"
+                        onClick={() => setDeleteTarget(s)}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                        aria-label={`Delete quote from ${s.customer_name}`}
+                      >
+                        <Trash2 size={12} /> Delete
+                      </button>
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {deleteTarget && (
+        <div className="fixed inset-0 z-[320] bg-black/80 flex items-center justify-center p-4">
+          <div className="bg-[#111111] border border-red-500/40 rounded-2xl max-w-[440px] w-full p-5 sm:p-6 text-white shadow-2xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-red-500/15 border border-red-500/40 flex items-center justify-center text-red-400 shrink-0">
+                <AlertTriangle size={18} />
+              </div>
+              <div>
+                <h3 className="m-0 text-base font-bold text-white">Delete Quote Submission?</h3>
+                <p className="m-0 mt-1 text-xs text-neutral-300 leading-relaxed">
+                  Permanently delete the quote from <strong>{deleteTarget.customer_name}</strong> (${((deleteTarget.offered_price || 0) / 100).toFixed(0)})? You can also mark it as <em>Spam</em> or <em>Archived</em>.
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-white/10">
+              <button type="button" className="btn-sm" disabled={deleting} onClick={() => setDeleteTarget(null)}>Cancel</button>
+              <button type="button" className="btn-sm btn-sm--danger" disabled={deleting} onClick={confirmDeleteQuote}>
+                {deleting ? 'Deleting...' : 'Confirm Delete'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </>

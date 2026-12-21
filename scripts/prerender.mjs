@@ -61,10 +61,10 @@ const ROUTES = [
   },
   {
     route: '/name-your-price',
-    title: 'Name Your Price | Nailed It Property Solutions Rome, GA',
-    description: 'Submit your home repair or property maintenance project and name your price in Rome & Floyd County, GA.',
-    h1: 'Name Your Price Tool',
-    body: 'Describe what you need fixed, set your budget between $55 and $2,499, and get an honest response.',
+    title: 'Budget Estimator | Nailed It Property Solutions Rome, GA',
+    description: 'Submit your home repair or property maintenance project and target budget ($175–$2,500) in Rome & Floyd County, GA.',
+    h1: 'Budget Estimator',
+    body: 'Describe what you need fixed, set your budget between $175 and $2,500, and get an honest response within 2 business hours.',
   },
   {
     route: '/what-we-do',
@@ -90,7 +90,7 @@ const ROUTES = [
   {
     route: '/faq',
     title: 'FAQ | Nailed It Property Solutions | Rome, GA',
-    description: 'Find answers to common questions about estimates, maintenance subscriptions, Name Your Price, and our Rome, GA service area.',
+    description: 'Find answers to common questions about estimates, maintenance subscriptions, our Budget Estimator, and our Rome, GA service area.',
     h1: 'Frequently Asked Questions',
     body: 'Answers on estimates, emergency response, verified service logs, and maintenance plans.',
   },

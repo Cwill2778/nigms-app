@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { Eye, CheckCircle2, Ban, Send, Printer } from 'lucide-react';
+import { Eye, CheckCircle2, Ban, Send, Printer, Filter, AlertTriangle } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
 import { getEasternDateISO } from '../../utils/date';
@@ -10,10 +10,23 @@ import { SITE_CONFIG } from '../../config/site';
 import { useBusinessAddress } from '../../hooks/useBusinessAddress';
 import { formatPropertyAddress } from '../../utils/propertyLabel';
 import { syncInvoicePayment } from '../../utils/paymentSync';
+import {
+  isInvoiceOverdue,
+  isSyntheticEmail,
+  getRealEmail,
+  isTestCustomer,
+} from '../../utils/adminDisplay';
+import {
+  fetchReconciledRevenue,
+  getExcludeTestAccountsPref,
+  setExcludeTestAccountsPref,
+  REVENUE_FILTER_EVENT,
+} from '../../utils/revenueLedger';
 
 const STATUS_COLORS = {
   draft: '#6b7280',
   sent: '#2563eb',
+  overdue: '#dc2626',
   paid: '#10b981',
   void: '#ef4444',
 };
@@ -22,30 +35,68 @@ function formatUSD(val) {
   return Number(val || 0).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 }
 
+function formatCents(cents) {
+  const dollars = (cents || 0) / 100;
+  return dollars.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+}
+
 export function GlobalInvoicesTab() {
   const [invoices, setInvoices] = useState([]);
   const [propertyById, setPropertyById] = useState({});
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('all');
   const [viewingInvoice, setViewingInvoice] = useState(null);
+  const [voidTarget, setVoidTarget] = useState(null);
+  const [voiding, setVoiding] = useState(false);
   const [isPrinting, setIsPrinting] = useState(false);
+  const [excludeTestAccounts, setExcludeTestAccounts] = useState(() => getExcludeTestAccountsPref());
+  const [revenueSummary, setRevenueSummary] = useState({
+    totalMtdCents: 0,
+    onlinePaidInvoicesCents: 0,
+    offlinePaymentsCents: 0,
+    subscriptionsCents: 0,
+    subscriptionsEstimatedFromMrr: false,
+    testIdSet: new Set(),
+  });
   const businessAddress = useBusinessAddress();
+
+  useEffect(() => {
+    function handleFilterSync(e) {
+      if (typeof e?.detail?.excludeTestAccounts === 'boolean') {
+        setExcludeTestAccounts(e.detail.excludeTestAccounts);
+      }
+    }
+    window.addEventListener(REVENUE_FILTER_EVENT, handleFilterSync);
+    return () => window.removeEventListener(REVENUE_FILTER_EVENT, handleFilterSync);
+  }, []);
 
   const fetchAllInvoices = useCallback(async () => {
     setLoading(true);
-    const [invRes, crmPropsRes, portalPropsRes] = await Promise.allSettled([
+    const [invRes, crmPropsRes, portalPropsRes, revRes] = await Promise.allSettled([
       supabase
         .from('invoices')
-        .select('*, customers(first_name, last_name, email, account_number), invoice_line_items(*)')
+        .select('*, customers(first_name, last_name, email, account_number, is_test), invoice_line_items(*)')
         .order('created_at', { ascending: false }),
       supabase.from('properties').select('*'),
       supabase.from('customer_properties').select('*'),
+      fetchReconciledRevenue({ excludeTestAccounts }),
     ]);
+
     if (invRes.status === 'fulfilled' && invRes.value.error) {
-      toast.error(`Error loading invoices: ${invRes.value.error.message}`);
+      // Fallback if customers.is_test migration hasn't run yet
+      const fallback = await supabase
+        .from('invoices')
+        .select('*, customers(first_name, last_name, email, account_number), invoice_line_items(*)')
+        .order('created_at', { ascending: false });
+      if (fallback.error) {
+        toast.error(`Error loading invoices: ${fallback.error.message}`);
+      } else {
+        setInvoices(fallback.data || []);
+      }
     } else if (invRes.status === 'fulfilled') {
       setInvoices(invRes.value.data || []);
     }
+
     const pMap = {};
     if (portalPropsRes.status === 'fulfilled' && !portalPropsRes.value.error) {
       for (const p of portalPropsRes.value.data || []) pMap[p.id] = p;
@@ -54,37 +105,20 @@ export function GlobalInvoicesTab() {
       for (const p of crmPropsRes.value.data || []) pMap[p.id] = p;
     }
     setPropertyById(pMap);
+
+    if (revRes.status === 'fulfilled' && revRes.value) {
+      setRevenueSummary(revRes.value);
+    }
     setLoading(false);
-  }, []);
+  }, [excludeTestAccounts]);
 
   useEffect(() => {
     let active = true;
-    Promise.allSettled([
-      supabase
-        .from('invoices')
-        .select('*, customers(first_name, last_name, email, account_number), invoice_line_items(*)')
-        .order('created_at', { ascending: false }),
-      supabase.from('properties').select('*'),
-      supabase.from('customer_properties').select('*'),
-    ]).then(([invRes, crmPropsRes, portalPropsRes]) => {
-      if (!active) return;
-      if (invRes.status === 'fulfilled' && invRes.value.error) {
-        toast.error(`Error loading invoices: ${invRes.value.error.message}`);
-      } else if (invRes.status === 'fulfilled') {
-        setInvoices(invRes.value.data || []);
-      }
-      const pMap = {};
-      if (portalPropsRes.status === 'fulfilled' && !portalPropsRes.value.error) {
-        for (const p of portalPropsRes.value.data || []) pMap[p.id] = p;
-      }
-      if (crmPropsRes.status === 'fulfilled' && !crmPropsRes.value.error) {
-        for (const p of crmPropsRes.value.data || []) pMap[p.id] = p;
-      }
-      setPropertyById(pMap);
-      setLoading(false);
+    Promise.resolve().then(() => {
+      if (active) fetchAllInvoices();
     });
     return () => { active = false; };
-  }, []);
+  }, [fetchAllInvoices]);
 
   async function updateInvoiceStatus(inv, nextStatus) {
     const { data: updatedInv, error } = await supabase
@@ -110,36 +144,45 @@ export function GlobalInvoicesTab() {
   function handleSendPaymentLink(inv) {
     const payUrl = `${window.location.origin}/dashboard?tab=billing&invoice=${encodeURIComponent(inv.invoice_number)}`;
     navigator.clipboard?.writeText(payUrl);
-    if (inv.customers?.email) {
+    const realEmail = getRealEmail(inv.customers?.email);
+    if (realEmail) {
       const subject = encodeURIComponent(`Invoice ${inv.invoice_number} from Nailed It Property Solutions`);
       const body = encodeURIComponent(
         `Hello ${inv.customers.first_name || 'Client'},\n\nYour invoice ${inv.invoice_number} for ${formatUSD(inv.total_due)} is ready.\nView & pay online in your Client Portal: ${payUrl}\n\nThank you,\nNailed It Property Solutions`
       );
-      window.open(`mailto:${inv.customers.email}?subject=${subject}&body=${body}`, '_blank');
+      window.open(`mailto:${realEmail}?subject=${subject}&body=${body}`, '_blank');
+      toast.success('Payment link copied & email draft opened.');
+    } else {
+      toast.success('Payment link copied (no client email on file).');
     }
-    toast.success('Payment link copied & email draft opened.');
+  }
+
+  async function confirmVoidInvoice() {
+    if (!voidTarget) return;
+    setVoiding(true);
+    await updateInvoiceStatus(voidTarget, 'void');
+    setVoiding(false);
+    setVoidTarget(null);
   }
 
   const todayIso = getEasternDateISO();
-  const monthPrefix = todayIso.slice(0, 7); // YYYY-MM in America/New_York
+  const isOverdue = (inv) => isInvoiceOverdue(inv, todayIso);
 
-  const isOverdue = (inv) => inv.status === 'sent' && inv.due_date && inv.due_date < todayIso;
+  const visibleInvoices = excludeTestAccounts
+    ? invoices.filter(
+        (i) => !(i.customer_id && revenueSummary.testIdSet?.has(i.customer_id)) && !isTestCustomer(i.customers)
+      )
+    : invoices;
 
-  const unpaidAr = invoices
+  const unpaidAr = visibleInvoices
     .filter((i) => i.status === 'sent' || i.status === 'draft')
     .reduce((s, i) => s + Number(i.total_due || 0), 0);
-  const overdueAr = invoices
+  const overdueAr = visibleInvoices
     .filter(isOverdue)
     .reduce((s, i) => s + Number(i.total_due || 0), 0);
-  const paidMtd = invoices
-    .filter((i) => {
-      if (i.status !== 'paid') return false;
-      const dt = i.issue_date || (i.updated_at ? getEasternDateISO(new Date(i.updated_at)) : getEasternDateISO(new Date(i.created_at)));
-      return dt.startsWith(monthPrefix);
-    })
-    .reduce((s, i) => s + Number(i.total_due || 0), 0);
+  const paidMtdCents = revenueSummary.totalMtdCents;
 
-  const filtered = invoices.filter((i) => {
+  const filtered = visibleInvoices.filter((i) => {
     if (statusFilter === 'all') return true;
     if (statusFilter === 'overdue') return isOverdue(i);
     return i.status === statusFilter;
@@ -161,14 +204,77 @@ export function GlobalInvoicesTab() {
         </div>
         <div className="stat-card stat-card--mini">
           <p className="stat-number" style={{ color: '#10b981' }}>
-            {loading ? '—' : formatUSD(paidMtd)}
+            {loading ? '—' : formatCents(paidMtdCents)}
           </p>
           <p className="stat-label">Paid MTD</p>
         </div>
         <div className="stat-card stat-card--mini">
-          <p className="stat-number">{loading ? '—' : invoices.length}</p>
+          <p className="stat-number">{loading ? '—' : visibleInvoices.length}</p>
           <p className="stat-label">Total Invoices</p>
         </div>
+      </div>
+
+      {/* Reconciled MTD Revenue Breakdown + Exclude Test Accounts Toggle */}
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '10px',
+          padding: '10px 14px',
+          borderRadius: '6px',
+          background: 'var(--admin-panel)',
+          border: '1px solid var(--admin-border)',
+          fontSize: '0.78rem',
+        }}
+      >
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', alignItems: 'center' }}>
+          <span style={{ color: 'var(--admin-text-sub)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.6px', fontSize: '0.7rem' }}>
+            Paid MTD Breakdown
+          </span>
+          <span style={{ color: 'var(--admin-text-sub)' }}>
+            Online Paid Invoices:{' '}
+            <strong style={{ color: '#60a5fa' }}>{loading ? '—' : formatCents(revenueSummary.onlinePaidInvoicesCents)}</strong>
+          </span>
+          <span style={{ color: 'var(--admin-text-sub)' }}>
+            Offline / Check Payments:{' '}
+            <strong style={{ color: '#10b981' }}>{loading ? '—' : formatCents(revenueSummary.offlinePaymentsCents)}</strong>
+          </span>
+          <span style={{ color: 'var(--admin-text-sub)' }}>
+            Subscriptions{revenueSummary.subscriptionsEstimatedFromMrr ? ' (Active MRR)' : ''}:{' '}
+            <strong style={{ color: '#D4AF37' }}>{loading ? '—' : formatCents(revenueSummary.subscriptionsCents)}</strong>
+          </span>
+        </div>
+        <label
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '7px',
+            padding: '5px 11px',
+            borderRadius: '999px',
+            border: `1px solid ${excludeTestAccounts ? 'rgba(212,175,55,0.45)' : 'var(--admin-border)'}`,
+            background: excludeTestAccounts ? 'rgba(212,175,55,0.1)' : 'var(--admin-bg)',
+            fontSize: '0.73rem',
+            fontWeight: 600,
+            color: excludeTestAccounts ? '#D4AF37' : 'var(--admin-text-sub)',
+            cursor: 'pointer',
+            userSelect: 'none',
+          }}
+          title="Exclude customers flagged as test accounts (is_test) or test emails"
+        >
+          <input
+            type="checkbox"
+            checked={excludeTestAccounts}
+            onChange={(e) => {
+              setExcludeTestAccounts(e.target.checked);
+              setExcludeTestAccountsPref(e.target.checked);
+            }}
+            style={{ margin: 0, accentColor: '#D4AF37', cursor: 'pointer' }}
+          />
+          <Filter size={12} />
+          <span>Exclude Test Accounts</span>
+        </label>
       </div>
 
       {/* Filters */}
@@ -208,11 +314,11 @@ export function GlobalInvoicesTab() {
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-mono text-xs font-bold text-[#C5A059] truncate">{inv.invoice_number}</span>
+                      <span className="font-mono text-xs font-bold text-[#C5A059] whitespace-nowrap">{inv.invoice_number}</span>
                       {invProp?.property_code && (
                         <Link
                           to={`/admin/properties/${encodeURIComponent(invProp.id)}`}
-                          className="font-mono text-[10px] font-bold tracking-wider px-1.5 py-0.5 rounded bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/35 no-underline"
+                          className="font-mono text-[10px] font-bold tracking-wider px-1.5 py-0.5 rounded bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/35 no-underline whitespace-nowrap"
                         >
                           {invProp.property_code}
                         </Link>
@@ -221,8 +327,10 @@ export function GlobalInvoicesTab() {
                     <div className="text-sm font-bold text-white truncate">
                       {inv.customers ? `${inv.customers.first_name} ${inv.customers.last_name}` : inv.account_number}
                     </div>
-                    {inv.customers?.email && (
-                      <div className="text-xs text-[#A0A0A0] truncate">{inv.customers.email}</div>
+                    {inv.customers && (
+                      <div className={`text-xs truncate ${isSyntheticEmail(inv.customers.email) ? 'text-[#64748B] italic' : 'text-[#A0A0A0]'}`}>
+                        {isSyntheticEmail(inv.customers.email) ? 'No email on file' : inv.customers.email}
+                      </div>
                     )}
                     {invProp && (
                       <div className="text-[11px] text-[#CBD5E1] truncate mt-0.5">{formatPropertyAddress(invProp)}</div>
@@ -230,7 +338,12 @@ export function GlobalInvoicesTab() {
                   </div>
                   <div className="text-right shrink-0">
                     <div className="text-base font-bold text-white">{formatUSD(inv.total_due)}</div>
-                    <span className="customer-badge" style={{ background: STATUS_COLORS[inv.status] || '#555' }}>
+                    <span
+                      className="customer-badge whitespace-nowrap"
+                      style={{
+                        background: isOverdue(inv) ? STATUS_COLORS.overdue : (STATUS_COLORS[inv.status] || '#555'),
+                      }}
+                    >
                       {isOverdue(inv) ? 'OVERDUE' : inv.status?.toUpperCase()}
                     </span>
                   </div>
@@ -255,12 +368,14 @@ export function GlobalInvoicesTab() {
                       <Send size={14} /> Payment Link
                     </button>
                   )}
-                  {inv.status !== 'paid' && inv.status !== 'void' && (
-                    <button type="button" className="btn-sm btn-sm--danger min-h-[44px] justify-center" onClick={() => updateInvoiceStatus(inv, 'void')}>
-                      <Ban size={14} /> Void
-                    </button>
-                  )}
                 </div>
+                {inv.status !== 'paid' && inv.status !== 'void' && (
+                  <div className="pt-2 border-t border-white/10 flex justify-end">
+                    <button type="button" className="btn-sm btn-sm--danger min-h-[40px] px-3 justify-center" onClick={() => setVoidTarget(inv)}>
+                      <Ban size={13} /> Void Invoice
+                    </button>
+                  </div>
+                )}
               </div>
               );
             })}
@@ -286,11 +401,19 @@ export function GlobalInvoicesTab() {
                 const invProp = inv.property_id ? propertyById[inv.property_id] : null;
                 return (
                 <tr key={inv.id}>
-                  <td style={{ fontFamily: 'monospace', fontWeight: 700, color: 'var(--admin-accent)' }}>{inv.invoice_number}</td>
+                  <td style={{ fontFamily: 'monospace', fontWeight: 700, color: 'var(--admin-accent)', whiteSpace: 'nowrap' }}>{inv.invoice_number}</td>
                   <td>
                     {inv.customers ? `${inv.customers.first_name} ${inv.customers.last_name}` : inv.account_number}
-                    {inv.customers?.email && (
-                      <div style={{ fontSize: '0.72rem', color: 'var(--admin-text-sub)' }}>{inv.customers.email}</div>
+                    {inv.customers && (
+                      <div
+                        style={{
+                          fontSize: '0.72rem',
+                          color: isSyntheticEmail(inv.customers.email) ? '#64748b' : 'var(--admin-text-sub)',
+                          fontStyle: isSyntheticEmail(inv.customers.email) ? 'italic' : 'normal',
+                        }}
+                      >
+                        {isSyntheticEmail(inv.customers.email) ? 'No email on file' : inv.customers.email}
+                      </div>
                     )}
                   </td>
                   <td>
@@ -299,7 +422,7 @@ export function GlobalInvoicesTab() {
                         {invProp.property_code && (
                           <Link
                             to={`/admin/properties/${encodeURIComponent(invProp.id)}`}
-                            className="inline-block w-fit font-mono text-[11px] font-bold tracking-wider px-1.5 py-0.5 rounded bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/35 hover:bg-[#D4AF37]/25 no-underline"
+                            className="inline-block w-fit font-mono text-[11px] font-bold tracking-wider px-1.5 py-0.5 rounded bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/35 hover:bg-[#D4AF37]/25 no-underline whitespace-nowrap"
                           >
                             {invProp.property_code}
                           </Link>
@@ -310,33 +433,41 @@ export function GlobalInvoicesTab() {
                       <span style={{ fontSize: '0.74rem', color: 'var(--admin-text-sub)' }}>—</span>
                     )}
                   </td>
-                  <td>{inv.issue_date ? new Date(`${inv.issue_date}T12:00:00`).toLocaleDateString() : '—'}</td>
-                  <td style={{ color: isOverdue(inv) ? '#ef4444' : undefined, fontWeight: isOverdue(inv) ? 700 : 400 }}>
+                  <td style={{ whiteSpace: 'nowrap' }}>{inv.issue_date ? new Date(`${inv.issue_date}T12:00:00`).toLocaleDateString() : '—'}</td>
+                  <td style={{ color: isOverdue(inv) ? '#ef4444' : undefined, fontWeight: isOverdue(inv) ? 700 : 400, whiteSpace: 'nowrap' }}>
                     {inv.due_date ? new Date(`${inv.due_date}T12:00:00`).toLocaleDateString() : '—'}
                   </td>
-                  <td style={{ fontWeight: 700 }}>{formatUSD(inv.total_due)}</td>
+                  <td style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{formatUSD(inv.total_due)}</td>
                   <td>
-                    <span className="customer-badge" style={{ background: STATUS_COLORS[inv.status] || '#555' }}>
+                    <span
+                      className="customer-badge whitespace-nowrap"
+                      style={{
+                        background: isOverdue(inv) ? STATUS_COLORS.overdue : (STATUS_COLORS[inv.status] || '#555'),
+                      }}
+                    >
                       {isOverdue(inv) ? 'OVERDUE' : inv.status?.toUpperCase()}
                     </span>
                   </td>
-                  <td style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                    <button type="button" className="btn-sm" onClick={() => setViewingInvoice(inv)} title="View / Print">
-                      <Eye size={12} /> View
-                    </button>
-                    {inv.status !== 'paid' && inv.status !== 'void' && (
-                      <>
-                        <button type="button" className="btn-sm" onClick={() => updateInvoiceStatus(inv, 'paid')} title="Mark Paid">
-                          <CheckCircle2 size={12} /> Paid
-                        </button>
-                        <button type="button" className="btn-sm" onClick={() => handleSendPaymentLink(inv)} title="Send Payment Link">
-                          <Send size={12} /> Link
-                        </button>
-                        <button type="button" className="btn-sm btn-sm--danger" onClick={() => updateInvoiceStatus(inv, 'void')} title="Void Invoice">
-                          <Ban size={12} /> Void
-                        </button>
-                      </>
-                    )}
+                  <td>
+                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+                      <button type="button" className="btn-sm" onClick={() => setViewingInvoice(inv)} title="View / Print">
+                        <Eye size={12} /> View
+                      </button>
+                      {inv.status !== 'paid' && inv.status !== 'void' && (
+                        <>
+                          <button type="button" className="btn-sm" onClick={() => updateInvoiceStatus(inv, 'paid')} title="Mark Paid">
+                            <CheckCircle2 size={12} /> Paid
+                          </button>
+                          <button type="button" className="btn-sm" onClick={() => handleSendPaymentLink(inv)} title="Send Payment Link">
+                            <Send size={12} /> Link
+                          </button>
+                          <span style={{ width: '1px', height: '18px', background: 'rgba(255,255,255,0.12)', margin: '0 2px' }} aria-hidden="true" />
+                          <button type="button" className="btn-sm btn-sm--danger" onClick={() => setVoidTarget(inv)} title="Void Invoice">
+                            <Ban size={12} /> Void
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </td>
                 </tr>
                 );
@@ -345,6 +476,49 @@ export function GlobalInvoicesTab() {
             </table>
           </div>
         </>
+      )}
+
+      {voidTarget && (
+        <div className="fixed inset-0 z-[320] bg-black/80 flex items-center justify-center p-4">
+          <div className="bg-[#111111] border border-red-500/40 rounded-2xl max-w-[440px] w-full p-5 sm:p-6 text-white shadow-2xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-red-500/15 border border-red-500/40 flex items-center justify-center text-red-400 shrink-0">
+                <AlertTriangle size={18} />
+              </div>
+              <div>
+                <h3 className="m-0 text-base font-bold text-white">Void Invoice?</h3>
+                <p className="m-0 mt-1 text-xs text-neutral-300 leading-relaxed">
+                  Are you sure you want to void invoice <code className="text-[#D4AF37]">{voidTarget.invoice_number}</code>{' '}
+                  ({formatUSD(voidTarget.total_due)}) for{' '}
+                  <strong>
+                    {voidTarget.customers
+                      ? `${voidTarget.customers.first_name} ${voidTarget.customers.last_name}`
+                      : voidTarget.account_number}
+                  </strong>
+                  ? This removes it from unpaid AR and reverses any synced offline payment.
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-white/10">
+              <button
+                type="button"
+                className="btn-sm"
+                disabled={voiding}
+                onClick={() => setVoidTarget(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn-sm btn-sm--danger"
+                disabled={voiding}
+                onClick={confirmVoidInvoice}
+              >
+                {voiding ? 'Voiding...' : 'Confirm Void'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {viewingInvoice && (

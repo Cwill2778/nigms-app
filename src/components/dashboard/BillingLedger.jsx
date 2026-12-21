@@ -9,12 +9,21 @@ import { triggerPortalPrint } from '../../utils/print';
 import { useBusinessAddress } from '../../hooks/useBusinessAddress';
 import { PrintableTimesheetSheet } from '../admin/LegacyWeeklyTimesheet';
 import { formatDateSafe, parseDateSafe } from '../../utils/date';
+import { formatMonthlyAmount, resolveCanonicalPortalCustomer } from '../../utils/clientPortalSync';
 
-export function BillingLedger({ subscriptions = [], profile, userEmail, userId, hasLegacyRate = false }) {
+export function BillingLedger({
+  subscriptions = [],
+  profile,
+  userEmail,
+  userId,
+  crmCustomer: initialCrmCustomer = null,
+  hasLegacyRate = false,
+}) {
   const navigate = useNavigate();
   const [openingPortal, setOpeningPortal] = useState(false);
   const [invoices, setInvoices] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [resolvedCrmCustomer, setResolvedCrmCustomer] = useState(initialCrmCustomer);
   const [selectedReceipt, setSelectedReceipt] = useState(null);
   const [statusFilter, setStatusFilter] = useState('all');
   const [dateFilter, setDateFilter] = useState('all');
@@ -25,11 +34,15 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId, 
   const [printingTimesheet, setPrintingTimesheet] = useState(null);
   const businessAddress = useBusinessAddress();
 
+  const effectiveCrm = initialCrmCustomer || resolvedCrmCustomer;
   const activeSub = subscriptions.find((s) => s.status === 'active' || s.status === 'past_due');
   const tierName = activeSub?.subscription_tiers?.name || 'Pay-As-You-Go';
-  const tierPrice = activeSub?.subscription_tiers?.price_cents
-    ? (activeSub.subscription_tiers.price_cents / 100).toFixed(2)
-    : '0.00';
+  const formattedMonthlyRate = formatMonthlyAmount(activeSub?.subscription_tiers?.price_cents || 0);
+  const hasSavedCard = Boolean(
+    activeSub?.stripe_customer_id ||
+    effectiveCrm?.stripe_customer_id ||
+    profile?.stripe_customer_id
+  );
 
   useEffect(() => {
     let active = true;
@@ -42,36 +55,34 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId, 
     async function loadBillingAndVault() {
       try {
         const lookupEmail = (profile?.email || userEmail || '').trim();
-        let ownCrmCustomerId = null;
-        const { data: crmByAuth } = await supabase
-          .from('customers')
-          .select('id')
-          .eq('auth_user_id', userId)
-          .limit(1)
-          .maybeSingle();
-        ownCrmCustomerId = crmByAuth?.id || null;
-        if (!ownCrmCustomerId && lookupEmail) {
-          const { data: crmByEmail } = await supabase
-            .from('customers')
-            .select('id')
-            .ilike('email', lookupEmail)
-            .limit(1)
-            .maybeSingle();
-          ownCrmCustomerId = crmByEmail?.id || null;
+        const canonicalCustomer =
+          initialCrmCustomer?.id
+            ? initialCrmCustomer
+            : await resolveCanonicalPortalCustomer(userId, lookupEmail);
+        if (active && canonicalCustomer) {
+          setResolvedCrmCustomer(canonicalCustomer);
         }
+        const ownCrmCustomerId = canonicalCustomer?.id || null;
+        const customerIdFilter = ownCrmCustomerId && ownCrmCustomerId !== userId
+          ? `customer_id.eq.${userId},customer_id.eq.${ownCrmCustomerId}`
+          : null;
 
         const [invSettled, propsSettled, crmInvSettled, tsSettled, payRecSettled] = await Promise.allSettled([
-          supabase.from('billing_invoices').select('*').eq('customer_id', userId).order('billed_at', { ascending: false }),
-          supabase.from('customer_properties').select('id').eq('customer_id', userId),
+          customerIdFilter
+            ? supabase.from('billing_invoices').select('*').or(customerIdFilter).order('billed_at', { ascending: false })
+            : supabase.from('billing_invoices').select('*').eq('customer_id', userId).order('billed_at', { ascending: false }),
+          customerIdFilter
+            ? supabase.from('customer_properties').select('id').or(customerIdFilter)
+            : supabase.from('customer_properties').select('id').eq('customer_id', userId),
           ownCrmCustomerId
             ? supabase.from('invoices').select('*, invoice_line_items(*)').eq('customer_id', ownCrmCustomerId).order('created_at', { ascending: false })
-            : Promise.resolve({ data: [] }),
+            : supabase.from('invoices').select('*, invoice_line_items(*)').eq('customer_id', userId).order('created_at', { ascending: false }),
           hasLegacyRate && ownCrmCustomerId
             ? supabase.from('legacy_timesheets').select('*').eq('customer_id', ownCrmCustomerId).in('status', ['finalized', 'paid']).order('week_ending', { ascending: false })
             : Promise.resolve({ data: [] }),
           ownCrmCustomerId
             ? supabase.from('payment_records').select('*').eq('customer_id', ownCrmCustomerId).eq('status', 'paid').order('paid_at', { ascending: false })
-            : Promise.resolve({ data: [] }),
+            : supabase.from('payment_records').select('*').eq('customer_id', userId).eq('status', 'paid').order('paid_at', { ascending: false }),
         ]);
 
         const settledData = (res) => (res?.status === 'fulfilled' ? res.value?.data ?? [] : []);
@@ -142,6 +153,7 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId, 
         const propIds = propsData.map((p) => p.id);
         let vaultReceipts = [];
 
+        const crmInvoiceIdSet = new Set(crmInvData.map((ci) => ci.id).filter(Boolean));
         if (propIds.length > 0) {
           const { data: recData } = await supabase
             .from('property_records')
@@ -151,7 +163,11 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId, 
             .order('service_date', { ascending: false });
 
           vaultReceipts = (recData ?? [])
-            .filter((r) => !existingInvs.some((inv) => inv.invoice_number === `VLT-${r.id.slice(0, 6).toUpperCase()}`))
+            .filter(
+              (r) =>
+                !(r.source_invoice_id && crmInvoiceIdSet.has(r.source_invoice_id)) &&
+                !existingInvs.some((inv) => inv.invoice_number === `VLT-${r.id.slice(0, 6).toUpperCase()}`)
+            )
             .map((r) => ({
               id: `vault-${r.id}`,
               invoice_number: `VLT-${r.id.slice(0, 6).toUpperCase()}`,
@@ -178,7 +194,7 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId, 
     }
     loadBillingAndVault();
     return () => { active = false; };
-  }, [userId, userEmail, profile?.email, hasLegacyRate]);
+  }, [userId, userEmail, profile?.email, initialCrmCustomer, hasLegacyRate]);
 
   function handleExportCsv() {
     if (invoices.length === 0) {
@@ -248,26 +264,37 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId, 
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full md:w-auto sm:min-w-[400px] shrink-0">
           <button
             type="button"
             onClick={handleExportCsv}
-            className="bg-[#161616] hover:bg-white/10 border border-white/15 text-white font-heading font-bold uppercase text-xs tracking-wider px-4 py-2.5 rounded-lg transition-all cursor-pointer"
+            disabled={invoices.length === 0}
+            title={invoices.length === 0 ? 'No invoices or receipts available to export yet.' : 'Download annual billing CSV'}
+            className="w-full min-h-[42px] bg-[#161616] hover:bg-white/10 border border-white/15 text-white font-heading font-bold uppercase text-xs tracking-wider px-4 py-2.5 rounded-lg transition-all cursor-pointer inline-flex items-center justify-center disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-[#161616]"
           >
             Export Annual CSV
           </button>
           <button
             type="button"
             onClick={handleOpenStripePortal}
-            disabled={openingPortal}
-            className="bg-brand-gold hover:opacity-90 text-[#0A0A0A] font-heading font-bold uppercase text-xs tracking-wider px-5 py-2.5 rounded-lg transition-all shadow-md flex items-center gap-2 cursor-pointer disabled:opacity-75"
+            disabled={openingPortal || !hasSavedCard}
+            title={
+              !hasSavedCard
+                ? 'No card on file yet — a payment method is saved automatically during your first online plan, labor block, or invoice checkout.'
+                : 'Open Stripe Customer Portal to manage saved cards'
+            }
+            className={`w-full min-h-[42px] font-heading font-bold uppercase text-xs tracking-wider px-4 py-2.5 rounded-lg transition-all flex items-center justify-center gap-2 ${
+              hasSavedCard
+                ? 'bg-brand-gold hover:opacity-90 text-[#0A0A0A] shadow-md cursor-pointer disabled:opacity-75'
+                : 'bg-[#161616] border border-white/15 text-[#9CA3AF] opacity-55 cursor-not-allowed'
+            }`}
           >
             {openingPortal ? (
               <Loader2 className="w-4 h-4 animate-spin shrink-0" />
             ) : (
               <CreditCard className="w-4 h-4 shrink-0" />
             )}
-            <span>{openingPortal ? 'Opening secure Stripe Billing Portal...' : 'Manage Payment Methods'}</span>
+            <span className="truncate">{openingPortal ? 'Opening Portal...' : 'Manage Payment Methods'}</span>
           </button>
         </div>
       </div>
@@ -280,12 +307,12 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId, 
               <span className="text-xs uppercase tracking-wider text-[#CBD5E1] font-bold">
                 Billing Profile
               </span>
-              <span className={`px-2 py-0.5 rounded text-[11px] font-bold uppercase ${activeSub?.stripe_customer_id ? 'bg-green-950/40 text-green-400 border border-green-800/40' : 'bg-white/10 text-[#CBD5E1]'}`}>
-                {activeSub?.stripe_customer_id ? 'Connected' : 'No Card on File'}
+              <span className={`px-2 py-0.5 rounded text-[11px] font-bold uppercase ${hasSavedCard ? 'bg-green-950/40 text-green-400 border border-green-800/40' : 'bg-white/10 text-[#CBD5E1]'}`}>
+                {hasSavedCard ? 'Connected' : 'No Card on File'}
               </span>
             </div>
             <p className="text-sm text-white font-medium">
-              {activeSub?.stripe_customer_id ? 'Managed securely via Stripe Customer Portal' : 'Add a card during your first plan or labor block checkout.'}
+              {hasSavedCard ? 'Managed securely via Stripe Customer Portal' : 'Add a card during your first plan, labor block, or online invoice checkout.'}
             </p>
           </div>
           <div className="pt-4 mt-4 border-t border-white/10 flex justify-between items-center text-xs">
@@ -300,13 +327,18 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId, 
               <span className="text-xs uppercase tracking-wider text-[#CBD5E1] font-bold">
                 Subscription Status
               </span>
-              <span className="text-xs font-mono text-brand-gold uppercase">
-                {activeSub ? (activeSub.cancel_at_period_end ? 'Cancels at Period End' : activeSub.status) : 'Inactive'}
-              </span>
+              {activeSub ? (
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold uppercase bg-emerald-950/50 text-emerald-300 border border-emerald-500/35">
+                  {activeSub.cancel_at_period_end ? 'Cancels at Period End' : activeSub.status}
+                </span>
+              ) : (
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wider bg-white/10 text-[#CBD5E1] border border-white/15">
+                  Pay-As-You-Go
+                </span>
+              )}
             </div>
             <p className="text-3xl font-number font-bold text-white">
-              ${tierPrice}
-              <span className="text-xs text-[#CBD5E1] font-normal"> /month</span>
+              {formattedMonthlyRate}
             </p>
             <p className="text-xs text-brand-gold mt-1 font-number">
               {activeSub?.current_period_end
@@ -316,7 +348,7 @@ export function BillingLedger({ subscriptions = [], profile, userEmail, userId, 
           </div>
           <div className="pt-4 mt-4 border-t border-white/10 flex justify-between items-center text-xs">
             <span className="text-[#CBD5E1]">Account ID:</span>
-            <span className="text-white font-mono">{profile?.account_number || 'Pending'}</span>
+            <span className="text-white font-mono">{profile?.account_number || effectiveCrm?.account_number || 'Pending'}</span>
           </div>
         </div>
 
